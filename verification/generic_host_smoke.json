@@ -1,0 +1,17 @@
+{
+  "status": "PASS",
+  "host_adapter": "generic-mcp",
+  "host_kind": "independent stdio JSON-RPC harness",
+  "compatibility_level": "C1",
+  "server": {
+    "name": "pfc-expert-gateway",
+    "version": "1.0.0"
+  },
+  "tool_count": 20,
+  "skill_resource_count": 5,
+  "capability_call_status": "PASS",
+  "capability_get_status": "PASS",
+  "capability_get_id": "hl.execution",
+  "it_route_status": "PASS",
+  "it_stage_owner": "research.interaction"
+}

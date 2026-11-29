@@ -1,0 +1,148 @@
+{
+  "schema_version": "1.0.0",
+  "initial_state": "PROJECT_READY",
+  "states": [
+    "PROJECT_READY",
+    "RESEARCH_PLANNING",
+    "CALIBRATION_READY",
+    "SIMULATION_READY",
+    "DATA_READY",
+    "ANALYSIS_READY",
+    "EVIDENCE_REVIEW",
+    "REPORT_READY",
+    "BLOCKED",
+    "FAILED",
+    "INTERRUPTED",
+    "RECOVERY_REQUIRED",
+    "SAFETY_STOPPED",
+    "CANCELLED"
+  ],
+  "owners": {
+    "PROJECT_READY": "research.interaction",
+    "RESEARCH_PLANNING": "research.interaction",
+    "CALIBRATION_READY": "cv.calibration",
+    "SIMULATION_READY": "hl.execution",
+    "DATA_READY": "hl.execution",
+    "ANALYSIS_READY": "sv.visualization",
+    "EVIDENCE_REVIEW": "re.evidence",
+    "REPORT_READY": "research.interaction",
+    "BLOCKED": "research.interaction",
+    "FAILED": "research.interaction",
+    "INTERRUPTED": "hl.execution",
+    "RECOVERY_REQUIRED": "research.interaction",
+    "SAFETY_STOPPED": "hl.execution",
+    "CANCELLED": "research.interaction"
+  },
+  "transitions": {
+    "PROJECT_READY": {
+      "RESEARCH_PLANNING": {
+        "required_objects": [
+          "research_question",
+          "hypothesis",
+          "evidence_requirements"
+        ]
+      },
+      "BLOCKED": {},
+      "CANCELLED": {}
+    },
+    "RESEARCH_PLANNING": {
+      "CALIBRATION_READY": {
+        "required_objects": [
+          "calibration_plan"
+        ]
+      },
+      "BLOCKED": {},
+      "CANCELLED": {}
+    },
+    "CALIBRATION_READY": {
+      "SIMULATION_READY": {
+        "required_objects": [
+          "model",
+          "parameter_set",
+          "run_config"
+        ]
+      },
+      "BLOCKED": {},
+      "CANCELLED": {}
+    },
+    "SIMULATION_READY": {
+      "DATA_READY": {
+        "required_objects": [
+          "simulation_run",
+          "dataset",
+          "artifact_manifest"
+        ],
+        "required_assertions": {
+          "run_status": "completed",
+          "data_verification": "PASS"
+        }
+      },
+      "INTERRUPTED": {},
+      "FAILED": {},
+      "SAFETY_STOPPED": {},
+      "RECOVERY_REQUIRED": {},
+      "CANCELLED": {}
+    },
+    "DATA_READY": {
+      "ANALYSIS_READY": {
+        "required_objects": [
+          "analysis_result"
+        ],
+        "required_assertions": {
+          "source_integrity": "PASS"
+        }
+      },
+      "RECOVERY_REQUIRED": {},
+      "CANCELLED": {}
+    },
+    "ANALYSIS_READY": {
+      "EVIDENCE_REVIEW": {
+        "required_objects": [
+          "calibration_record",
+          "evidence"
+        ]
+      },
+      "CANCELLED": {}
+    },
+    "EVIDENCE_REVIEW": {
+      "REPORT_READY": {
+        "required_objects": [
+          "report_scope"
+        ],
+        "required_assertions": {
+          "evidence_integrity": "PASS",
+          "claim_scope": "TECHNICAL_SAME_SOURCE_CHAIN_ONLY"
+        }
+      },
+      "BLOCKED": {},
+      "CANCELLED": {}
+    },
+    "REPORT_READY": {},
+    "BLOCKED": {
+      "RECOVERY_REQUIRED": {},
+      "CANCELLED": {}
+    },
+    "FAILED": {
+      "RECOVERY_REQUIRED": {},
+      "CANCELLED": {}
+    },
+    "INTERRUPTED": {
+      "RECOVERY_REQUIRED": {},
+      "CANCELLED": {}
+    },
+    "RECOVERY_REQUIRED": {
+      "SIMULATION_READY": {},
+      "CANCELLED": {}
+    },
+    "SAFETY_STOPPED": {
+      "CANCELLED": {}
+    },
+    "CANCELLED": {}
+  },
+  "truth_rules": [
+    "Only a validated transition service may write workflow state.",
+    "Data integrity must be PASS before ANALYSIS_READY.",
+    "A technical PASS cannot satisfy scientific validation.",
+    "Missing or uncertain evidence remains explicit."
+  ]
+}

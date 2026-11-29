@@ -1,0 +1,45 @@
+{
+  "description": "PFC mandatory workflow hooks — HARDCODED variant for WorkBuddy / CodeBuddy. Deploy as hooks/hooks.json.",
+  "_host": "workbuddy",
+  "_root_token": "${CODEBUDDY_PLUGIN_ROOT}",
+  "_deploy_target": "hooks/hooks.json",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CODEBUDDY_PLUGIN_ROOT}/hooks/session_start.py\"",
+            "description": "IT 首问点火（强制）",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CODEBUDDY_PLUGIN_ROOT}/hooks/stop_guard.py\"",
+            "description": "决策闸门（强制）：decision:block + reason",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CODEBUDDY_PLUGIN_ROOT}/hooks/prompt_gate.py\"",
+            "description": "提示闸门：科研请求回灌 IT 提问",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

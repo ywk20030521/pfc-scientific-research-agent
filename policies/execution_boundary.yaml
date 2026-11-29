@@ -1,0 +1,53 @@
+version: "1.0"
+scope: project
+approval_model: standing_project_boundary
+
+authorized:
+  pfc_runtime:
+    - pfc3d_9001
+  operations:
+    - simulation.execute
+    - simulation.status
+    - simulation.interrupt
+    - data.read
+    - data.write
+    - analysis.execute
+    - evidence.write
+
+project_roots:
+  - ${PLUGIN_ROOT}
+  - ${PLUGIN_ROOT}/acceptance
+
+allowed_internal_operations:
+  - instance.start
+  - instance.stop
+  - instance.status
+  - instance.cleanup
+  - delivery.finalize
+  - delivery.cleanup-plan
+  - run.prepare
+  - run.execute
+  - run.status
+  - run.retry
+  - run.rebind
+  - run.recover
+  - run.interrupt
+  - run.brake
+  - run.finalize
+  - feedback.prepare_run
+
+requirements:
+  bind_to_project: true
+  bind_to_experiment: true
+  bind_model_and_parameter_hashes: true
+  bind_run_config_hash: true
+  audit_each_execution: true
+  block_paths_outside_project: true
+
+prohibitions:
+  - raw_itasca_tool_access_by_agent
+  - parallel_evidence_ledger
+  - per_run_approval_ui
+  - separate_approval_service
+  - fabricate_pass_or_verified_status
+  - overwrite_historical_run_artifacts

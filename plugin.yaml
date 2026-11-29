@@ -1,0 +1,58 @@
+manifest_version: "1.0"
+plugin_id: pfc.scientific_research
+name: PFC Scientific Research Agent
+version: 1.0.0
+api_version: "1.0"
+contract_version: "1.0"
+package_type: portable_agent_plugin
+
+description: >
+  One installable PFC scientific research expert plugin containing the five
+  source skills for interaction, headless execution, calibration/validation,
+  scientific visualization, and research evidence.
+
+entrypoints:
+  skill: SKILL.md
+  official_manifest: plugin.json
+  portable_manifest: manifest.yaml
+  profile: profile/pfc_research_expert.yaml
+  capabilities: capabilities.json
+  capability_api: scripts/plugin_status.py
+  status: scripts/plugin_status.py
+  workflow: workflow/state_machine.json
+  execution_boundary: policies/execution_boundary.json
+  mcp_config: mcp.json
+
+capabilities:
+  - id: research.interaction
+    path: skills/pfc-interaction
+  - id: hl.execution
+    path: skills/pfc-headless
+  - id: cv.calibration
+    path: skills/pfc-calibration-validation
+  - id: sv.visualization
+    path: skills/pfc-scientific-visualization
+  - id: re.evidence
+    path: skills/pfc-research-evidence
+
+runtime_dependencies:
+  - itasca-mcp
+  - python
+
+supported_hosts:
+  - codex
+  - generic-mcp
+
+trust:
+  boundary_policy: policies/execution_boundary.yaml
+  per_run_approval_ui: false
+
+verification:
+  packaged_skills: 5
+  same_source_chain: PASS
+  same_source_scope: PFC3D uniaxial compression; single run
+  cv_calibration_status: NOT_VERIFIED
+  re_scientific_review: NOT_IMPLEMENTED
+  scientific_validation: NOT_VERIFIED
+  second_host: TESTED
+  second_host_scope: generic stdio MCP adapter contract

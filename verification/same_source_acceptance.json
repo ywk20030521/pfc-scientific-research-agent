@@ -1,0 +1,162 @@
+{
+  "schema_version": "1.0.0",
+  "status": "PASS",
+  "scope": "TECHNICAL_SAME_SOURCE_CHAIN_ONLY",
+  "host": "Codex official Agent Plugin install",
+  "pfc_native_task_id": null,
+  "gateway_broker_task_id": "858bca",
+  "task_id": "858bca",
+  "run_id": "run_ucs_20261129_04",
+  "delivery": "D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\pfc-expert-plugin\\acceptance\\uniaxial_20261129\\project\\deliveries\\run_ucs_20261129_04",
+  "delivery_manifest_sha256": "cc102722bb33454eaaf0f447e65b6810360d8cd4a5020728d894db9271692d94",
+  "analysis": "D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\pfc-expert-plugin\\acceptance\\gateway_live_20261129\\analysis",
+  "cv_result": "D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\pfc-expert-plugin\\acceptance\\gateway_live_20261129\\cv_result.json",
+  "re_summary": "D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\pfc-expert-plugin\\acceptance\\gateway_live_20261129\\research_summary.json",
+  "peak_nominal_axial_stress_pa": 3536505.0,
+  "max_engineering_strain": 0.00039999999999995595,
+  "official_install": {
+    "status": "PASS",
+    "plugin_id": "pfc-scientific-research-agent@pfc-local",
+    "installed_path": "C:\\Users\\L\\.codex\\plugins\\cache\\pfc-local\\pfc-scientific-research-agent\\1.0.0",
+    "evidence": "acceptance/official_install_report.json"
+  },
+  "capability_registry_status": "PASS",
+  "codex_compatibility": {
+    "task_id": "gateway-ucs-20261129-04",
+    "project_id": "pfc.scientific_research",
+    "operation": "common.check_compatibility",
+    "requested_by": "agent",
+    "input_refs": [],
+    "expected_output": null,
+    "status": "PASS",
+    "object_refs": [],
+    "artifact_refs": [],
+    "result_refs": [],
+    "warnings": [],
+    "not_verified": [],
+    "provenance": {
+      "generated_at": "2026-11-29T11:10:25+00:00",
+      "result_hash": "sha256:992578916bc1d3bdc1b612a6dde98148f7676b0aaadea0bbefdf9da0aa4127f8"
+    },
+    "result": {
+      "status": "PASS",
+      "host_adapter": "codex",
+      "adapter": {
+        "adapter_id": "codex",
+        "version": "1.0.0",
+        "transport": "agent-plugins-1.0",
+        "compatibility_level": "C2",
+        "skills_root": "./skills/",
+        "mcp_config": "./mcp.json",
+        "supports_tools": [
+          "common_list_capabilities",
+          "common_get_capability",
+          "common_check_compatibility",
+          "common_installation_status",
+          "common_dependency_status",
+          "workflow_create",
+          "workflow_status",
+          "workflow_bind",
+          "workflow_assert",
+          "workflow_advance",
+          "hl_prepare_run",
+          "hl_execute_run",
+          "hl_run_status",
+          "hl_finalize_run",
+          "hl_interrupt_run",
+          "hl_verify_data",
+          "sv_analyze",
+          "cv_inspect",
+          "re_register"
+        ],
+        "limitations": [
+          "Host-specific tool hooks are not used as the only guardrail.",
+          "User scientific decisions remain in native chat."
+        ]
+      },
+      "missing_tools": [],
+      "capability_count": 5
+    }
+  },
+  "generic_host_compatibility": {
+    "task_id": "gateway-ucs-20261129-04",
+    "project_id": "pfc.scientific_research",
+    "operation": "common.check_compatibility",
+    "requested_by": "agent",
+    "input_refs": [],
+    "expected_output": null,
+    "status": "PASS",
+    "object_refs": [],
+    "artifact_refs": [],
+    "result_refs": [],
+    "warnings": [],
+    "not_verified": [],
+    "provenance": {
+      "generated_at": "2026-11-29T11:10:25+00:00",
+      "result_hash": "sha256:e0f1bfb22ea8bef5e56aeb35ebe4e925ed7b289dbbcebd24c12ff37779361007"
+    },
+    "result": {
+      "status": "PASS",
+      "host_adapter": "generic-mcp",
+      "adapter": {
+        "adapter_id": "generic-mcp",
+        "version": "1.0.0",
+        "transport": "stdio-json-rpc",
+        "compatibility_level": "C1",
+        "skills_root": "./skills/",
+        "mcp_config": "./mcp.json",
+        "supports_tools": [
+          "common_list_capabilities",
+          "common_get_capability",
+          "common_check_compatibility",
+          "common_installation_status",
+          "common_dependency_status",
+          "workflow_create",
+          "workflow_status",
+          "workflow_bind",
+          "workflow_assert",
+          "workflow_advance",
+          "hl_prepare_run",
+          "hl_execute_run",
+          "hl_run_status",
+          "hl_finalize_run",
+          "hl_interrupt_run",
+          "hl_verify_data",
+          "sv_analyze",
+          "cv_inspect",
+          "re_register"
+        ],
+        "limitations": [
+          "Generic stdio hosts have no native decision-card surface.",
+          "Server-side boundary checks remain mandatory."
+        ]
+      },
+      "missing_tools": [],
+      "capability_count": 5
+    }
+  },
+  "gateway_protocol": {
+    "name": "pfc-expert-gateway",
+    "version": "1.0.0"
+  },
+  "gateway_tool_count": 19,
+  "skill_resource_count": 5,
+  "workflow_final_state": "REPORT_READY",
+  "re_technical_status": "PASS",
+  "scientific_validation": "NOT_VERIFIED",
+  "formal_findings": "NOT_IMPLEMENTED",
+  "viewer_browser_acceptance": "NOT_VERIFIED",
+  "limitations": [
+    "One real PFC numerical specimen is not a material calibration.",
+    "No laboratory target or independent condition was supplied.",
+    "The RE M1-M6 formal review and Finding modules remain NOT_IMPLEMENTED."
+  ],
+  "it_layer": {
+    "status": "PASS",
+    "orchestrator_capability": "research.interaction",
+    "stage": "REPORT_READY",
+    "stage_owner": "research.interaction",
+    "decision_topic": "Report only the approved scope and explicit limitations.",
+    "evidence": "D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\pfc-expert-plugin\\acceptance\\it_layer_verification.json"
+  }
+}

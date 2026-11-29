@@ -1,0 +1,11 @@
+{
+    "status":  "PASS",
+    "install_mode":  "official_agent_plugin",
+    "plugin_id":  "pfc-scientific-research-agent@pfc-local",
+    "installed_utc":  "2026-11-29T11:19:43.7623070Z",
+    "marketplace":  "pfc-local",
+    "source":  "D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\pfc-expert-plugin\\dist\\pfc-expert-plugin",
+    "installed_path":  "C:\\Users\\L\\.codex\\plugins\\cache\\pfc-local\\pfc-scientific-research-agent\\1.0.0",
+    "package_sha256":  "sha256:66fadb6291c2ad7a16bb1d0a31e0020401019e2a73a7a010a30fa9ef218d9bdf",
+    "capability_count":  5
+}

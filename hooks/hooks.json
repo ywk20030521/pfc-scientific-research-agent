@@ -1,0 +1,42 @@
+{
+  "description": "PFC research workflow ignition hook: inject IT first-question protocol at session start.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CODEBUDDY_PLUGIN_ROOT}/hooks/session_start.py\"",
+            "description": "输出 IT 首问上下文，点火 P1 提问",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CODEBUDDY_PLUGIN_ROOT}/hooks/stop_guard.py\"",
+            "description": "工作流闸门：未完成 P1 提问时阻止收尾",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CODEBUDDY_PLUGIN_ROOT}/hooks/prompt_gate.py\"",
+            "description": "每次用户提示：科研类请求先回提问闸门",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+version: "1.0"
+canonical_machine: state_machine.json
+status: descriptive_view_only
+stages:
+  - id: PROJECT_READY
+    owner: pfc-interaction
+    outputs:
+      - project_boundary
+      - project_identity
+  - id: RESEARCH_PLANNING
+    owner: pfc-interaction
+    outputs:
+      - research_question
+      - hypotheses
+      - evidence_requirements
+  - id: CALIBRATION_READY
+    owner: pfc-calibration-validation
+    depends_on:
+      - RESEARCH_PLANNING
+    outputs:
+      - mapping
+      - sensitivity
+      - identifiability
+      - calibration_plan
+  - id: SIMULATION_READY
+    owner: pfc-headless
+    depends_on:
+      - CALIBRATION_READY
+    outputs:
+      - simulation_run
+      - raw_artifacts
+      - delivery_manifest
+  - id: DATA_READY
+    owner: pfc-headless
+    depends_on:
+      - SIMULATION_READY
+    outputs:
+      - verified_standardized_delivery
+  - id: ANALYSIS_READY
+    owner: pfc-scientific-visualization
+    depends_on:
+      - DATA_READY
+    outputs:
+      - analysis_result
+      - viewer
+  - id: EVIDENCE_REVIEW
+    owner: pfc-research-evidence
+    depends_on:
+      - DATA_READY
+      - ANALYSIS_READY
+    outputs:
+      - evidence
+      - limitations
+  - id: REPORT_READY
+    owner: pfc-interaction
+    depends_on:
+      - EVIDENCE_REVIEW
+    outputs:
+      - report
+      - finding
+
+terminal_states:
+  - completed
+  - failed
+  - cancelled
+  - recovery_required
+  - safety_stopped
+
+rules:
+  - do_not_skip_data_integrity_before_analysis
+  - do_not_promote_test_results_to_scientific_validation
+  - do_not_repeat_confirmed_project_boundary_approval
+  - safety_stop_is_independent_of_agent_approval

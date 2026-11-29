@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PFC plugin result envelope",
+  "type": "object",
+  "required": [
+    "task_id",
+    "status",
+    "orchestrator_capability",
+    "service_capability",
+    "object_refs",
+    "artifact_refs",
+    "result_refs",
+    "warnings",
+    "not_verified",
+    "provenance"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "PASS",
+        "FAIL",
+        "WARNING",
+        "NOT_RUN",
+        "NOT_APPLICABLE",
+        "UNKNOWN"
+      ]
+    },
+    "orchestrator_capability": {
+      "const": "research.interaction"
+    },
+    "service_capability": {
+      "enum": [
+        "research.interaction",
+        "hl.execution",
+        "cv.calibration",
+        "sv.visualization",
+        "re.evidence"
+      ]
+    },
+    "object_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "artifact_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "result_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "not_verified": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "provenance": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true
+}

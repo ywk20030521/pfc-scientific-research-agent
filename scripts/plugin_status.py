@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""Capability discovery and diagnostics for the portable PFC expert plugin."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+from pfc_plugin.runtime import validate_capability_registry
+
+ROOT = Path(__file__).resolve().parents[1]
+REQUIRED_CAPABILITY_FIELDS = {
+    "capability_id",
+    "version",
+    "implementation_status",
+    "verification_level",
+    "supported_operations",
+    "required_dependencies",
+    "limitations",
+    "real_environment_status",
+    "source_skill",
+    "last_verified_at",
+}
+
+
+def _read(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_capabilities() -> list[dict[str, Any]]:
+    return list(_read(ROOT / "capabilities.json").get("capabilities", []))
+
+
+def _capability_map() -> dict[str, dict[str, Any]]:
+    return {str(item["capability_id"]): item for item in load_capabilities()}
+
+
+def _acceptance_summary() -> dict[str, Any]:
+    candidates = [
+        ROOT / "verification" / "same_source_acceptance.json",
+        ROOT / "acceptance" / "same_source_acceptance.json",
+        ROOT / "acceptance" / "gateway_live_20261129" / "acceptance_summary.json",
+        ROOT / "acceptance" / "uniaxial_20261129" / "acceptance_summary_03_live.json",
+        ROOT / "acceptance" / "uniaxial_20261129" / "acceptance_summary.json",
+    ]
+    for path in candidates:
+        if path.is_file():
+            try:
+                return _read(path)
+            except (OSError, ValueError):
+                return {"status": "INVALID", "path": str(path)}
+    return {"status": "NOT_RUN", "path": None}
+
+
+def _second_host_status() -> dict[str, Any]:
+    candidates = [
+        ROOT / "verification" / "generic_host_smoke.json",
+        ROOT / "acceptance" / "generic_host_smoke.json",
+    ]
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            report = _read(path)
+        except (OSError, ValueError) as exc:
+            return {"status": "FAIL", "path": str(path), "error": str(exc)}
+        passed = (
+            report.get("status") == "PASS"
+            and report.get("host_adapter") == "generic-mcp"
+            and int(report.get("skill_resource_count") or 0) == 5
+        )
+        return {
+            "status": "PASS" if passed else "FAIL",
+            "path": str(path),
+            "host_adapter": report.get("host_adapter"),
+            "compatibility_level": report.get("compatibility_level"),
+            "tool_count": report.get("tool_count"),
+            "skill_resource_count": report.get("skill_resource_count"),
+        }
+    return {
+        "status": "NOT_RUN",
+        "path": None,
+        "reason": "Generic host smoke evidence is absent.",
+    }
+
+
+def _installation_status() -> dict[str, Any]:
+    override = os.environ.get("PFC_PLUGIN_INSTALL_TARGET")
+    if override:
+        target = Path(override).expanduser().resolve()
+        target_manifest = target / "plugin.json"
+        installed = target_manifest.is_file()
+        identity_match = False
+        if installed:
+            try:
+                identity = _read(target_manifest).get("name")
+                identity_match = identity == "pfc-scientific-research-agent"
+            except (OSError, ValueError):
+                identity_match = False
+        return {
+            "mode": "filesystem_override",
+            "target": str(target),
+            "installed": installed,
+            "identity_match": identity_match,
+            "status": "PASS" if installed and identity_match else "NOT_VERIFIED",
+        }
+
+    codex = shutil.which("codex")
+    if not codex:
+        return {
+            "mode": "codex_plugin",
+            "installed": False,
+            "status": "NOT_VERIFIED",
+            "reason": "codex CLI not found",
+        }
+    process = subprocess.run(
+        [codex, "plugin", "list", "--json"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+    )
+    if process.returncode != 0:
+        return {
+            "mode": "codex_plugin",
+            "installed": False,
+            "status": "NOT_VERIFIED",
+            "reason": process.stderr.strip() or process.stdout.strip(),
+        }
+    try:
+        payload = json.loads(process.stdout)
+    except json.JSONDecodeError:
+        return {
+            "mode": "codex_plugin",
+            "installed": False,
+            "status": "NOT_VERIFIED",
+            "reason": "codex plugin list returned invalid JSON",
+        }
+    matches = [
+        item for item in payload.get("installed", [])
+        if "pfc-scientific-research-agent" in json.dumps(item, ensure_ascii=False)
+    ]
+    return {
+        "mode": "codex_plugin",
+        "installed": bool(matches),
+        "matches": matches,
+        "status": "PASS" if matches else "NOT_VERIFIED",
+    }
+
+
+def _dependency_status() -> dict[str, Any]:
+    checks: dict[str, Any] = {
+        "python": {
+            "status": "PASS" if sys.version_info >= (3, 11) else "FAIL",
+            "executable": sys.executable,
+            "version": sys.version.split()[0],
+        }
+    }
+    module_probe = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import json\n"
+                "result={}\n"
+                "for name in ('yaml','numpy','psutil'):\n"
+                " try:\n"
+                "  module=__import__(name)\n"
+                "  result[name]={'status':'PASS','version':getattr(module,'__version__','UNKNOWN')}\n"
+                " except Exception as exc:\n"
+                "  result[name]={'status':'FAIL','error':type(exc).__name__+': '+str(exc)}\n"
+                "print(json.dumps(result))\n"
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+    )
+    try:
+        checks["python_modules"] = json.loads(module_probe.stdout)
+    except json.JSONDecodeError:
+        checks["python_modules"] = {
+            "status": "FAIL",
+            "stderr": module_probe.stderr.strip(),
+        }
+    checks["uvx"] = {
+        "status": "PASS" if shutil.which("uvx") else "FAIL",
+        "path": shutil.which("uvx"),
+    }
+    mcp_path = ROOT / "mcp.json"
+    mcp_status = "FAIL"
+    server_names: list[str] = []
+    if mcp_path.is_file():
+        try:
+            servers = (_read(mcp_path).get("mcpServers") or {})
+            server_names = sorted(servers)
+            mcp_status = "PASS" if server_names == ["pfc-expert"] else "FAIL"
+        except (OSError, ValueError):
+            mcp_status = "FAIL"
+    checks["mcp_gateway"] = {
+        "status": mcp_status,
+        "servers": server_names,
+        "raw_itasca_exposed": any("itasca" in name.lower() for name in server_names),
+    }
+    checks["execution_boundary"] = {
+        "status": "PASS"
+        if (ROOT / "policies" / "execution_boundary.json").is_file()
+        and (ROOT / "policies" / "execution_boundary.yaml").is_file()
+        else "FAIL"
+    }
+    checks["profile"] = {
+        "status": "PASS"
+        if (ROOT / "profile" / "pfc_research_expert.yaml").is_file()
+        else "FAIL"
+    }
+    checks["workflow"] = {
+        "status": "PASS"
+        if (ROOT / "workflow" / "state_machine.json").is_file()
+        else "FAIL",
+    }
+    checks["host_adapters"] = {
+        "status": "PASS"
+        if (ROOT / "host_adapters" / "codex" / "adapter.json").is_file()
+        and (ROOT / "host_adapters" / "generic-mcp" / "adapter.json").is_file()
+        else "FAIL"
+    }
+    all_pass = all(
+        item.get("status") == "PASS"
+        for name, item in checks.items()
+        if name != "python_modules" and isinstance(item, dict)
+    ) and all(
+        item.get("status") == "PASS"
+        for item in checks.get("python_modules", {}).values()
+        if isinstance(item, dict)
+    )
+    return {
+        "status": "PASS" if all_pass else "FAIL",
+        "checks": checks,
+    }
+
+
+def doctor() -> dict[str, Any]:
+    capability_checks = {}
+    for item in load_capabilities():
+        capability_id = str(item.get("capability_id", "<missing>"))
+        skill = ROOT / str(item.get("skill", "")) / "SKILL.md"
+        missing = sorted(REQUIRED_CAPABILITY_FIELDS - set(item))
+        capability_checks[capability_id] = {
+            "skill_md": skill.is_file(),
+            "skill_path": str(skill),
+            "required_fields_complete": not missing,
+            "missing_fields": missing,
+        }
+    registry_issues = validate_capability_registry(_read(ROOT / "capabilities.json"))
+    package_checks = {
+        "official_manifest": (ROOT / "plugin.json").is_file(),
+        "internal_manifest": (ROOT / "manifest.yaml").is_file(),
+        "portable_mcp": (ROOT / "mcp.json").is_file(),
+        "legacy_compatibility_manifest": (ROOT / "plugin.yaml").is_file(),
+        "skill": (ROOT / "SKILL.md").is_file(),
+        "capabilities": (ROOT / "capabilities.json").is_file(),
+        "profile": (ROOT / "profile" / "pfc_research_expert.yaml").is_file(),
+        "workflow": (ROOT / "workflow" / "state_machine.json").is_file(),
+        "knowledge": (ROOT / "knowledge" / "index.yaml").is_file(),
+        "tools_contract": (ROOT / "tools" / "README.md").is_file(),
+        "license": (ROOT / "LICENSE").is_file(),
+        "codex_adapter": (ROOT / "host_adapters" / "codex" / "adapter.json").is_file(),
+        "generic_adapter": (ROOT / "host_adapters" / "generic-mcp" / "adapter.json").is_file(),
+    }
+    structure_pass = (
+        len(capability_checks) == 5
+        and all(
+            item["skill_md"] and item["required_fields_complete"]
+            for item in capability_checks.values()
+        )
+        and all(package_checks.values())
+        and not registry_issues
+    )
+    acceptance = _acceptance_summary()
+    second_host = _second_host_status()
+    dependencies = _dependency_status()
+    installation = _installation_status()
+    acceptance_checks = {
+        "package_install": installation["status"],
+        "same_source_chain": acceptance.get("status", "UNKNOWN"),
+        "second_host": second_host["status"],
+    }
+    acceptance_pass = all(value == "PASS" for value in acceptance_checks.values())
+    return {
+        "status": (
+            "PASS"
+            if structure_pass and dependencies["status"] == "PASS" and acceptance_pass
+            else "FAIL"
+        ),
+        "plugin_root": str(ROOT),
+        "package_checks": package_checks,
+        "registry_issues": registry_issues,
+        "capability_checks": capability_checks,
+        "dependencies": dependencies,
+        "acceptance_checks": acceptance_checks,
+        "package_install": installation,
+        "same_source_chain": {
+            "status": acceptance_checks["same_source_chain"],
+            "scope": acceptance.get("scope"),
+            "task_id": acceptance.get("task_id"),
+            "delivery_manifest_sha256": acceptance.get("delivery_manifest_sha256"),
+            "scientific_validation": acceptance.get("scientific_validation", "NOT_VERIFIED"),
+        },
+        "second_host": second_host["status"],
+        "second_host_detail": second_host,
+        "scientific_validation": acceptance.get("scientific_validation", "NOT_VERIFIED"),
+    }
+
+
+def get_capability(capability_id: str) -> dict[str, Any]:
+    capabilities = _capability_map()
+    if capability_id not in capabilities:
+        raise KeyError(f"Unknown capability: {capability_id}")
+    return capabilities[capability_id]
+
+
+def check_capability(capability_id: str, operation: str | None = None) -> dict[str, Any]:
+    capability = get_capability(capability_id)
+    operation_supported = None
+    if operation is not None:
+        operation_supported = operation in capability.get("supported_operations", [])
+    return {
+        "status": (
+            "PASS"
+            if capability.get("implementation_status") != "NOT_IMPLEMENTED"
+            and operation_supported is not False
+            else "FAIL"
+        ),
+        "capability": capability,
+        "operation": operation,
+        "operation_supported": operation_supported,
+    }
+
+
+def plugin_hash() -> dict[str, Any]:
+    digest = hashlib.sha256()
+    ignored = {
+        ".git",
+        "__pycache__",
+        "dist",
+        ".pytest_cache",
+        ".venv",
+        "runtime",
+    }
+    for path in sorted(ROOT.rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(ROOT)
+        if any(part in ignored for part in relative.parts):
+            continue
+        digest.update(relative.as_posix().encode("utf-8"))
+        digest.update(path.read_bytes())
+    return {"sha256": "sha256:" + digest.hexdigest(), "root": str(ROOT)}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("doctor", "status", "list", "hash", "install-status", "dependencies"):
+        commands.add_parser(name)
+    get = commands.add_parser("get")
+    get.add_argument("capability_id")
+    check = commands.add_parser("check")
+    check.add_argument("capability_id")
+    check.add_argument("--operation")
+    args = parser.parse_args()
+
+    try:
+        if args.command in {"doctor", "status"}:
+            result = doctor()
+        elif args.command == "list":
+            result = {"capabilities": load_capabilities()}
+        elif args.command == "hash":
+            result = plugin_hash()
+        elif args.command == "install-status":
+            result = _installation_status()
+        elif args.command == "dependencies":
+            result = _dependency_status()
+        elif args.command == "get":
+            result = get_capability(args.capability_id)
+        elif args.command == "check":
+            result = check_capability(args.capability_id, args.operation)
+        else:  # pragma: no cover
+            raise KeyError(args.command)
+    except (KeyError, OSError, ValueError) as exc:
+        result = {"status": "FAIL", "error": str(exc)}
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if result.get("status", "PASS") == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

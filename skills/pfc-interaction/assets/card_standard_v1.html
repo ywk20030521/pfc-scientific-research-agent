@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IT Interaction — 卡片标准样式 V1.0</title>
+<style>
+:root{
+  --bg:#f5f6f8;--panel:#ffffff;--text:#16191d;--muted:#6b7280;--line:#e5e7eb;
+  --accent:#1f8a70;--accent-soft:#eaf5f1;--badge-bg:#fdf2e9;--badge-text:#c2703a;
+  --opt-bg:#f7f8fa;--radius:14px;--radius-sm:10px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",sans-serif;
+  padding:28px 20px;display:flex;justify-content:center}
+.card{width:100%;max-width:680px;background:var(--panel);border:1px solid var(--line);
+  border-radius:var(--radius);padding:24px 26px}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.kicker{font-size:13px;font-weight:600;color:var(--text)}
+.badge{font-size:12px;color:var(--badge-text);background:var(--badge-bg);
+  padding:4px 12px;border-radius:999px}
+.q{font-size:22px;font-weight:700;line-height:1.35;margin:0 0 8px}
+.desc{font-size:13px;color:var(--muted);margin:0 0 18px}
+.divider{border-top:1px solid var(--line);margin:0 0 18px}
+.opts{display:flex;flex-direction:column;gap:12px}
+.opt{display:flex;gap:12px;align-items:flex-start;border:1px solid transparent;
+  border-radius:var(--radius-sm);padding:14px 16px;background:var(--opt-bg);cursor:pointer;
+  transition:border-color .12s,background .12s}
+.opt:hover{border-color:var(--line)}
+.opt.selected{border:2px solid var(--accent);background:var(--panel);padding:13px 15px}
+.radio{flex:0 0 auto;width:18px;height:18px;border-radius:50%;border:2px solid #9ca3af;margin-top:2px}
+.opt.selected .radio{border:5px solid #4b5563}
+.opt-title{font-size:15px;font-weight:600;line-height:1.4}
+.opt-sub{font-size:13px;color:var(--muted);margin-top:2px}
+.advice{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+.advice-h{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--accent)}
+.advice-h svg{width:16px;height:16px;fill:currentColor}
+.advice-body{font-size:14px;color:var(--text);margin-top:6px}
+.actions{display:flex;justify-content:flex-end;margin-top:20px}
+.confirm{background:var(--text);color:#fff;border:none;border-radius:999px;
+  padding:11px 24px;font-size:14px;cursor:pointer}
+.foot{display:flex;align-items:center;justify-content:space-between;
+  font-size:12px;color:var(--muted);margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+.more{letter-spacing:2px;background:none;border:none;color:var(--muted);cursor:pointer}
+@media(max-width:560px){body{padding:12px}.card{padding:18px}.q{font-size:19px}}
+</style>
+</head>
+<body>
+<main class="card" role="group" aria-label="实验设计关键决策卡片">
+  <div class="top">
+    <span class="kicker">实验设计 · 关键决策</span>
+    <span class="badge">待确认</span>
+  </div>
+
+  <h1 class="q">本轮实验改变哪个变量？</h1>
+  <p class="desc">确定主变量，保证不同实验组之间具有可比性。</p>
+  <div class="divider"></div>
+
+  <div class="opts" role="radiogroup" aria-label="主变量选项">
+    <label class="opt selected">
+      <span class="radio" aria-hidden="true"></span>
+      <span><span class="opt-title">胶结强度</span><span class="opt-sub">研究胶结作用对强度与破坏的影响</span></span>
+      <input type="radio" name="var" checked hidden>
+    </label>
+    <label class="opt">
+      <span class="radio" aria-hidden="true"></span>
+      <span><span class="opt-title">颗粒摩擦系数</span><span class="opt-sub">研究接触摩擦对宏观力学行为的影响</span></span>
+      <input type="radio" name="var" hidden>
+    </label>
+    <label class="opt">
+      <span class="radio" aria-hidden="true"></span>
+      <span><span class="opt-title">粒径级配</span><span class="opt-sub">研究颗粒组成对试样响应的影响</span></span>
+      <input type="radio" name="var" hidden>
+    </label>
+    <label class="opt">
+      <span class="radio" aria-hidden="true"></span>
+      <span><span class="opt-title">其他变量</span><span class="opt-sub">由用户补充研究因素</span></span>
+      <input type="radio" name="var" hidden>
+    </label>
+  </div>
+
+  <div class="advice">
+    <div class="advice-h">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zm-2 19h4v1h-4z"/></svg>
+      <span>建议</span>
+    </div>
+    <div class="advice-body">优先采用单一主变量设计，其余关键条件保持一致。</div>
+  </div>
+
+  <div class="actions"><button class="confirm" type="button">确认选择</button></div>
+
+  <div class="foot">
+    <span>交互原型：展示单张问题卡片的视觉与操作结构。</span>
+    <button class="more" type="button" aria-label="更多">•••</button>
+  </div>
+</main>
+</body>
+</html>

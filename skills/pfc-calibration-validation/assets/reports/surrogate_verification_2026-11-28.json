@@ -1,0 +1,406 @@
+{
+  "dataset": {
+    "data_boundary": "SYNTHETIC",
+    "generator": "synthetic_mapping@v1",
+    "n_samples": 81,
+    "features": [
+      "pb_ten",
+      "pb_coh",
+      "pb_emod",
+      "pb_fric"
+    ],
+    "responses": [
+      "ucs",
+      "emod",
+      "nu",
+      "peak_strain"
+    ],
+    "feature_bounds": {
+      "pb_ten": [
+        500000.0,
+        4000000.0
+      ],
+      "pb_coh": [
+        1000000.0,
+        6000000.0
+      ],
+      "pb_emod": [
+        20000000000.0,
+        60000000000.0
+      ],
+      "pb_fric": [
+        0.3,
+        0.7
+      ]
+    },
+    "sha256": "2497f035f8298a1233df7cf9a9186bf6755e2f9f0e18998982aced0192f3267e",
+    "note": "合成数据仅用于训练管线演示；不得作为标定或独立验证证据"
+  },
+  "baseline": {
+    "model_id": "sur-db239bf289",
+    "n_samples": 81,
+    "n_terms": 15,
+    "status": "TESTED_SYNTHETIC",
+    "data_boundary": "SYNTHETIC",
+    "training_data_hash": "2497f035f8298a1233df7cf9a9186bf6755e2f9f0e18998982aced0192f3267e",
+    "cv_results": {
+      "ucs": {
+        "rmse": 0.034074,
+        "r2": 1.0,
+        "n": 81
+      },
+      "emod": {
+        "rmse": 6.815439,
+        "r2": 1.0,
+        "n": 81
+      },
+      "nu": {
+        "rmse": 0.0,
+        "r2": 1.0,
+        "n": 81
+      },
+      "peak_strain": {
+        "rmse": 0.0,
+        "r2": 1.0,
+        "n": 81
+      }
+    },
+    "residual_std": {
+      "ucs": 52.575,
+      "emod": 38175.0,
+      "nu": 2.3e-07,
+      "peak_strain": 4.6e-09
+    },
+    "in_sample": {
+      "ucs": {
+        "n": 81,
+        "rmse": 0.02377459,
+        "r2": 1.0,
+        "max_abs_error": 0.08773586,
+        "rel_rmse": 0.0
+      },
+      "emod": {
+        "n": 81,
+        "rmse": 4.7555915,
+        "r2": 1.0,
+        "max_abs_error": 17.54963684,
+        "rel_rmse": 0.0
+      },
+      "nu": {
+        "n": 81,
+        "rmse": 0.0,
+        "r2": 1.0,
+        "max_abs_error": 0.0,
+        "rel_rmse": 0.0
+      },
+      "peak_strain": {
+        "n": 81,
+        "rmse": 0.0,
+        "r2": 1.0,
+        "max_abs_error": 0.0,
+        "rel_rmse": 0.0
+      }
+    }
+  },
+  "holdout": {
+    "n_train": 81,
+    "n_test_unseen": 544,
+    "metrics": {
+      "ucs": {
+        "n": 544,
+        "rmse": 0.02150454,
+        "r2": 1.0,
+        "max_abs_error": 0.07189961,
+        "rel_rmse": 0.0
+      },
+      "emod": {
+        "n": 544,
+        "rmse": 4.30150377,
+        "r2": 1.0,
+        "max_abs_error": 14.38208008,
+        "rel_rmse": 0.0
+      },
+      "nu": {
+        "n": 544,
+        "rmse": 0.0,
+        "r2": 1.0,
+        "max_abs_error": 0.0,
+        "rel_rmse": 0.0
+      },
+      "peak_strain": {
+        "n": 544,
+        "rmse": 0.0,
+        "r2": 1.0,
+        "max_abs_error": 0.0,
+        "rel_rmse": 0.0
+      }
+    }
+  },
+  "noisy_model_05": {
+    "model_id": "sur-b7de203538",
+    "status": "TESTED_SYNTHETIC",
+    "residual_std": {
+      "ucs": 1321884.9956636624,
+      "emod": 1096547084.8173938,
+      "nu": 0.005812143,
+      "peak_strain": 0.0001207284
+    }
+  },
+  "noise_robustness": {
+    "0.00": {
+      "cv_r2": {
+        "ucs": 1.0,
+        "emod": 1.0,
+        "nu": 1.0,
+        "peak_strain": 1.0
+      },
+      "holdout_r2": {
+        "ucs": 1.0,
+        "emod": 1.0,
+        "nu": 1.0,
+        "peak_strain": 1.0
+      },
+      "holdout_rel_rmse": {
+        "ucs": 0.0,
+        "emod": 0.0,
+        "nu": 0.0,
+        "peak_strain": 0.0
+      }
+    },
+    "0.01": {
+      "cv_r2": {
+        "ucs": 0.99978,
+        "emod": 0.999694,
+        "nu": 0.995454,
+        "peak_strain": 0.99836
+      },
+      "holdout_r2": {
+        "ucs": 0.99996582,
+        "emod": 0.99996198,
+        "nu": 0.99917393,
+        "peak_strain": 0.99971184
+      },
+      "holdout_rel_rmse": {
+        "ucs": 0.00190559,
+        "emod": 0.00200412,
+        "nu": 0.00211178,
+        "peak_strain": 0.0022177
+      }
+    },
+    "0.02": {
+      "cv_r2": {
+        "ucs": 0.999124,
+        "emod": 0.998781,
+        "nu": 0.98201,
+        "peak_strain": 0.993349
+      },
+      "holdout_r2": {
+        "ucs": 0.9998633,
+        "emod": 0.99984793,
+        "nu": 0.99669572,
+        "peak_strain": 0.99884738
+      },
+      "holdout_rel_rmse": {
+        "ucs": 0.00381118,
+        "emod": 0.00400824,
+        "nu": 0.00422356,
+        "peak_strain": 0.0044354
+      }
+    },
+    "0.05": {
+      "cv_r2": {
+        "ucs": 0.994583,
+        "emod": 0.992471,
+        "nu": 0.895398,
+        "peak_strain": 0.957324
+      },
+      "holdout_r2": {
+        "ucs": 0.99914561,
+        "emod": 0.99904957,
+        "nu": 0.97934822,
+        "peak_strain": 0.99279611
+      },
+      "holdout_rel_rmse": {
+        "ucs": 0.00952794,
+        "emod": 0.0100206,
+        "nu": 0.01055891,
+        "peak_strain": 0.0110885
+      }
+    },
+    "0.10": {
+      "cv_r2": {
+        "ucs": 0.978856,
+        "emod": 0.970717,
+        "nu": 0.665287,
+        "peak_strain": 0.830907
+      },
+      "holdout_r2": {
+        "ucs": 0.99658244,
+        "emod": 0.9961983,
+        "nu": 0.91739289,
+        "peak_strain": 0.97118443
+      },
+      "holdout_rel_rmse": {
+        "ucs": 0.01905589,
+        "emod": 0.0200412,
+        "nu": 0.02111781,
+        "peak_strain": 0.022177
+      }
+    }
+  },
+  "domain_guardrails": {
+    "center": {
+      "domain_status": "IN_DOMAIN",
+      "verification_status": "NOT_RUN",
+      "is_calibration_result": false,
+      "is_independent_validation": false,
+      "ucs": 52575000.04
+    },
+    "edge_2pct": {
+      "domain_status": "NEAR_BOUNDARY",
+      "verification_status": "NOT_RUN",
+      "is_calibration_result": false,
+      "is_independent_validation": false,
+      "ucs": 21365399.922
+    },
+    "outside_15pct": {
+      "domain_status": "HIGH_EXTRAPOLATION",
+      "verification_status": "NOT_RUN",
+      "is_calibration_result": false,
+      "is_independent_validation": false,
+      "ucs": 99147999.746
+    }
+  },
+  "ei_ranking": {
+    "n_candidates": 6,
+    "top3": [
+      {
+        "predicted_response": 86799999.938878,
+        "abs_error": 6799999.938878,
+        "uncertainty": 59.430166,
+        "improvement": -6799999.938878,
+        "incumbent_error": 27424999.959767,
+        "incumbent_source": "center_prediction",
+        "ei": 20625000.020889,
+        "domain_status": "NEAR_BOUNDARY",
+        "ranking_allowed": true,
+        "verification_status": "NOT_RUN",
+        "note": "EI 推荐的候选必须经真实 PFC 验证，不得直接标为已标定"
+      },
+      {
+        "predicted_response": 69468750.018221,
+        "abs_error": 10531249.981779,
+        "uncertainty": 54.634029,
+        "improvement": -10531249.981779,
+        "incumbent_error": 27424999.959767,
+        "incumbent_source": "center_prediction",
+        "ei": 16893749.977988,
+        "domain_status": "IN_DOMAIN",
+        "ranking_allowed": true,
+        "verification_status": "NOT_RUN",
+        "note": "EI 推荐的候选必须经真实 PFC 验证，不得直接标为已标定"
+      },
+      {
+        "predicted_response": 52575000.040233,
+        "abs_error": 27424999.959767,
+        "uncertainty": 55.418916,
+        "improvement": -27424999.959767,
+        "incumbent_error": 27424999.959767,
+        "incumbent_source": "center_prediction",
+        "ei": 22.108949,
+        "domain_status": "IN_DOMAIN",
+        "ranking_allowed": true,
+        "verification_status": "NOT_RUN",
+        "note": "EI 推荐的候选必须经真实 PFC 验证，不得直接标为已标定"
+      }
+    ],
+    "out_of_domain_last": "HIGH_EXTRAPOLATION",
+    "out_of_domain_ranking_allowed": false,
+    "all_verification_status": [
+      "NOT_RUN"
+    ]
+  },
+  "persistence": {
+    "roundtrip_predictions_identical": true,
+    "hash_reload_equal": true,
+    "file_bytes": 10409
+  },
+  "derivative_signs": {
+    "ucs": {
+      "pb_ten": "+",
+      "pb_coh": "+",
+      "pb_emod": "0",
+      "pb_fric": "0"
+    },
+    "emod": {
+      "pb_ten": "0",
+      "pb_coh": "+",
+      "pb_emod": "+",
+      "pb_fric": "0"
+    },
+    "nu": {
+      "pb_ten": "0",
+      "pb_coh": "0",
+      "pb_emod": "+",
+      "pb_fric": "+"
+    },
+    "peak_strain": {
+      "pb_ten": "-",
+      "pb_coh": "-",
+      "pb_emod": "0",
+      "pb_fric": "+"
+    }
+  },
+  "elasticity_at_center": {
+    "ucs": {
+      "pb_ten": 0.8454588677,
+      "pb_coh": 0.4232049451,
+      "pb_emod": 1e-10,
+      "pb_fric": 2e-10
+    },
+    "emod": {
+      "pb_ten": 0.0,
+      "pb_coh": 0.0065487885,
+      "pb_emod": 0.9430255401,
+      "pb_fric": 0.0
+    },
+    "nu": {
+      "pb_ten": 3e-10,
+      "pb_coh": 4e-10,
+      "pb_emod": 0.0434782615,
+      "pb_fric": 0.2086956523
+    },
+    "peak_strain": {
+      "pb_ten": -0.3076923056,
+      "pb_coh": -0.2197802181,
+      "pb_emod": 1e-09,
+      "pb_fric": 0.0263736273
+    }
+  },
+  "sign_check_eps": 1e-06,
+  "ei_diagnostics": {
+    "n_in_domain": 5,
+    "distinct_ei_values": 4,
+    "max_ei": 20625000.020889,
+    "min_ei": 0.0,
+    "all_ei_non_negative": true,
+    "ei_non_increasing": true,
+    "top1_has_min_error": true,
+    "incumbent_source": "center_prediction",
+    "incumbent_error": 27424999.959767,
+    "note": "修复后（v1.1.0）：incumbent 为固定基线，EI 随 improvement 单调"
+  },
+  "uncertainty_model": {
+    "basis": {
+      "ucs": "FLOOR",
+      "emod": "FLOOR",
+      "nu": "FLOOR",
+      "peak_strain": "FLOOR"
+    },
+    "sigma_center_ucs": 55.41891599,
+    "sigma_corner_ucs": 59.4301664751,
+    "leverage_center": 1.054093,
+    "leverage_corner": 1.130388,
+    "all_sigmas_positive": true
+  }
+}

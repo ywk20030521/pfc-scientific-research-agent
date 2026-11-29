@@ -1,0 +1,227 @@
+{
+  "schema_version": "1.0.0",
+  "status": "PASS",
+  "scope": "AGENT_PLUGIN_V1_ARCHITECTURE_AND_TECHNICAL_SAME_SOURCE",
+  "plugin_id": "pfc-scientific-research-agent@pfc-local",
+  "installed_path": "C:\\Users\\L\\.codex\\plugins\\cache\\pfc-local\\pfc-scientific-research-agent\\1.0.0",
+  "checks": {
+    "official_install": {
+      "status": "PASS",
+      "records": [
+        {
+          "pluginId": "pfc-scientific-research-agent@pfc-local",
+          "name": "pfc-scientific-research-agent",
+          "marketplaceName": "pfc-local",
+          "version": "1.0.0",
+          "installed": true,
+          "enabled": true,
+          "source": {
+            "source": "local",
+            "path": "D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\pfc-expert-plugin\\dist\\pfc-expert-plugin"
+          },
+          "marketplaceSource": {
+            "sourceType": "local",
+            "source": "\\\\?\\D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\pfc-expert-plugin"
+          },
+          "installPolicy": "AVAILABLE",
+          "authPolicy": "ON_INSTALL"
+        }
+      ]
+    },
+    "doctor": {
+      "status": "PASS",
+      "result": {
+        "status": "PASS",
+        "plugin_root": "C:\\Users\\L\\.codex\\plugins\\cache\\pfc-local\\pfc-scientific-research-agent\\1.0.0",
+        "package_checks": {
+          "official_manifest": true,
+          "internal_manifest": true,
+          "portable_mcp": true,
+          "legacy_compatibility_manifest": true,
+          "skill": true,
+          "capabilities": true,
+          "profile": true,
+          "workflow": true,
+          "codex_adapter": true,
+          "generic_adapter": true
+        },
+        "registry_issues": [],
+        "capability_checks": {
+          "research.interaction": {
+            "skill_md": true,
+            "skill_path": "C:\\Users\\L\\.codex\\plugins\\cache\\pfc-local\\pfc-scientific-research-agent\\1.0.0\\skills\\pfc-interaction\\SKILL.md",
+            "required_fields_complete": true,
+            "missing_fields": []
+          },
+          "hl.execution": {
+            "skill_md": true,
+            "skill_path": "C:\\Users\\L\\.codex\\plugins\\cache\\pfc-local\\pfc-scientific-research-agent\\1.0.0\\skills\\pfc-headless\\SKILL.md",
+            "required_fields_complete": true,
+            "missing_fields": []
+          },
+          "cv.calibration": {
+            "skill_md": true,
+            "skill_path": "C:\\Users\\L\\.codex\\plugins\\cache\\pfc-local\\pfc-scientific-research-agent\\1.0.0\\skills\\pfc-calibration-validation\\SKILL.md",
+            "required_fields_complete": true,
+            "missing_fields": []
+          },
+          "sv.visualization": {
+            "skill_md": true,
+            "skill_path": "C:\\Users\\L\\.codex\\plugins\\cache\\pfc-local\\pfc-scientific-research-agent\\1.0.0\\skills\\pfc-scientific-visualization\\SKILL.md",
+            "required_fields_complete": true,
+            "missing_fields": []
+          },
+          "re.evidence": {
+            "skill_md": true,
+            "skill_path": "C:\\Users\\L\\.codex\\plugins\\cache\\pfc-local\\pfc-scientific-research-agent\\1.0.0\\skills\\pfc-research-evidence\\SKILL.md",
+            "required_fields_complete": true,
+            "missing_fields": []
+          }
+        },
+        "dependencies": {
+          "status": "PASS",
+          "checks": {
+            "python": {
+              "status": "PASS",
+              "executable": "D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\.venv\\Scripts\\python.exe",
+              "version": "3.15.2"
+            },
+            "python_modules": {
+              "yaml": {
+                "status": "PASS",
+                "version": "6.0.4"
+              },
+              "numpy": {
+                "status": "PASS",
+                "version": "2.5.5"
+              },
+              "psutil": {
+                "status": "PASS",
+                "version": "7.2.2"
+              }
+            },
+            "uvx": {
+              "status": "PASS",
+              "path": "C:\\Users\\L\\.local\\bin\\uvx.EXE"
+            },
+            "mcp_gateway": {
+              "status": "PASS",
+              "servers": [
+                "pfc-expert"
+              ],
+              "raw_itasca_exposed": false
+            },
+            "execution_boundary": {
+              "status": "PASS"
+            },
+            "profile": {
+              "status": "PASS"
+            },
+            "workflow": {
+              "status": "PASS"
+            },
+            "host_adapters": {
+              "status": "PASS"
+            }
+          }
+        },
+        "acceptance_checks": {
+          "package_install": "PASS",
+          "same_source_chain": "PASS",
+          "second_host": "PASS"
+        },
+        "package_install": {
+          "mode": "codex_plugin",
+          "installed": true,
+          "matches": [
+            {
+              "pluginId": "pfc-scientific-research-agent@pfc-local",
+              "name": "pfc-scientific-research-agent",
+              "marketplaceName": "pfc-local",
+              "version": "1.0.0",
+              "installed": true,
+              "enabled": true,
+              "source": {
+                "source": "local",
+                "path": "D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\pfc-expert-plugin\\dist\\pfc-expert-plugin"
+              },
+              "marketplaceSource": {
+                "sourceType": "local",
+                "source": "\\\\?\\D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\pfc-expert-plugin"
+              },
+              "installPolicy": "AVAILABLE",
+              "authPolicy": "ON_INSTALL"
+            }
+          ],
+          "status": "PASS"
+        },
+        "same_source_chain": {
+          "status": "PASS",
+          "scope": "TECHNICAL_SAME_SOURCE_CHAIN_ONLY",
+          "task_id": "858bca",
+          "delivery_manifest_sha256": "cc102722bb33454eaaf0f447e65b6810360d8cd4a5020728d894db9271692d94",
+          "scientific_validation": "NOT_VERIFIED"
+        },
+        "second_host": "PASS",
+        "second_host_detail": {
+          "status": "PASS",
+          "path": "C:\\Users\\L\\.codex\\plugins\\cache\\pfc-local\\pfc-scientific-research-agent\\1.0.0\\verification\\generic_host_smoke.json",
+          "host_adapter": "generic-mcp",
+          "compatibility_level": "C1",
+          "tool_count": 20,
+          "skill_resource_count": 5
+        },
+        "scientific_validation": "NOT_VERIFIED"
+      }
+    },
+    "build_manifest": {
+      "status": "PASS",
+      "file_count": 621,
+      "declared_sha256": "sha256:66fadb6291c2ad7a16bb1d0a31e0020401019e2a73a7a010a30fa9ef218d9bdf",
+      "calculated_sha256": "sha256:66fadb6291c2ad7a16bb1d0a31e0020401019e2a73a7a010a30fa9ef218d9bdf",
+      "errors": []
+    },
+    "installed_tree": {
+      "status": "PASS",
+      "missing": [],
+      "extra": [],
+      "changed": [],
+      "file_count": 622
+    },
+    "technical_chain": {
+      "status": "PASS",
+      "task_id": "858bca",
+      "manifest_sha256": "cc102722bb33454eaaf0f447e65b6810360d8cd4a5020728d894db9271692d94",
+      "workflow_final_state": "REPORT_READY",
+      "scientific_validation": "NOT_VERIFIED"
+    },
+    "it_layer": {
+      "status": "PASS",
+      "orchestrator_capability": "research.interaction",
+      "stage_owner": "research.interaction"
+    },
+    "second_host": {
+      "status": "PASS",
+      "host_adapter": "generic-mcp",
+      "skill_resource_count": 5,
+      "capability_get_id": "hl.execution",
+      "it_stage_owner": "research.interaction"
+    },
+    "install_report": {
+      "status": "PASS",
+      "install_mode": "official_agent_plugin",
+      "plugin_id": "pfc-scientific-research-agent@pfc-local",
+      "installed_utc": "2026-11-29T11:19:43.7623070Z",
+      "marketplace": "pfc-local",
+      "source": "D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\pfc-expert-plugin\\dist\\pfc-expert-plugin",
+      "installed_path": "C:\\Users\\L\\.codex\\plugins\\cache\\pfc-local\\pfc-scientific-research-agent\\1.0.0",
+      "package_sha256": "sha256:66fadb6291c2ad7a16bb1d0a31e0020401019e2a73a7a010a30fa9ef218d9bdf",
+      "capability_count": 5
+    },
+    "stale_identifier_hits": [],
+    "running_plugin_gateway_processes": []
+  },
+  "scientific_validation": "NOT_VERIFIED",
+  "formal_findings": "NOT_IMPLEMENTED",
+  "viewer_browser_acceptance": "NOT_VERIFIED"
+}

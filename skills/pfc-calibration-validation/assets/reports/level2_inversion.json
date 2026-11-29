@@ -1,0 +1,992 @@
+{
+  "run": "level2_parameter_inversion_pseudo_oracle",
+  "date": "2026-11-29",
+  "predecessor": "pr0_gated_retraining_real_pfc300 (Level 1 forward)",
+  "level": "LEVEL2_INVERSION",
+  "data": {
+    "path": "training/PFC300.csv",
+    "source": "Zenodo21868039/PFC300.csv",
+    "data_boundary": "REAL_PFC",
+    "fidelity": "NUMERICAL_PFC_SCAN",
+    "n_train": 180,
+    "n_clean_targets": 12,
+    "forward_features": [
+      "PB_c1_MPa",
+      "PB_E_GPa",
+      "PB_sigma_t_MPa",
+      "PB_kn_ks_ratio",
+      "PB_phi_deg"
+    ],
+    "response_channels": [
+      "E_GPa",
+      "poisson_ratio",
+      "peak_strength_MPa"
+    ],
+    "rmse_normalisation": {
+      "E_GPa": 0.492183,
+      "poisson_ratio": 0.101775,
+      "peak_strength_MPa": 48.042608
+    },
+    "accept_error_dimensionless": 0.35,
+    "n_starts": 16,
+    "max_iter": 150,
+    "seed": 42
+  },
+  "pseudo_oracle": {
+    "n_cases": 12,
+    "n_response_hits": 12,
+    "response_hit_rate": 1.0,
+    "true_parameter_coverage_rate": {
+      "PB_c1_MPa": 0.833333,
+      "PB_E_GPa": 0.916667,
+      "PB_sigma_t_MPa": 0.833333,
+      "PB_kn_ks_ratio": 0.916667,
+      "PB_phi_deg": 0.75
+    },
+    "n_cases_with_equivalent_solutions": 12,
+    "cases": [
+      {
+        "target_id": "s2",
+        "target_response": {
+          "E_GPa": 42.12332,
+          "poisson_ratio": 0.282899,
+          "peak_strength_MPa": 102.015278
+        },
+        "generating_parameters": {
+          "PB_c1_MPa": 57.378426,
+          "PB_E_GPa": 11.593484,
+          "PB_sigma_t_MPa": 64.218149,
+          "PB_kn_ks_ratio": 2.078459,
+          "PB_phi_deg": 25.122007
+        },
+        "n_accepted": 16,
+        "best_weighted_error": 0.0,
+        "true_parameter_within_solution_range": {
+          "PB_c1_MPa": true,
+          "PB_E_GPa": true,
+          "PB_sigma_t_MPa": true,
+          "PB_kn_ks_ratio": true,
+          "PB_phi_deg": true
+        },
+        "n_true_parameters_covered": 5,
+        "parameter_spread_verdicts": {
+          "PB_c1_MPa": "NOT_CONSTRAINED",
+          "PB_E_GPa": "MODERATE",
+          "PB_sigma_t_MPa": "NOT_CONSTRAINED",
+          "PB_kn_ks_ratio": "NOT_CONSTRAINED",
+          "PB_phi_deg": "NOT_CONSTRAINED"
+        },
+        "has_equivalent_solutions": true,
+        "n_equivalent_pairs": 120,
+        "pr0_consistency": {
+          "rows": [
+            {
+              "parameter": "PB_c1_MPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_E_GPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "WEAKLY_IDENTIFIABLE",
+              "agree": true
+            },
+            {
+              "parameter": "PB_sigma_t_MPa",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_kn_ks_ratio",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_phi_deg",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            }
+          ],
+          "n_agree": 1,
+          "n_total": 5,
+          "agreement_rate": 0.2,
+          "caveat": "PR0 是模型局部灵敏度，Level 2 是解集散布；两者一致增强置信，不一致时应以更强证据（真实多工况）为准，不得择一掩盖。"
+        }
+      },
+      {
+        "target_id": "s16",
+        "target_response": {
+          "E_GPa": 15.112806,
+          "poisson_ratio": 0.227143,
+          "peak_strength_MPa": 22.074657
+        },
+        "generating_parameters": {
+          "PB_c1_MPa": 50.733548,
+          "PB_E_GPa": 7.155849,
+          "PB_sigma_t_MPa": 57.061245,
+          "PB_kn_ks_ratio": 1.423895,
+          "PB_phi_deg": 21.868602
+        },
+        "n_accepted": 16,
+        "best_weighted_error": 0.0,
+        "true_parameter_within_solution_range": {
+          "PB_c1_MPa": true,
+          "PB_E_GPa": true,
+          "PB_sigma_t_MPa": true,
+          "PB_kn_ks_ratio": true,
+          "PB_phi_deg": true
+        },
+        "n_true_parameters_covered": 5,
+        "parameter_spread_verdicts": {
+          "PB_c1_MPa": "NOT_CONSTRAINED",
+          "PB_E_GPa": "NOT_CONSTRAINED",
+          "PB_sigma_t_MPa": "NOT_CONSTRAINED",
+          "PB_kn_ks_ratio": "NOT_CONSTRAINED",
+          "PB_phi_deg": "NOT_CONSTRAINED"
+        },
+        "has_equivalent_solutions": true,
+        "n_equivalent_pairs": 120,
+        "pr0_consistency": {
+          "rows": [
+            {
+              "parameter": "PB_c1_MPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_E_GPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_sigma_t_MPa",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_kn_ks_ratio",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_phi_deg",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            }
+          ],
+          "n_agree": 0,
+          "n_total": 5,
+          "agreement_rate": 0.0,
+          "caveat": "PR0 是模型局部灵敏度，Level 2 是解集散布；两者一致增强置信，不一致时应以更强证据（真实多工况）为准，不得择一掩盖。"
+        }
+      },
+      {
+        "target_id": "s35",
+        "target_response": {
+          "E_GPa": 37.967587,
+          "poisson_ratio": 0.29242,
+          "peak_strength_MPa": 91.543616
+        },
+        "generating_parameters": {
+          "PB_c1_MPa": 59.674305,
+          "PB_E_GPa": 10.879751,
+          "PB_sigma_t_MPa": 68.41263,
+          "PB_kn_ks_ratio": 2.022223,
+          "PB_phi_deg": 27.718139
+        },
+        "n_accepted": 16,
+        "best_weighted_error": 0.0,
+        "true_parameter_within_solution_range": {
+          "PB_c1_MPa": true,
+          "PB_E_GPa": true,
+          "PB_sigma_t_MPa": true,
+          "PB_kn_ks_ratio": true,
+          "PB_phi_deg": true
+        },
+        "n_true_parameters_covered": 5,
+        "parameter_spread_verdicts": {
+          "PB_c1_MPa": "NOT_CONSTRAINED",
+          "PB_E_GPa": "MODERATE",
+          "PB_sigma_t_MPa": "NOT_CONSTRAINED",
+          "PB_kn_ks_ratio": "NOT_CONSTRAINED",
+          "PB_phi_deg": "NOT_CONSTRAINED"
+        },
+        "has_equivalent_solutions": true,
+        "n_equivalent_pairs": 120,
+        "pr0_consistency": {
+          "rows": [
+            {
+              "parameter": "PB_c1_MPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_E_GPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "WEAKLY_IDENTIFIABLE",
+              "agree": true
+            },
+            {
+              "parameter": "PB_sigma_t_MPa",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_kn_ks_ratio",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_phi_deg",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            }
+          ],
+          "n_agree": 1,
+          "n_total": 5,
+          "agreement_rate": 0.2,
+          "caveat": "PR0 是模型局部灵敏度，Level 2 是解集散布；两者一致增强置信，不一致时应以更强证据（真实多工况）为准，不得择一掩盖。"
+        }
+      },
+      {
+        "target_id": "s44",
+        "target_response": {
+          "E_GPa": 4.037258,
+          "poisson_ratio": 0.173637,
+          "peak_strength_MPa": 55.879126
+        },
+        "generating_parameters": {
+          "PB_c1_MPa": 58.743705,
+          "PB_E_GPa": 5.364896,
+          "PB_sigma_t_MPa": 63.698427,
+          "PB_kn_ks_ratio": 1.02516,
+          "PB_phi_deg": 22.232594
+        },
+        "n_accepted": 16,
+        "best_weighted_error": 0.0,
+        "true_parameter_within_solution_range": {
+          "PB_c1_MPa": true,
+          "PB_E_GPa": true,
+          "PB_sigma_t_MPa": true,
+          "PB_kn_ks_ratio": false,
+          "PB_phi_deg": true
+        },
+        "n_true_parameters_covered": 4,
+        "parameter_spread_verdicts": {
+          "PB_c1_MPa": "NOT_CONSTRAINED",
+          "PB_E_GPa": "NOT_CONSTRAINED",
+          "PB_sigma_t_MPa": "NOT_CONSTRAINED",
+          "PB_kn_ks_ratio": "NOT_CONSTRAINED",
+          "PB_phi_deg": "NOT_CONSTRAINED"
+        },
+        "has_equivalent_solutions": true,
+        "n_equivalent_pairs": 120,
+        "pr0_consistency": {
+          "rows": [
+            {
+              "parameter": "PB_c1_MPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_E_GPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_sigma_t_MPa",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_kn_ks_ratio",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_phi_deg",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            }
+          ],
+          "n_agree": 0,
+          "n_total": 5,
+          "agreement_rate": 0.0,
+          "caveat": "PR0 是模型局部灵敏度，Level 2 是解集散布；两者一致增强置信，不一致时应以更强证据（真实多工况）为准，不得择一掩盖。"
+        }
+      },
+      {
+        "target_id": "s80",
+        "target_response": {
+          "E_GPa": 55.347383,
+          "poisson_ratio": 0.594253,
+          "peak_strength_MPa": 114.366409
+        },
+        "generating_parameters": {
+          "PB_c1_MPa": 65.972032,
+          "PB_E_GPa": 13.654381,
+          "PB_sigma_t_MPa": 68.643194,
+          "PB_kn_ks_ratio": 2.240605,
+          "PB_phi_deg": 27.336577
+        },
+        "n_accepted": 16,
+        "best_weighted_error": 0.0,
+        "true_parameter_within_solution_range": {
+          "PB_c1_MPa": true,
+          "PB_E_GPa": true,
+          "PB_sigma_t_MPa": true,
+          "PB_kn_ks_ratio": true,
+          "PB_phi_deg": true
+        },
+        "n_true_parameters_covered": 5,
+        "parameter_spread_verdicts": {
+          "PB_c1_MPa": "NOT_CONSTRAINED",
+          "PB_E_GPa": "MODERATE",
+          "PB_sigma_t_MPa": "NOT_CONSTRAINED",
+          "PB_kn_ks_ratio": "NOT_CONSTRAINED",
+          "PB_phi_deg": "NOT_CONSTRAINED"
+        },
+        "has_equivalent_solutions": true,
+        "n_equivalent_pairs": 105,
+        "pr0_consistency": {
+          "rows": [
+            {
+              "parameter": "PB_c1_MPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_E_GPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "WEAKLY_IDENTIFIABLE",
+              "agree": true
+            },
+            {
+              "parameter": "PB_sigma_t_MPa",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_kn_ks_ratio",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_phi_deg",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            }
+          ],
+          "n_agree": 1,
+          "n_total": 5,
+          "agreement_rate": 0.2,
+          "caveat": "PR0 是模型局部灵敏度，Level 2 是解集散布；两者一致增强置信，不一致时应以更强证据（真实多工况）为准，不得择一掩盖。"
+        }
+      },
+      {
+        "target_id": "s111",
+        "target_response": {
+          "E_GPa": 18.946585,
+          "poisson_ratio": 0.252297,
+          "peak_strength_MPa": 201.221809
+        },
+        "generating_parameters": {
+          "PB_c1_MPa": 66.154963,
+          "PB_E_GPa": 7.679445,
+          "PB_sigma_t_MPa": 73.738142,
+          "PB_kn_ks_ratio": 1.673882,
+          "PB_phi_deg": 33.106648
+        },
+        "n_accepted": 16,
+        "best_weighted_error": 0.0,
+        "true_parameter_within_solution_range": {
+          "PB_c1_MPa": true,
+          "PB_E_GPa": true,
+          "PB_sigma_t_MPa": true,
+          "PB_kn_ks_ratio": true,
+          "PB_phi_deg": true
+        },
+        "n_true_parameters_covered": 5,
+        "parameter_spread_verdicts": {
+          "PB_c1_MPa": "NOT_CONSTRAINED",
+          "PB_E_GPa": "MODERATE",
+          "PB_sigma_t_MPa": "NOT_CONSTRAINED",
+          "PB_kn_ks_ratio": "NOT_CONSTRAINED",
+          "PB_phi_deg": "NOT_CONSTRAINED"
+        },
+        "has_equivalent_solutions": true,
+        "n_equivalent_pairs": 120,
+        "pr0_consistency": {
+          "rows": [
+            {
+              "parameter": "PB_c1_MPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_E_GPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "WEAKLY_IDENTIFIABLE",
+              "agree": true
+            },
+            {
+              "parameter": "PB_sigma_t_MPa",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_kn_ks_ratio",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_phi_deg",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            }
+          ],
+          "n_agree": 1,
+          "n_total": 5,
+          "agreement_rate": 0.2,
+          "caveat": "PR0 是模型局部灵敏度，Level 2 是解集散布；两者一致增强置信，不一致时应以更强证据（真实多工况）为准，不得择一掩盖。"
+        }
+      },
+      {
+        "target_id": "s137",
+        "target_response": {
+          "E_GPa": 72.00392,
+          "poisson_ratio": 0.137683,
+          "peak_strength_MPa": 229.416542
+        },
+        "generating_parameters": {
+          "PB_c1_MPa": 106.005302,
+          "PB_E_GPa": 16.547113,
+          "PB_sigma_t_MPa": 109.624452,
+          "PB_kn_ks_ratio": 3.200454,
+          "PB_phi_deg": 55.546717
+        },
+        "n_accepted": 16,
+        "best_weighted_error": 0.0,
+        "true_parameter_within_solution_range": {
+          "PB_c1_MPa": true,
+          "PB_E_GPa": true,
+          "PB_sigma_t_MPa": false,
+          "PB_kn_ks_ratio": true,
+          "PB_phi_deg": false
+        },
+        "n_true_parameters_covered": 3,
+        "parameter_spread_verdicts": {
+          "PB_c1_MPa": "NOT_CONSTRAINED",
+          "PB_E_GPa": "MODERATE",
+          "PB_sigma_t_MPa": "NOT_CONSTRAINED",
+          "PB_kn_ks_ratio": "NOT_CONSTRAINED",
+          "PB_phi_deg": "NOT_CONSTRAINED"
+        },
+        "has_equivalent_solutions": true,
+        "n_equivalent_pairs": 120,
+        "pr0_consistency": {
+          "rows": [
+            {
+              "parameter": "PB_c1_MPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_E_GPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "WEAKLY_IDENTIFIABLE",
+              "agree": true
+            },
+            {
+              "parameter": "PB_sigma_t_MPa",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_kn_ks_ratio",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_phi_deg",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            }
+          ],
+          "n_agree": 1,
+          "n_total": 5,
+          "agreement_rate": 0.2,
+          "caveat": "PR0 是模型局部灵敏度，Level 2 是解集散布；两者一致增强置信，不一致时应以更强证据（真实多工况）为准，不得择一掩盖。"
+        }
+      },
+      {
+        "target_id": "s150",
+        "target_response": {
+          "E_GPa": 15.162706,
+          "poisson_ratio": 0.555589,
+          "peak_strength_MPa": 23.943331
+        },
+        "generating_parameters": {
+          "PB_c1_MPa": 35.717986,
+          "PB_E_GPa": 7.113846,
+          "PB_sigma_t_MPa": 37.11037,
+          "PB_kn_ks_ratio": 1.848152,
+          "PB_phi_deg": 10.017863
+        },
+        "n_accepted": 16,
+        "best_weighted_error": 0.0,
+        "true_parameter_within_solution_range": {
+          "PB_c1_MPa": false,
+          "PB_E_GPa": true,
+          "PB_sigma_t_MPa": false,
+          "PB_kn_ks_ratio": true,
+          "PB_phi_deg": false
+        },
+        "n_true_parameters_covered": 2,
+        "parameter_spread_verdicts": {
+          "PB_c1_MPa": "NOT_CONSTRAINED",
+          "PB_E_GPa": "NOT_CONSTRAINED",
+          "PB_sigma_t_MPa": "NOT_CONSTRAINED",
+          "PB_kn_ks_ratio": "NOT_CONSTRAINED",
+          "PB_phi_deg": "NOT_CONSTRAINED"
+        },
+        "has_equivalent_solutions": true,
+        "n_equivalent_pairs": 120,
+        "pr0_consistency": {
+          "rows": [
+            {
+              "parameter": "PB_c1_MPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_E_GPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_sigma_t_MPa",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_kn_ks_ratio",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_phi_deg",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            }
+          ],
+          "n_agree": 0,
+          "n_total": 5,
+          "agreement_rate": 0.0,
+          "caveat": "PR0 是模型局部灵敏度，Level 2 是解集散布；两者一致增强置信，不一致时应以更强证据（真实多工况）为准，不得择一掩盖。"
+        }
+      },
+      {
+        "target_id": "s168",
+        "target_response": {
+          "E_GPa": 33.701534,
+          "poisson_ratio": 0.253713,
+          "peak_strength_MPa": 73.429813
+        },
+        "generating_parameters": {
+          "PB_c1_MPa": 56.073069,
+          "PB_E_GPa": 10.120696,
+          "PB_sigma_t_MPa": 64.817326,
+          "PB_kn_ks_ratio": 1.929245,
+          "PB_phi_deg": 24.963499
+        },
+        "n_accepted": 16,
+        "best_weighted_error": 0.0,
+        "true_parameter_within_solution_range": {
+          "PB_c1_MPa": true,
+          "PB_E_GPa": true,
+          "PB_sigma_t_MPa": true,
+          "PB_kn_ks_ratio": true,
+          "PB_phi_deg": true
+        },
+        "n_true_parameters_covered": 5,
+        "parameter_spread_verdicts": {
+          "PB_c1_MPa": "NOT_CONSTRAINED",
+          "PB_E_GPa": "MODERATE",
+          "PB_sigma_t_MPa": "NOT_CONSTRAINED",
+          "PB_kn_ks_ratio": "NOT_CONSTRAINED",
+          "PB_phi_deg": "NOT_CONSTRAINED"
+        },
+        "has_equivalent_solutions": true,
+        "n_equivalent_pairs": 120,
+        "pr0_consistency": {
+          "rows": [
+            {
+              "parameter": "PB_c1_MPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_E_GPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "WEAKLY_IDENTIFIABLE",
+              "agree": true
+            },
+            {
+              "parameter": "PB_sigma_t_MPa",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_kn_ks_ratio",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_phi_deg",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            }
+          ],
+          "n_agree": 1,
+          "n_total": 5,
+          "agreement_rate": 0.2,
+          "caveat": "PR0 是模型局部灵敏度，Level 2 是解集散布；两者一致增强置信，不一致时应以更强证据（真实多工况）为准，不得择一掩盖。"
+        }
+      },
+      {
+        "target_id": "s195",
+        "target_response": {
+          "E_GPa": 53.090886,
+          "poisson_ratio": 0.300411,
+          "peak_strength_MPa": 49.964607
+        },
+        "generating_parameters": {
+          "PB_c1_MPa": 53.968289,
+          "PB_E_GPa": 13.384808,
+          "PB_sigma_t_MPa": 59.355822,
+          "PB_kn_ks_ratio": 2.327706,
+          "PB_phi_deg": 23.540092
+        },
+        "n_accepted": 16,
+        "best_weighted_error": 0.0,
+        "true_parameter_within_solution_range": {
+          "PB_c1_MPa": true,
+          "PB_E_GPa": true,
+          "PB_sigma_t_MPa": true,
+          "PB_kn_ks_ratio": true,
+          "PB_phi_deg": true
+        },
+        "n_true_parameters_covered": 5,
+        "parameter_spread_verdicts": {
+          "PB_c1_MPa": "NOT_CONSTRAINED",
+          "PB_E_GPa": "MODERATE",
+          "PB_sigma_t_MPa": "NOT_CONSTRAINED",
+          "PB_kn_ks_ratio": "NOT_CONSTRAINED",
+          "PB_phi_deg": "NOT_CONSTRAINED"
+        },
+        "has_equivalent_solutions": true,
+        "n_equivalent_pairs": 120,
+        "pr0_consistency": {
+          "rows": [
+            {
+              "parameter": "PB_c1_MPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_E_GPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "WEAKLY_IDENTIFIABLE",
+              "agree": true
+            },
+            {
+              "parameter": "PB_sigma_t_MPa",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_kn_ks_ratio",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_phi_deg",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            }
+          ],
+          "n_agree": 1,
+          "n_total": 5,
+          "agreement_rate": 0.2,
+          "caveat": "PR0 是模型局部灵敏度，Level 2 是解集散布；两者一致增强置信，不一致时应以更强证据（真实多工况）为准，不得择一掩盖。"
+        }
+      },
+      {
+        "target_id": "s223",
+        "target_response": {
+          "E_GPa": 40.085945,
+          "poisson_ratio": 0.479738,
+          "peak_strength_MPa": 116.714091
+        },
+        "generating_parameters": {
+          "PB_c1_MPa": 52.629416,
+          "PB_E_GPa": 11.086035,
+          "PB_sigma_t_MPa": 59.065281,
+          "PB_kn_ks_ratio": 2.116862,
+          "PB_phi_deg": 20.837556
+        },
+        "n_accepted": 16,
+        "best_weighted_error": 0.0,
+        "true_parameter_within_solution_range": {
+          "PB_c1_MPa": true,
+          "PB_E_GPa": true,
+          "PB_sigma_t_MPa": true,
+          "PB_kn_ks_ratio": true,
+          "PB_phi_deg": false
+        },
+        "n_true_parameters_covered": 4,
+        "parameter_spread_verdicts": {
+          "PB_c1_MPa": "NOT_CONSTRAINED",
+          "PB_E_GPa": "MODERATE",
+          "PB_sigma_t_MPa": "NOT_CONSTRAINED",
+          "PB_kn_ks_ratio": "NOT_CONSTRAINED",
+          "PB_phi_deg": "NOT_CONSTRAINED"
+        },
+        "has_equivalent_solutions": true,
+        "n_equivalent_pairs": 120,
+        "pr0_consistency": {
+          "rows": [
+            {
+              "parameter": "PB_c1_MPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_E_GPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "WEAKLY_IDENTIFIABLE",
+              "agree": true
+            },
+            {
+              "parameter": "PB_sigma_t_MPa",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_kn_ks_ratio",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_phi_deg",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            }
+          ],
+          "n_agree": 1,
+          "n_total": 5,
+          "agreement_rate": 0.2,
+          "caveat": "PR0 是模型局部灵敏度，Level 2 是解集散布；两者一致增强置信，不一致时应以更强证据（真实多工况）为准，不得择一掩盖。"
+        }
+      },
+      {
+        "target_id": "s277",
+        "target_response": {
+          "E_GPa": 3.19242,
+          "poisson_ratio": 0.457403,
+          "peak_strength_MPa": 155.869612
+        },
+        "generating_parameters": {
+          "PB_c1_MPa": 52.919829,
+          "PB_E_GPa": 5.085204,
+          "PB_sigma_t_MPa": 58.412967,
+          "PB_kn_ks_ratio": 1.279209,
+          "PB_phi_deg": 18.909309
+        },
+        "n_accepted": 16,
+        "best_weighted_error": 0.0,
+        "true_parameter_within_solution_range": {
+          "PB_c1_MPa": false,
+          "PB_E_GPa": false,
+          "PB_sigma_t_MPa": true,
+          "PB_kn_ks_ratio": true,
+          "PB_phi_deg": true
+        },
+        "n_true_parameters_covered": 3,
+        "parameter_spread_verdicts": {
+          "PB_c1_MPa": "NOT_CONSTRAINED",
+          "PB_E_GPa": "NOT_CONSTRAINED",
+          "PB_sigma_t_MPa": "NOT_CONSTRAINED",
+          "PB_kn_ks_ratio": "NOT_CONSTRAINED",
+          "PB_phi_deg": "NOT_CONSTRAINED"
+        },
+        "has_equivalent_solutions": true,
+        "n_equivalent_pairs": 105,
+        "pr0_consistency": {
+          "rows": [
+            {
+              "parameter": "PB_c1_MPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_E_GPa",
+              "pr0_local_svd": "WEAKLY_IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_sigma_t_MPa",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_kn_ks_ratio",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            },
+            {
+              "parameter": "PB_phi_deg",
+              "pr0_local_svd": "IDENTIFIABLE",
+              "level2_solution_set": "UNIDENTIFIABLE",
+              "agree": false
+            }
+          ],
+          "n_agree": 0,
+          "n_total": 5,
+          "agreement_rate": 0.0,
+          "caveat": "PR0 是模型局部灵敏度，Level 2 是解集散布；两者一致增强置信，不一致时应以更强证据（真实多工况）为准，不得择一掩盖。"
+        }
+      }
+    ],
+    "pr0_consistency_mean": 0.133333
+  },
+  "channel_ablation": {
+    "E_GPa": {
+      "n_channels": 1,
+      "n_accepted": 13,
+      "best_weighted_error": 0.0,
+      "stable_parameters": [],
+      "n_stable": 0,
+      "has_equivalent_solutions": true,
+      "n_equivalent_pairs": 66,
+      "relative_ranges": {
+        "PB_c1_MPa": 0.70838,
+        "PB_E_GPa": 0.538765,
+        "PB_sigma_t_MPa": 0.699502,
+        "PB_kn_ks_ratio": 0.580246,
+        "PB_phi_deg": 0.832055
+      }
+    },
+    "E_GPa+poisson_ratio": {
+      "n_channels": 2,
+      "n_accepted": 16,
+      "best_weighted_error": 0.0,
+      "stable_parameters": [],
+      "n_stable": 0,
+      "has_equivalent_solutions": true,
+      "n_equivalent_pairs": 120,
+      "relative_ranges": {
+        "PB_c1_MPa": 0.705718,
+        "PB_E_GPa": 0.344942,
+        "PB_sigma_t_MPa": 0.598274,
+        "PB_kn_ks_ratio": 0.716463,
+        "PB_phi_deg": 0.65123
+      }
+    },
+    "E_GPa+poisson_ratio+peak_strength_MPa": {
+      "n_channels": 3,
+      "n_accepted": 16,
+      "best_weighted_error": 0.0,
+      "stable_parameters": [],
+      "n_stable": 0,
+      "has_equivalent_solutions": true,
+      "n_equivalent_pairs": 120,
+      "relative_ranges": {
+        "PB_c1_MPa": 0.657958,
+        "PB_E_GPa": 0.268815,
+        "PB_sigma_t_MPa": 0.603394,
+        "PB_kn_ks_ratio": 0.716463,
+        "PB_phi_deg": 0.598467
+      }
+    },
+    "interpretation": "比较不同观测通道下可接受解的参数散布与等效解数量：加入更多指标若降低散布/减少等效解，说明该指标提供了额外区分力；否则该指标对当前参数无约束贡献。不得仅凭通道更多就宣称参数可辨识。"
+  },
+  "structural_underdetermination": {
+    "n_parameters": 5,
+    "n_observation_channels": 3,
+    "null_space_dimension_lower_bound": 2,
+    "structurally_injective": false,
+    "conclusion": "参数数(5) > 观测通道数(3)，解集至少存在 2 维自由度；即使代理完全拟合，宏观响应也不能唯一确定细观参数。必须增加区分力强的观测（BTS/峰后/多围压/破坏机制）而非缩小搜索范围制造唯一解。"
+  },
+  "level2_verdict": {
+    "forward_response_reproducible": true,
+    "inverse_unique": false,
+    "generating_vector_contained_in_solution_set": true,
+    "local_sensitivity_equals_global_identifiability": false,
+    "summary": "Level 2 反演在正向代理域内可复现全部伪目标宏观响应（命中率 100%），生成参数向量以 85% 平均率落在解集范围内（含、非点匹配）；但 12/12 目标均存在等效解、5/5 参数在三通道下仍非 STABLE，结构性自由度为 2。因此 Level 2 结论为：可反演到候选参数集合，但参数不可唯一识别——不得据 E 或单一宏观拟合冻结整套参数。"
+  },
+  "honesty": {
+    "is_real_material_calibration": false,
+    "is_parameter_inversion_demonstrated": true,
+    "inversion_basis": "numerical PFC parameter scan, NOT real rock micro-macro truth",
+    "generating_vector_is_not_unique_truth": true,
+    "evaluation_is_containment_not_point_match": true,
+    "output_is_candidate_set": true,
+    "unique_true_parameters_claimed": false,
+    "is_independent_validation": false,
+    "calibration_status": "NOT_VERIFIED",
+    "note": "Level 2 只证明：在正向代理域内，可反演到能复现目标宏观响应的参数候选集合，并能量化其非唯一性与可辨识性。真实岩样标定、Level 3 独立工况验证仍未完成；等效解多说明不能据 E 直接冻结整套参数。"
+  }
+}

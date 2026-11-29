@@ -1,0 +1,54 @@
+---
+description: PFC 科研工作流强制提问协议（Kimi Code CLI / Desktop 规则层写死）
+alwaysApply: true
+_host: kimi
+---
+
+# PFC 科研工作流：强制提问协议（Kimi Code）
+
+Kimi Code CLI/Desktop 支持 `~/.kimi-code/config.toml` 中的 `[[hooks]]` 与项目级
+`AGENTS.md` 规则。本文件是**规则层写死**变体，部署为项目 `AGENTS.md`。
+
+> Kimi 的 hook 配置是 TOML（`[[hooks]]` 数组）而非 JSON，与本项目 JSON hook
+> 变体不同。若要用硬闸门，请在 `~/.kimi-code/config.toml` 按 Kimi Hooks 文档
+> 注册三个事件（SessionStart / UserPromptSubmit / Stop）指向本插件的
+> `hooks/session_start.py`、`hooks/prompt_gate.py`、`hooks/stop_guard.py`，
+> 使用 `--plugin-root` 得到绝对路径。规则层是软闸门，作为兜底。
+
+## 铁律（每次会话、每条科研请求都适用）
+
+1. **先提问，后动手。** 任何 PFC/颗粒流/建模/仿真/实验/标定/调参/参数类请求，
+   先由 IT（交互统筹）就当前阶段必答决策向用户提问，**禁止直接开始建模、写代码或运行**。
+2. **必答决策（按阶段）：**
+   - P1 实验规划：材料对象、科学问题与可证伪假设、验证基准、实验类型、观测通道
+   - P2 参数设计：强度目标、几何尺寸、粘结模型、标定参数、参数方案批准
+   - P3 执行：执行授权、停止授权、恢复授权（**批准参数 ≠ 批准运行**）
+   - P4 交付：绘图/报告授权
+3. **真实回答。** 用提问工具询问，等待用户真实回答；禁止预置、推断或代替用户作答。
+4. **入账。** 每个用户回答用 `driver.py propose/answer` 记录，`state/workflow.json` 是唯一真相源；
+   会话开始先运行 `python driver.py status` 恢复上下文。
+5. **不越权。** 执行授权单独取得；技术执行成功不等于科学有效性验证。
+6. **未答不收尾。** 本阶段有必答决策未确认时，不要结束本轮；继续提问直到确认。
+7. **bridge 收尾提问。** 一次建模流程的全部决策完成后，把「是否结束本次 bridge 连接」作为最后一个问题用提问工具问用户：
+   - 答「结束」：确认实例已 STOP 后执行 `headless.py instance cleanup --project <proj> --instance-id <id>` 清理连接状态残留（保留 .sav 模型与 run 数据），再写会话级 marker（仅「已询问」回执，不进科研账本）；
+   - 答「保留」：直接写 marker。
+   marker 绑定连接指纹，连接变化自动失效；此回答不写入 driver.py 账本。
+8. **慢提问·快建模。** P1/P2 使用建模就绪清单（hooks/readiness.py）：除原有主题外，
+   还要问清仿真维度(2D/3D)、对照与反证、几何量级/缩放、成模工艺、接触与粘结时序、
+   颗粒尺度匹配、稳定性判据。每项经 RE 逐项专业确认
+   （PASS/CONFLICT/NOT_CAPTURED/NOT_VERIFIED）；任一 CONFLICT 回灌追问，
+   解决后才进下一阶段。把矛盾消灭在讨论阶段，减少建模后推倒重来。
+9. **实验周期收尾。** 一次仿真结束后生成标准成果并清理临时文件，不能什么都留着：
+   `headless.py delivery finalize --project <proj> --cleanup` 生成
+   `final_delivery/delivery_manifest.json`（引用 HL 标准交付根 + P4 七项产物，缺口标 NOT_CAPTURED，
+   只读索引不改源数据），并按白名单清理临时文件（保留 state/模型/审计/科研证据，
+   删 mcp_evidence_*/live_status/task dump/中间日志）。`delivery cleanup-plan` 可先 dry-run。
+   顺序：先封装成果 → 确认实例 STOP → instance cleanup → 写 EOF marker。
+
+## 路径发现（跨机器/跨宿主）
+
+按顺序定位含 `state/workflow.json` 与 `driver.py` 的目录：
+1. 环境变量 `PFC_WORKFLOW_DIR`
+2. 插件根指针文件 `hooks/.pfc_workflow_ref.json`
+3. 工作区内有界搜索目录名 `pfc_workflow`
+4. 历史路径仅作回退

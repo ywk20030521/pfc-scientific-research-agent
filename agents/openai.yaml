@@ -1,0 +1,4 @@
+interface:
+  display_name: PFC Scientific Research Agent
+  short_description: Portable five-skill PFC research expert plugin
+  default_prompt: Use the PFC expert plugin to determine the research stage, load the relevant bundled skills, and preserve run data, evidence boundaries, and explicit verification status.

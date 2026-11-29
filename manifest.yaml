@@ -1,0 +1,49 @@
+plugin_id: pfc.scientific_research
+name: PFC Scientific Research Agent
+version: 1.0.0
+api_version: "1.0"
+contract_version: "1.0"
+package_format: agent-plugins-1.0
+package_name: pfc-scientific-research-agent
+
+entrypoints:
+  profile: profile/pfc_research_expert.yaml
+  workflow: workflow/state_machine.json
+  tools: scripts/pfc_gateway.py
+  commands: scripts/plugin_status.py
+  context: context/contracts/
+  mcp: mcp.json
+
+capabilities:
+  - id: research.interaction
+    required: true
+    implementation: skills/pfc-interaction
+  - id: hl.execution
+    required: true
+    implementation: skills/pfc-headless
+  - id: cv.calibration
+    required: false
+    implementation: skills/pfc-calibration-validation
+  - id: sv.visualization
+    required: false
+    implementation: skills/pfc-scientific-visualization
+  - id: re.evidence
+    required: true
+    implementation: skills/pfc-research-evidence
+
+host_adapters:
+  - codex
+  - generic-mcp
+
+runtime_dependencies:
+  - python>=3.11
+  - itasca-mcp
+  - licensed PFC Console
+
+verification:
+  level: REAL_ENV_VERIFIED
+  real_environment: PASS
+  same_source_chain: PASS
+  same_source_scope: TECHNICAL_ONLY
+  second_host: TESTED
+  scientific_validation: NOT_VERIFIED

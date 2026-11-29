@@ -1,0 +1,40 @@
+{
+  "source": "D:\\Python\\itasca-mcp\\PFC Interaction Skill\\pfc-interaction\\references\\specs\\07_仿真模拟实验各环节提问能力训练规范与案例库.md",
+  "spec_version": "V1.0",
+  "parsed": 107,
+  "accepted": 107,
+  "rejected": 0,
+  "duplicates": 0,
+  "rejected_items": [],
+  "duplicate_items": [],
+  "by_case_type": {
+    "negative": 12,
+    "positive": 95
+  },
+  "by_stage": {
+    "anomaly_diagnosis": 4,
+    "authorization_boundary": 8,
+    "complex_closed_loop": 10,
+    "data_analysis": 16,
+    "experiment_design": 18,
+    "parameter_calibration": 26,
+    "research_conclusion": 5,
+    "simulation_execution": 20
+  },
+  "by_difficulty": {
+    "advanced": 27,
+    "basic": 40,
+    "expert": 1,
+    "intermediate": 39
+  },
+  "simulated_only": true,
+  "quality_gate": {
+    "all_required_fields_present": true,
+    "no_duplicate_cases": true,
+    "all_12_positive_cases": true,
+    "all_12_negative_cases": true,
+    "all_behaviors_present": true,
+    "all_skills_declared": true,
+    "simulated_tagged": true
+  }
+}

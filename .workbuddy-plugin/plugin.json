@@ -1,0 +1,49 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "pfc-scientific-research-agent",
+  "version": "1.1.2",
+  "description": "Portable PFC scientific research plugin combining five specialist skills with a controlled execution gateway, executable workflow, provenance and explicit verification states.",
+  "author": {
+    "name": "PFC Scientific Research Agent"
+  },
+  "license": "MIT",
+  "keywords": [
+    "pfc",
+    "particle-flow-code",
+    "scientific-research",
+    "simulation",
+    "calibration",
+    "visualization",
+    "evidence"
+  ],
+  "extensions": {
+    "ai.workbuddy": {
+      "schemaVersion": "1.0.0",
+      "display": {
+        "displayName": {
+          "zh": "PFC 科研智能体",
+          "en": "PFC Scientific Research Agent"
+        },
+        "description": {
+          "zh": "面向 PFC2D/PFC3D 科研的一体化能力包：科研交互统筹、受控运行执行、细观参数标定与验证、科学可视化、研究证据账本。",
+          "en": "An integrated PFC2D/PFC3D research package: interaction orchestration, controlled execution, meso-parameter calibration and validation, scientific visualization, and research evidence."
+        }
+      },
+      "connectors": [
+        {
+          "id": "pfc-scientific-research-agent.pfc-expert",
+          "name": "pfc-expert",
+          "displayName": {
+            "zh": "PFC 研究网关",
+            "en": "PFC Research Gateway"
+          },
+          "description": {
+            "zh": "受控 PFC 科研网关，提供工作流、运行、数据分析与证据工具；真实 PFC 执行需本机已安装并授权 PFC Console 与 itasca-mcp。",
+            "en": "Controlled PFC research gateway for workflow, runs, analysis and evidence. Real PFC execution requires a licensed PFC Console and itasca-mcp on this machine."
+          },
+          "provider": "pfc-local"
+        }
+      ]
+    }
+  }
+}

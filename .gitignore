@@ -1,0 +1,45 @@
+# Python runtime / caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Build artifacts
+dist/
+build/
+*.egg
+*.whl
+
+# Local runtime state (machine-specific, must not be published)
+.pfc_workflow_ref.json
+.pfc_no_workflow_state
+projects/
+instances/
+*.sav
+state/workflow.json
+state/ledger.jsonl
+state/ledger_cleanup.jsonl
+state/*_marker.json
+*.log
+*.tmp
+
+# Local workflow workspace is outside this repo by default; guard common copies
+pfc_workflow/
+final_delivery/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Secrets (defensive; never commit real credentials)
+.env
+*.pem
+*.key

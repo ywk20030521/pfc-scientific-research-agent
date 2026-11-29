@@ -1,0 +1,37 @@
+{
+  "adapter_id": "codex",
+  "version": "1.0.0",
+  "transport": "agent-plugins-1.0",
+  "compatibility_level": "C2",
+  "skills_root": "./skills/",
+  "mcp_config": "./mcp.json",
+  "supports_tools": [
+    "common_list_capabilities",
+    "common_get_capability",
+    "common_check_compatibility",
+    "common_installation_status",
+    "common_dependency_status",
+    "research_route",
+    "workflow_create",
+    "workflow_status",
+    "workflow_bind",
+    "workflow_assert",
+    "workflow_advance",
+    "hl_prepare_run",
+    "hl_execute_run",
+    "hl_run_status",
+    "hl_finalize_run",
+    "hl_interrupt_run",
+    "hl_verify_data",
+    "sv_analyze",
+    "cv_inspect",
+    "re_register",
+    "cv_calibrate",
+    "bridge_session",
+    "cv_surrogate_ab"
+  ],
+  "limitations": [
+    "Host-specific tool hooks are not used as the only guardrail.",
+    "User scientific decisions remain in native chat."
+  ]
+}

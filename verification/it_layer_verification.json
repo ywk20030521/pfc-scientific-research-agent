@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0.0",
+  "status": "PASS",
+  "orchestrator_capability": "research.interaction",
+  "capability": {
+    "id": "research.interaction",
+    "capability_id": "research.interaction",
+    "name": "PFC research interaction",
+    "version": "6.0.0",
+    "skill": "skills/pfc-interaction",
+    "source_skill": "pfc-interaction",
+    "implementation_status": "IMPLEMENTED",
+    "verification_level": "TESTED",
+    "real_environment_status": "NOT_APPLICABLE",
+    "supported_operations": [
+      "research.plan",
+      "research.decision",
+      "workflow.route"
+    ],
+    "required_dependencies": [],
+    "limitations": [
+      "Interaction rules do not authorize PFC execution.",
+      "Host-specific user decision transport is not universally verified."
+    ],
+    "last_verified_at": "2026-11-29T11:10:39+00:00",
+    "description": "Scientific interaction, decision protocols, stage orchestration, and question-card rules."
+  },
+  "route": {
+    "status": "PASS",
+    "orchestrator_capability": "research.interaction",
+    "stage": "REPORT_READY",
+    "stage_owner": "research.interaction",
+    "service_capabilities": [
+      "research.interaction"
+    ],
+    "candidate_capability": "research.interaction",
+    "candidate_allowed": true,
+    "allowed_transitions": [],
+    "decision_gate": {
+      "topic": "Report only the approved scope and explicit limitations.",
+      "required_before_delivery_change": false,
+      "note": "This is a policy prompt for the Agent. It is not a decision, authorization, or scientific validation."
+    },
+    "question_policy": {
+      "discuss_before_asking": true,
+      "ask_only_for": [
+        "scientific preference or tradeoff",
+        "irreversible scope expansion",
+        "missing information that changes the experiment"
+      ],
+      "recommended_option_first": true
+    },
+    "prohibited": [
+      "bypass the workflow stage",
+      "treat execution authorization as scientific approval",
+      "treat technical PASS as a scientific conclusion",
+      "let a functional capability orchestrate another capability"
+    ],
+    "workflow_record": "D:\\Python\\itasca-mcp\\PFC Scientific Research Agent\\pfc-expert-plugin\\acceptance\\gateway_live_20261129\\workflow\\workflows\\pfc_ucs_20261129.json"
+  },
+  "workflow_state": "REPORT_READY",
+  "workflow_stage_owner": "research.interaction",
+  "truth_boundary": "IT routes and exposes decision policy; it does not fabricate the user's scientific decision."
+}

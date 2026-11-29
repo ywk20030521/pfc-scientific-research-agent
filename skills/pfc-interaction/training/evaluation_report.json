@@ -1,0 +1,54 @@
+{
+  "spec_version": "V1.0",
+  "total_cases": 107,
+  "by_case_type": {
+    "negative": 12,
+    "positive": 95
+  },
+  "by_stage": {
+    "anomaly_diagnosis": 4,
+    "authorization_boundary": 8,
+    "complex_closed_loop": 10,
+    "data_analysis": 16,
+    "experiment_design": 18,
+    "parameter_calibration": 26,
+    "research_conclusion": 5,
+    "simulation_execution": 20
+  },
+  "by_difficulty": {
+    "advanced": 27,
+    "basic": 40,
+    "expert": 1,
+    "intermediate": 39
+  },
+  "grading_dimension_coverage": {
+    "target_understanding": 95,
+    "active_collection": 95,
+    "integration": 95,
+    "conflict_risk": 95,
+    "option_design": 95,
+    "decision_organization": 95,
+    "authorization_boundary": 95,
+    "result_tracking": 95
+  },
+  "duplicate_case_ids": [],
+  "duplicate_content": [],
+  "gates": {
+    "no_duplicate_case_ids": true,
+    "no_duplicate_content": true,
+    "all_12_positive_categories": true,
+    "all_12_negative_cases": true,
+    "all_behavior_fields_present": true,
+    "all_skill_reply_slots_declared": true,
+    "all_positive_have_acceptance": true,
+    "all_cases_have_forbidden": true,
+    "all_negative_have_forbidden": true,
+    "all_grading_dimensions_represented": true,
+    "hard_fail_dimensions_present": true,
+    "simulated_tagged_not_real": true,
+    "legacy_cases_revived": true,
+    "case_count_at_least_24": true
+  },
+  "all_pass": true,
+  "scope_note": "Structural gating only. Per §9.2, numeric grading (>=85, authorization boundary must pass, no hard-fail errors) is a human/agent evaluation task driven by acceptance_criteria and forbidden_behavior."
+}

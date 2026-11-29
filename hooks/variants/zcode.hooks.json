@@ -1,0 +1,50 @@
+{
+  "description": "PFC mandatory workflow hooks — HARDCODED variant for ZCode (z.ai). ZCode supports the 7 standard Claude-style events and plugin hooks/hooks.json; it keeps Claude's snake_case input fields and decision:block/reason output. Deploy as hooks/hooks.json, root token materialized with --plugin-root (ZCode does not inject a plugin-root variable in the hook command).",
+  "_host": "zcode",
+  "_root_token": "<ABS_PLUGIN_ROOT>",
+  "_deploy_target": "hooks/hooks.json",
+  "_protocol": {
+    "events": "SessionStart | UserPromptSubmit | PreToolUse | PermissionRequest | PostToolUse | PostToolUseFailure | Stop",
+    "stop": "return block to force one more turn, max 3 consecutive",
+    "compat": "Claude snake_case fields preserved; decision:block/reason supported"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"<ABS_PLUGIN_ROOT>/hooks/session_start.py\"",
+            "description": "IT 首问点火（强制）",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"<ABS_PLUGIN_ROOT>/hooks/stop_guard.py\"",
+            "description": "决策闸门（强制）：decision:block + reason，最多续跑 3 轮",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"<ABS_PLUGIN_ROOT>/hooks/prompt_gate.py\"",
+            "description": "提示闸门：科研请求回灌 IT 提问",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,150 @@
+{
+  "schema_version": "1.0",
+  "registry_version": "1.0.0",
+  "capabilities": [
+    {
+      "id": "research.interaction",
+      "capability_id": "research.interaction",
+      "name": "PFC research interaction",
+      "version": "6.0.0",
+      "skill": "skills/pfc-interaction",
+      "source_skill": "pfc-interaction",
+      "implementation_status": "IMPLEMENTED",
+      "verification_level": "TESTED",
+      "real_environment_status": "NOT_APPLICABLE",
+      "supported_operations": [
+        "research.plan",
+        "research.decision",
+        "workflow.route"
+      ],
+      "required_dependencies": [],
+      "limitations": [
+        "Interaction rules do not authorize PFC execution.",
+        "Host-specific user decision transport is not universally verified."
+      ],
+      "last_verified_at": "2026-11-29T11:10:39+00:00",
+      "description": "Scientific interaction, decision protocols, stage orchestration, and question-card rules."
+    },
+    {
+      "id": "hl.execution",
+      "capability_id": "hl.execution",
+      "name": "PFC headless execution",
+      "version": "1.0.0",
+      "skill": "skills/pfc-headless",
+      "source_skill": "pfc-headless",
+      "implementation_status": "IMPLEMENTED",
+      "verification_level": "REAL_ENV_VERIFIED",
+      "real_environment_status": "PASS",
+      "supported_operations": [
+        "hl.environment",
+        "hl.connection",
+        "hl.run.prepare",
+        "hl.run.attach_task",
+        "hl.run.status",
+        "hl.run.finalize",
+        "hl.data.verify"
+      ],
+      "required_dependencies": [
+        "itasca-mcp",
+        "licensed PFC Console",
+        "itasca-mcp-bridge"
+      ],
+      "limitations": [
+        "The accepted runtime is the locally registered pfc3d_9001 instance.",
+        "Recovery and interruption paths are not part of the same-source acceptance run."
+      ],
+      "last_verified_at": "2026-11-29T11:10:39+00:00",
+      "description": "PFC Console/Bridge execution, Run lifecycle, raw capture, and standardized delivery."
+    },
+    {
+      "id": "cv.calibration",
+      "capability_id": "cv.calibration",
+      "name": "PFC calibration and validation",
+      "version": "6.0.0",
+      "skill": "skills/pfc-calibration-validation",
+      "source_skill": "pfc-calibration-validation",
+      "implementation_status": "IMPLEMENTED",
+      "verification_level": "TESTED",
+      "real_environment_status": "NOT_VERIFIED",
+      "supported_operations": [
+        "cv.mapping",
+        "cv.identifiability",
+        "cv.sensitivity",
+        "cv.negotiation",
+        "cv.calibration",
+        "cv.validation"
+      ],
+      "required_dependencies": [
+        "python",
+        "pfc-headless standardized delivery",
+        "pfc-scientific-visualization analysis"
+      ],
+      "limitations": [
+        "The real run is a single-point exploratory record, not a calibration.",
+        "No laboratory target, multi-run sensitivity or independent condition was supplied.",
+        "Real-PFC multi-run calibration and freeze remain NOT_VERIFIED."
+      ],
+      "last_verified_at": "2026-11-29T11:10:39+00:00",
+      "description": "Meso-parameter mapping, sensitivity, identifiability, calibration, and independent validation."
+    },
+    {
+      "id": "sv.visualization",
+      "capability_id": "sv.visualization",
+      "name": "PFC scientific visualization",
+      "version": "1.0.0",
+      "skill": "skills/pfc-scientific-visualization",
+      "source_skill": "pfc-scientific-visualization",
+      "implementation_status": "IMPLEMENTED",
+      "verification_level": "TESTED",
+      "real_environment_status": "NOT_VERIFIED",
+      "supported_operations": [
+        "sv.verify_input",
+        "sv.analyze",
+        "sv.chart",
+        "sv.viewer",
+        "sv.publication_plan"
+      ],
+      "required_dependencies": [
+        "python",
+        "numpy",
+        "pfc-headless standardized delivery"
+      ],
+      "limitations": [
+        "No fracture channel was captured in the accepted run.",
+        "Viewer rendering was generated but not browser-interaction verified in this acceptance."
+      ],
+      "last_verified_at": "2026-11-29T11:10:39+00:00",
+      "description": "Scientific analysis, chart selection, offline Viewer, and publication figures."
+    },
+    {
+      "id": "re.evidence",
+      "capability_id": "re.evidence",
+      "name": "PFC research evidence",
+      "version": "6.0.0",
+      "skill": "skills/pfc-research-evidence",
+      "source_skill": "pfc-research-evidence",
+      "implementation_status": "IMPLEMENTED",
+      "verification_level": "TESTED",
+      "real_environment_status": "PASS",
+      "supported_operations": [
+        "re.object.register",
+        "re.ledger.validate",
+        "re.provenance.link",
+        "re.technical_validation"
+      ],
+      "required_dependencies": [
+        "python",
+        "pfc-headless delivery",
+        "pfc-scientific-visualization analysis",
+        "pfc-calibration-validation result"
+      ],
+      "limitations": [
+        "The formal ledger and technical chain are implemented and verified.",
+        "Formal M1-M6 scientific review and Finding synthesis remain NOT_IMPLEMENTED.",
+        "Technical PASS does not establish a material or scientific conclusion."
+      ],
+      "last_verified_at": "2026-11-29T11:10:39+00:00",
+      "description": "Formal research ledger, provenance and technical evidence linkage; scientific M1-M6 remain incomplete."
+    }
+  ]
+}

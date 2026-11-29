@@ -1,0 +1,27 @@
+version: "1.0"
+sources:
+  - id: pfc-headless
+    path: skills/pfc-headless
+    capability: hl.execution
+    pfc_versions: ["2D", "3D"]
+    confidence: implementation_and_test_evidence
+  - id: pfc-calibration-validation
+    path: skills/pfc-calibration-validation
+    capability: cv.calibration
+    pfc_versions: ["2D", "3D"]
+    confidence: protocol_and_unit_test_evidence
+  - id: pfc-scientific-visualization
+    path: skills/pfc-scientific-visualization
+    capability: sv.visualization
+    pfc_versions: ["2D", "3D"]
+    confidence: implementation_and_real_data_analysis
+  - id: pfc-research-evidence
+    path: skills/pfc-research-evidence
+    capability: re.evidence
+    pfc_versions: ["2D", "3D"]
+    confidence: technical_ledger_evidence
+  - id: pfc-interaction
+    path: skills/pfc-interaction
+    capability: research.interaction
+    pfc_versions: ["2D", "3D"]
+    confidence: expert_profile_and_workflow

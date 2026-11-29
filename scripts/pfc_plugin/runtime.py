@@ -1,0 +1,394 @@
+"""Package registry and executable workflow primitives.
+
+The module intentionally uses only the Python standard library. Capability
+implementations may have optional dependencies, but discovery, status checks,
+workflow validation, and the controlled gateway must remain inspectable even
+when an implementation dependency is missing.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+CAPABILITY_STATUSES = {
+    "DECLARED",
+    "IMPLEMENTED",
+    "TESTED",
+    "REAL_ENV_VERIFIED",
+    "NOT_VERIFIED",
+    "NOT_IMPLEMENTED",
+    "NOT_APPLICABLE",
+    "DEPRECATED",
+}
+
+RESULT_STATUSES = {
+    "PASS",
+    "FAIL",
+    "WARNING",
+    "NOT_RUN",
+    "NOT_APPLICABLE",
+    "UNKNOWN",
+}
+
+TERMINAL_OR_EXCEPTION_STATES = {
+    "BLOCKED",
+    "FAILED",
+    "INTERRUPTED",
+    "RECOVERY_REQUIRED",
+    "SAFETY_STOPPED",
+    "CANCELLED",
+    "REPORT_READY",
+}
+
+
+def plugin_root() -> Path:
+    override = os.environ.get("PFC_EXPERT_PLUGIN_ROOT")
+    if override:
+        return Path(override).resolve()
+    return Path(__file__).resolve().parents[2]
+
+
+def read_json(path: Path) -> dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected a JSON object: {path}")
+    return data
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def canonical_hash(value: Any) -> str:
+    payload = json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _safe_record_name(value: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", value.strip())
+    if not cleaned:
+        raise ValueError("project_id must contain at least one safe character")
+    return cleaned[:160]
+
+
+def _atomic_write_json(path: Path, value: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(
+        json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    os.replace(temporary, path)
+
+
+def validate_capability_registry(registry: dict[str, Any]) -> list[str]:
+    issues: list[str] = []
+    capabilities = registry.get("capabilities")
+    if not isinstance(capabilities, list) or len(capabilities) != 5:
+        return ["capabilities must contain exactly five entries"]
+    ids: list[str] = []
+    required = {
+        "capability_id",
+        "version",
+        "implementation_status",
+        "verification_level",
+        "supported_operations",
+        "required_dependencies",
+        "limitations",
+        "real_environment_status",
+        "source_skill",
+        "last_verified_at",
+    }
+    expected = {
+        "research.interaction",
+        "hl.execution",
+        "cv.calibration",
+        "sv.visualization",
+        "re.evidence",
+    }
+    root = plugin_root()
+    for item in capabilities:
+        if not isinstance(item, dict):
+            issues.append("capability entry is not an object")
+            continue
+        capability_id = str(item.get("capability_id") or "")
+        ids.append(capability_id)
+        missing = sorted(required - set(item))
+        if missing:
+            issues.append(f"{capability_id}: missing fields {missing}")
+        implementation_status = str(item.get("implementation_status") or "")
+        verification_level = str(item.get("verification_level") or "")
+        real_status = str(item.get("real_environment_status") or "")
+        if implementation_status not in CAPABILITY_STATUSES:
+            issues.append(
+                f"{capability_id}: invalid implementation_status {implementation_status!r}"
+            )
+        if verification_level not in CAPABILITY_STATUSES:
+            issues.append(
+                f"{capability_id}: invalid verification_level {verification_level!r}"
+            )
+        if real_status not in RESULT_STATUSES and real_status not in {
+            "NOT_VERIFIED",
+            "NOT_IMPLEMENTED",
+        }:
+            issues.append(
+                f"{capability_id}: invalid real_environment_status {real_status!r}"
+            )
+        skill_ref = item.get("skill")
+        if skill_ref:
+            skill_path = root / str(skill_ref) / "SKILL.md"
+            if not skill_path.is_file():
+                issues.append(f"{capability_id}: missing skill {skill_path}")
+    if set(ids) != expected:
+        issues.append(f"capability ids mismatch: {sorted(ids)}")
+    return issues
+
+
+class WorkflowStore:
+    """Validated stage transitions backed by immutable append-only history."""
+
+    def __init__(
+        self,
+        state_dir: str | Path,
+        *,
+        project_id: str,
+        experiment_id: str | None = None,
+        root: str | Path | None = None,
+    ) -> None:
+        self.root = Path(root).resolve() if root else plugin_root()
+        self.definition = read_json(self.root / "workflow" / "state_machine.json")
+        self.project_id = str(project_id)
+        self.experiment_id = experiment_id
+        self.state_dir = Path(state_dir).resolve()
+        name = _safe_record_name(self.project_id)
+        self.record_path = self.state_dir / "workflows" / f"{name}.json"
+        self.audit_path = self.state_dir / "workflows" / f"{name}.jsonl"
+        if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", self.project_id):
+            raise ValueError("project_id contains unsupported characters")
+
+    def exists(self) -> bool:
+        return self.record_path.is_file()
+
+    def create(self) -> dict[str, Any]:
+        if self.exists():
+            return self.status()
+        now = utc_now()
+        record = {
+            "schema_version": "1.0.0",
+            "project_id": self.project_id,
+            "experiment_id": self.experiment_id,
+            "state": str(self.definition["initial_state"]),
+            "objects": {},
+            "assertions": {},
+            "history": [],
+            "created_at": now,
+            "updated_at": now,
+        }
+        _atomic_write_json(self.record_path, record)
+        self._append_audit("CREATE", record["state"], record["state"])
+        return record
+
+    def load(self) -> dict[str, Any]:
+        if not self.exists():
+            raise KeyError(f"Workflow does not exist for project {self.project_id}")
+        record = read_json(self.record_path)
+        if record.get("project_id") != self.project_id:
+            raise ValueError("Workflow record belongs to another project")
+        return record
+
+    def status(self) -> dict[str, Any]:
+        record = self.load()
+        stage_owner = (self.definition.get("owners") or {}).get(record["state"])
+        return {
+            **record,
+            "stage_owner": stage_owner,
+            "record_path": str(self.record_path),
+            "audit_path": str(self.audit_path),
+        }
+
+    def bind_object(
+        self,
+        *,
+        object_type: str,
+        object_ref: str,
+        version: str | int | None = None,
+        content_hash: str | None = None,
+        status: str | None = None,
+    ) -> dict[str, Any]:
+        if not object_type or not object_ref:
+            raise ValueError("object_type and object_ref are required")
+        record = self.load()
+        entry = {
+            "object_type": object_type,
+            "object_ref": str(object_ref),
+            "version": version,
+            "content_hash": content_hash,
+            "status": status,
+            "bound_at": utc_now(),
+        }
+        record["objects"][object_type] = entry
+        if status is not None:
+            record["assertions"][object_type + "_status"] = status
+        record["updated_at"] = utc_now()
+        record["history"].append(
+            {
+                "event": "BIND_OBJECT",
+                "state": record["state"],
+                "object_type": object_type,
+                "object_ref": str(object_ref),
+                "at": record["updated_at"],
+            }
+        )
+        _atomic_write_json(self.record_path, record)
+        self._append_audit(
+            "BIND_OBJECT",
+            record["state"],
+            record["state"],
+            object_type=object_type,
+            object_ref=str(object_ref),
+        )
+        return self.status()
+
+    def set_assertion(self, name: str, value: str) -> dict[str, Any]:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", name):
+            raise ValueError("invalid assertion name")
+        record = self.load()
+        record["assertions"][name] = str(value)
+        record["updated_at"] = utc_now()
+        _atomic_write_json(self.record_path, record)
+        self._append_audit("SET_ASSERTION", record["state"], record["state"], assertion=name, value=str(value))
+        return self.status()
+
+    def advance(self, target_state: str) -> dict[str, Any]:
+        record = self.load()
+        current_state = str(record["state"])
+        transitions = self.definition.get("transitions") or {}
+        allowed = transitions.get(current_state)
+        if not isinstance(allowed, dict) or target_state not in allowed:
+            raise ValueError(
+                f"Invalid workflow transition: {current_state} -> {target_state}"
+            )
+        rule = allowed.get(target_state) or {}
+        missing_objects = [
+            object_type
+            for object_type in rule.get("required_objects", [])
+            if object_type not in record.get("objects", {})
+        ]
+        if missing_objects:
+            raise ValueError(f"Workflow transition is missing objects: {missing_objects}")
+        expected_assertions = rule.get("required_assertions") or {}
+        failed_assertions = {
+            name: {"expected": expected, "actual": record.get("assertions", {}).get(name)}
+            for name, expected in expected_assertions.items()
+            if record.get("assertions", {}).get(name) != expected
+        }
+        if failed_assertions:
+            raise ValueError(
+                "Workflow transition assertions failed: "
+                + json.dumps(failed_assertions, ensure_ascii=False, sort_keys=True)
+            )
+        record["state"] = target_state
+        record["updated_at"] = utc_now()
+        record["history"].append(
+            {
+                "event": "TRANSITION",
+                "from": current_state,
+                "to": target_state,
+                "at": record["updated_at"],
+            }
+        )
+        _atomic_write_json(self.record_path, record)
+        self._append_audit("TRANSITION", current_state, target_state)
+        return self.status()
+
+    def _append_audit(
+        self,
+        event: str,
+        from_state: str,
+        to_state: str,
+        **detail: Any,
+    ) -> None:
+        self.audit_path.parent.mkdir(parents=True, exist_ok=True)
+        entry = {
+            "at": utc_now(),
+            "event": event,
+            "project_id": self.project_id,
+            "from_state": from_state,
+            "to_state": to_state,
+            **detail,
+        }
+        with self.audit_path.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
+
+
+def invocation_envelope(
+    *,
+    task_id: str,
+    project_id: str,
+    operation: str,
+    result: dict[str, Any],
+    requested_by: str = "agent",
+    input_refs: list[str] | None = None,
+    expected_output: str | None = None,
+) -> dict[str, Any]:
+    status = str(result.get("status", "UNKNOWN"))
+    if status not in RESULT_STATUSES:
+        status = "UNKNOWN"
+    object_refs: list[str] = []
+    artifact_refs: list[str] = []
+    result_refs: list[str] = []
+    for key in ("object_refs", "artifact_refs", "result_refs"):
+        values = result.get(key)
+        if isinstance(values, list):
+            target = {
+                "object_refs": object_refs,
+                "artifact_refs": artifact_refs,
+                "result_refs": result_refs,
+            }[key]
+            target.extend(str(value) for value in values)
+    prefix = str(operation).split(".", 1)[0]
+    service_capability = {
+        "research": "research.interaction",
+        "workflow": "research.interaction",
+        "common": "research.interaction",
+        "hl": "hl.execution",
+        "cv": "cv.calibration",
+        "sv": "sv.visualization",
+        "re": "re.evidence",
+    }.get(prefix, "research.interaction")
+    return {
+        "task_id": str(task_id),
+        "project_id": str(project_id),
+        "operation": str(operation),
+        "requested_by": str(requested_by),
+        "orchestrator_capability": "research.interaction",
+        "service_capability": service_capability,
+        "input_refs": list(input_refs or []),
+        "expected_output": expected_output,
+        "status": status,
+        "object_refs": object_refs,
+        "artifact_refs": artifact_refs,
+        "result_refs": result_refs,
+        "warnings": list(result.get("warnings") or []),
+        "not_verified": list(result.get("not_verified") or []),
+        "provenance": {
+            "generated_at": utc_now(),
+            "result_hash": canonical_hash(result),
+            **dict(result.get("provenance") or {}),
+        },
+        "result": result,
+    }

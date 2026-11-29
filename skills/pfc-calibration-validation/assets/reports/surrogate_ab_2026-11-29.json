@@ -1,0 +1,327 @@
+{
+  "run": "pr1_lite_surrogate_ab_group_clean",
+  "date": "2026-11-29",
+  "predecessor": "pfc300_training_2026-11-28.json",
+  "data": {
+    "path": "C:\\Users\\L\\.workbuddy\\plugins\\marketplaces\\workbuddy-plugins-local\\pfc-scientific-research-agent\\skills\\pfc-calibration-validation\\training\\PFC300.csv",
+    "source": "Zenodo21868039/PFC300.csv",
+    "n_samples": 300,
+    "data_boundary": "REAL_PFC",
+    "fidelity": "NUMERICAL_PFC_SCAN",
+    "responses": [
+      "E_GPa",
+      "poisson_ratio",
+      "peak_strength_MPa"
+    ]
+  },
+  "protocol": {
+    "split": "group-aware near-duplicate-disjoint 70/30",
+    "seed": 42,
+    "models": [
+      "quadratic_ridge",
+      "rbf_kernel_ridge",
+      "knn_inverse_distance"
+    ],
+    "feature_sets": [
+      "core5",
+      "full10"
+    ]
+  },
+  "variants": {
+    "core5": [
+      {
+        "model": "quadratic_ridge",
+        "features": [
+          "PB_c1_MPa",
+          "PB_E_GPa",
+          "PB_sigma_t_MPa",
+          "PB_kn_ks_ratio",
+          "PB_phi_deg"
+        ],
+        "split": {
+          "tolerance_normalised_l2": 0.01,
+          "exact_duplicate_pairs": 0,
+          "near_duplicate_pairs": 12,
+          "multi_record_groups": 10,
+          "records_in_multi_groups": 22,
+          "n_train": 210,
+          "n_test": 90,
+          "group_leakage_free": true
+        },
+        "per_response": {
+          "E_GPa": {
+            "rmse": 0.4412270383046272,
+            "mae": 0.35289240196863847,
+            "r2": 0.9993927062617567,
+            "nrmse": 0.007051678903514018
+          },
+          "poisson_ratio": {
+            "rmse": 0.107791574328435,
+            "mae": 0.09110783961724128,
+            "r2": 0.3642239721858086,
+            "nrmse": 0.2429612245238963
+          },
+          "peak_strength_MPa": {
+            "rmse": 37.803310438145154,
+            "mae": 32.244796649654944,
+            "r2": 0.5674610347859464,
+            "nrmse": 0.2024042599500655
+          }
+        },
+        "status": "TESTED_NUMERICAL_SCAN",
+        "evidence_label": "FORWARD_SURROGATE_ONLY"
+      },
+      {
+        "model": "rbf_kernel_ridge",
+        "features": [
+          "PB_c1_MPa",
+          "PB_E_GPa",
+          "PB_sigma_t_MPa",
+          "PB_kn_ks_ratio",
+          "PB_phi_deg"
+        ],
+        "split": {
+          "tolerance_normalised_l2": 0.01,
+          "exact_duplicate_pairs": 0,
+          "near_duplicate_pairs": 12,
+          "multi_record_groups": 10,
+          "records_in_multi_groups": 22,
+          "n_train": 210,
+          "n_test": 90,
+          "group_leakage_free": true
+        },
+        "per_response": {
+          "E_GPa": {
+            "rmse": 0.5157712997978001,
+            "mae": 0.40229220386066766,
+            "r2": 0.9991701704207573,
+            "nrmse": 0.008243043327075292
+          },
+          "poisson_ratio": {
+            "rmse": 0.10105077811800475,
+            "mae": 0.08199843836565394,
+            "r2": 0.44125475172646034,
+            "nrmse": 0.22776753140125916
+          },
+          "peak_strength_MPa": {
+            "rmse": 36.217282658396506,
+            "mae": 30.24329253953141,
+            "r2": 0.6029937931034104,
+            "nrmse": 0.19391244335253416
+          }
+        },
+        "status": "TESTED_NUMERICAL_SCAN",
+        "evidence_label": "FORWARD_SURROGATE_ONLY"
+      },
+      {
+        "model": "knn_inverse_distance",
+        "features": [
+          "PB_c1_MPa",
+          "PB_E_GPa",
+          "PB_sigma_t_MPa",
+          "PB_kn_ks_ratio",
+          "PB_phi_deg"
+        ],
+        "split": {
+          "tolerance_normalised_l2": 0.01,
+          "exact_duplicate_pairs": 0,
+          "near_duplicate_pairs": 12,
+          "multi_record_groups": 10,
+          "records_in_multi_groups": 22,
+          "n_train": 210,
+          "n_test": 90,
+          "group_leakage_free": true
+        },
+        "per_response": {
+          "E_GPa": {
+            "rmse": 2.258792365515922,
+            "mae": 1.771250721270116,
+            "r2": 0.9840842470431651,
+            "nrmse": 0.03609996008524329
+          },
+          "poisson_ratio": {
+            "rmse": 0.12435725508247625,
+            "mae": 0.10423613136661863,
+            "r2": 0.15379268854936357,
+            "nrmse": 0.28030011771800073
+          },
+          "peak_strength_MPa": {
+            "rmse": 44.44151557963581,
+            "mae": 35.409902880467506,
+            "r2": 0.4022173666211202,
+            "nrmse": 0.2379461472474379
+          }
+        },
+        "status": "TESTED_NUMERICAL_SCAN",
+        "evidence_label": "FORWARD_SURROGATE_ONLY"
+      }
+    ],
+    "full10": [
+      {
+        "model": "quadratic_ridge",
+        "features": [
+          "PB_c1_MPa",
+          "PB_c2_MPa",
+          "PB_c3_MPa",
+          "PB_c4_MPa",
+          "PB_E_GPa",
+          "PB_sigma_t_MPa",
+          "PB_kn_ks_ratio",
+          "PB_phi_deg",
+          "SJ_kn_1e9_Pa_per_m",
+          "SJ_phi_deg"
+        ],
+        "split": {
+          "tolerance_normalised_l2": 0.01,
+          "exact_duplicate_pairs": 0,
+          "near_duplicate_pairs": 5,
+          "multi_record_groups": 4,
+          "records_in_multi_groups": 9,
+          "n_train": 210,
+          "n_test": 90,
+          "group_leakage_free": true
+        },
+        "per_response": {
+          "E_GPa": {
+            "rmse": 0.8717848794911254,
+            "mae": 0.575826471649624,
+            "r2": 0.9980616441933563,
+            "nrmse": 0.011292562111128703
+          },
+          "poisson_ratio": {
+            "rmse": 0.14663188490100795,
+            "mae": 0.09595827176913839,
+            "r2": -0.11419312191580455,
+            "nrmse": 0.30607209102393074
+          },
+          "peak_strength_MPa": {
+            "rmse": 64.91043278398163,
+            "mae": 40.17946550153875,
+            "r2": -0.16652744018023324,
+            "nrmse": 0.27379481797296634
+          }
+        },
+        "status": "TESTED_NUMERICAL_SCAN",
+        "evidence_label": "FORWARD_SURROGATE_ONLY"
+      },
+      {
+        "model": "rbf_kernel_ridge",
+        "features": [
+          "PB_c1_MPa",
+          "PB_c2_MPa",
+          "PB_c3_MPa",
+          "PB_c4_MPa",
+          "PB_E_GPa",
+          "PB_sigma_t_MPa",
+          "PB_kn_ks_ratio",
+          "PB_phi_deg",
+          "SJ_kn_1e9_Pa_per_m",
+          "SJ_phi_deg"
+        ],
+        "split": {
+          "tolerance_normalised_l2": 0.01,
+          "exact_duplicate_pairs": 0,
+          "near_duplicate_pairs": 5,
+          "multi_record_groups": 4,
+          "records_in_multi_groups": 9,
+          "n_train": 210,
+          "n_test": 90,
+          "group_leakage_free": true
+        },
+        "per_response": {
+          "E_GPa": {
+            "rmse": 1.1760285679452467,
+            "mae": 0.6655779649655073,
+            "r2": 0.9964726335605656,
+            "nrmse": 0.015233546670063151
+          },
+          "poisson_ratio": {
+            "rmse": 0.08239266273791486,
+            "mae": 0.06294313545482903,
+            "r2": 0.6482122474470293,
+            "nrmse": 0.17198233921802197
+          },
+          "peak_strength_MPa": {
+            "rmse": 33.91267118281739,
+            "mae": 26.535862746087055,
+            "r2": 0.6815876180452558,
+            "nrmse": 0.1430450119532695
+          }
+        },
+        "status": "TESTED_NUMERICAL_SCAN",
+        "evidence_label": "FORWARD_SURROGATE_ONLY"
+      },
+      {
+        "model": "knn_inverse_distance",
+        "features": [
+          "PB_c1_MPa",
+          "PB_c2_MPa",
+          "PB_c3_MPa",
+          "PB_c4_MPa",
+          "PB_E_GPa",
+          "PB_sigma_t_MPa",
+          "PB_kn_ks_ratio",
+          "PB_phi_deg",
+          "SJ_kn_1e9_Pa_per_m",
+          "SJ_phi_deg"
+        ],
+        "split": {
+          "tolerance_normalised_l2": 0.01,
+          "exact_duplicate_pairs": 0,
+          "near_duplicate_pairs": 5,
+          "multi_record_groups": 4,
+          "records_in_multi_groups": 9,
+          "n_train": 210,
+          "n_test": 90,
+          "group_leakage_free": true
+        },
+        "per_response": {
+          "E_GPa": {
+            "rmse": 2.6236542444739346,
+            "mae": 1.9651129498946978,
+            "r2": 0.9824439003193197,
+            "nrmse": 0.03398519429603156
+          },
+          "poisson_ratio": {
+            "rmse": 0.11120231355415638,
+            "mae": 0.08797921267501767,
+            "r2": 0.3591870434379075,
+            "nrmse": 0.23211816897257573
+          },
+          "peak_strength_MPa": {
+            "rmse": 45.83357539260776,
+            "mae": 37.59174845271383,
+            "r2": 0.41838791249558227,
+            "nrmse": 0.1933278656981327
+          }
+        },
+        "status": "TESTED_NUMERICAL_SCAN",
+        "evidence_label": "FORWARD_SURROGATE_ONLY"
+      }
+    ]
+  },
+  "honesty": {
+    "is_calibration": false,
+    "is_inverse_identifiability": false,
+    "is_independent_validation": false,
+    "reason": "A/B improves forward surrogate efficiency only. PFC300 has three macro responses for at least five effective meso parameters, lacks BTS/post-peak/multi-confining/fracture channels, and is not real rock ground truth. Unique inverse parameters cannot be claimed from training.",
+    "next_required_step": "active-learning PFC verification + independent observation channels"
+  },
+  "best_by_response": {
+    "E_GPa": {
+      "feature_set": "core5",
+      "model": "quadratic_ridge",
+      "rmse": 0.4412270383046272
+    },
+    "poisson_ratio": {
+      "feature_set": "full10",
+      "model": "rbf_kernel_ridge",
+      "rmse": 0.08239266273791486
+    },
+    "peak_strength_MPa": {
+      "feature_set": "full10",
+      "model": "rbf_kernel_ridge",
+      "rmse": 33.91267118281739
+    }
+  }
+}
