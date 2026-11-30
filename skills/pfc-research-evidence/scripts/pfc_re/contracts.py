@@ -378,6 +378,37 @@ class Validation(BaseObject):
 
 
 @dataclass
+class CalibrationRecord(BaseObject):
+    """Formal record of a calibration attempt (ARCH-002 fix).
+
+    pfc-interaction SKILL.md and spec 06 state that CV produces CalibrationRecord
+    content and RE registers it, but RE OBJECT_TYPES had no such object, so the
+    hand-off was impossible. This object is the shared contract for that
+    hand-off. It records CV's content and truthful identifiability status by
+    reference; it does NOT itself assert calibration succeeded.
+
+    `calibration_state` must be one of: NOT_CALIBRATED / CALIBRATED /
+    STRUCTURALLY_UNDERDETERMINED. `verification` on BaseObject stays
+    NOT_VERIFIED unless a real evidence-backed validation is registered.
+    """
+
+    cv_skill_ref: str = ""              # receipt ref from pfc-calibration-validation
+    target_experiment_ref: str = ""
+    parameter_version: str = ""
+    calibration_state: str = "NOT_CALIBRATED"
+    method: str = ""
+    observable_channels: List[str] = field(default_factory=list)
+    identifiability: str = "INVERSE_UNIQUE_UNKNOWN"  # e.g. INVERSE_UNIQUE_FALSE
+    null_space_dimension_lower_bound: int = 0
+    equivalent_solutions: str = ""
+    evidence_refs: List[str] = field(default_factory=list)
+    limitations: str = ""
+
+    object_type: ClassVar[str] = "CalibrationRecord"
+    id_prefix: ClassVar[str] = "cal"
+
+
+@dataclass
 class Decision(BaseObject):
     trigger_refs: List[str] = field(default_factory=list)
     action: str = DecisionAction.HUMAN_REVIEW.value
@@ -421,6 +452,7 @@ OBJECT_TYPES: Dict[str, Type[BaseObject]] = {
         Evidence,
         Finding,
         Validation,
+        CalibrationRecord,
         Decision,
         Provenance,
     )

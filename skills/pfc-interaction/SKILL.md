@@ -67,6 +67,20 @@ Never claim a designed capability is implemented without evidence.
 3. Before asking, run the boundary check in spec 05 §8: user decision right →
    deduplicate → IT adjudication → discussion needed? → functional-skill boundary
    → authorization check → channel. Ask only with a clear decision topic.
+   **The deduplicate step is executable, not prose-only**: run
+   `scripts/dedup_check.py` with the pending topic, the raw USER_INPUT text and
+   the CONFIRMED topic set BEFORE emitting any question card. If it returns
+   `should_ask=false` (topic already CONFIRMED, or unambiguously derivable from
+   USER_INPUT), do NOT re-ask: relay the real user answer through
+   `driver.py answer` with source=USER_INPUT instead. Ambiguity returns
+   `should_ask=true` and must be asked. This fixes BUG-001 (user already said
+   "PFC3D GUI" yet the P3 HL-launch-path card was re-asked) and BUG-006 (general
+   case: the tool now covers all 16 readiness topics plus P3/P4 gate topics;
+   run it in BATCH with `{"topics":[...], "user_input":"...", ...}` once per
+   stage to find EVERY topic already supplied by the user, not one by one).
+   Note execution/plot authorization topics are never skipped by keyword hit —
+   they still require an explicit card. Never fabricate: the tool only suggests
+   a value + evidence; the decision still needs a real user answer.
 4. Route complex scientific questions to Native Chat; use cards only for
    clarified, structured items. Cards must follow spec 04 and must never grant
    execution authorization by themselves.
@@ -131,6 +145,23 @@ Execute scripts with the skill root on `sys.path` (e.g. run from this directory)
 Packaging or installing this skill must preserve the standard layout:
 `SKILL.md` + `scripts/` + `references/` + `assets/`, with `tests/` and `training/`
 as bundled resources.
+
+## P3 HL 启动路径强制闸门卡片
+
+`hooks/stop_guard.py` 在 P3 阶段、`执行授权`之前强制确认 HL 启动路径：
+`P3.HL启动路径` 必须是 `CONFIRMED`，且回答须同时含唯一路径（console/gui）
+与唯一维度（PFC2D/PFC3D）。Console 确认后立即放行；GUI 还要求用户先在
+GUI 的 IPython 控制台执行 `import itasca_mcp_bridge` 与
+`itasca_mcp_bridge.start()`，在卡2确认连接，并由闸门**实测 bridge 端口监听**
+后才放行。会话级 marker 只是"已询问"回执，不进科研账本。
+
+对应原生卡片工厂（均通过 `validate_card()` 自检）：
+
+- `scripts/modules/question_cards.py:hl_launch_path_card()` — 路径选择卡
+- `scripts/modules/question_cards.py:hl_engine_dimension_card()` — 维度卡
+- `scripts/modules/question_cards.py:gui_connection_confirmation_card()` — GUI 连接确认执行卡
+
+面板 request.json 样例见 `acceptance/hl_launch_paths_20261130/`。
 
 ## Non-negotiable truth rules
 

@@ -1,0 +1,33 @@
+{
+  "interaction_id": "gui_connection_20261130_01",
+  "stage": "P3",
+  "decision_topic": "P3.GUI连接确认",
+  "card_type": "execution_confirmation",
+  "category": "仿真执行 · 连接确认",
+  "status_label": "待确认",
+  "title": "确认GUI桥接连接",
+  "summary": "请在 GUI 执行两行语句后确认连接状态。",
+  "context": "在卡1选择的维度对应的 GUI 中打开 IPython 控制台，依次输入：import itasca_mcp_bridge；itasca_mcp_bridge.start()。看到 Itasca MCP Bridge Server 监听 9001 后确认。",
+  "impact": "确认后才开始启动；暂缓不会启动任何 PFC 进程，可回到 GUI 完成后重新提问。",
+  "questions": [
+    {
+      "id": "connection_ready",
+      "header": "连接状态",
+      "question": "已输入启动语句并看到 bridge 监听 9001 吗？",
+      "options": [
+        {
+          "id": "connected",
+          "label": "已连接，开始启动",
+          "description": "确认 bridge 就绪，立即开始本次执行。",
+          "recommended": false
+        },
+        {
+          "id": "not_ready",
+          "label": "尚未连接，暂缓",
+          "description": "不启动；回 GUI 完成启动后可重新确认。",
+          "recommended": false
+        }
+      ]
+    }
+  ]
+}

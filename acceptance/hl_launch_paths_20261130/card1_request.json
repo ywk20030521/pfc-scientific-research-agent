@@ -1,0 +1,52 @@
+{
+  "interaction_id": "hl_launch_path_20261130_01",
+  "stage": "P3",
+  "decision_topic": "P3.HL启动路径",
+  "card_type": "decision",
+  "category": "仿真执行 · 运行路径",
+  "status_label": "待确认",
+  "title": "选择HL启动路径",
+  "summary": "两条路径均已跑通，请选择本次执行方式。",
+  "context": "Console 由插件自动拉起；GUI 由你在已打开的窗口手动启动 bridge。两者最终连接同一 bridge 端口 9001。",
+  "impact": "选 Console 后立即启动；选 GUI 需先输入两行语句并确认连接后才启动。选错维度会导致实例无法启动。",
+  "questions": [
+    {
+      "id": "launch_mode",
+      "header": "启动路径",
+      "question": "本次 PFC 执行采用哪条路径？",
+      "options": [
+        {
+          "id": "console",
+          "label": "Console 无头启动",
+          "description": "插件自动拉起 console 并启动 bridge，选后立即启动。",
+          "recommended": false
+        },
+        {
+          "id": "gui",
+          "label": "GUI 手动启动",
+          "description": "你在 GUI 输入两行 bridge 语句，确认连接后再启动。",
+          "recommended": false
+        }
+      ]
+    },
+    {
+      "id": "engine_dimension",
+      "header": "引擎维度",
+      "question": "本次使用哪个维度的 PFC？",
+      "options": [
+        {
+          "id": "pfc2d",
+          "label": "PFC2D",
+          "description": "打开 pfc2d GUI 或由插件拉起 pfc2d console。",
+          "recommended": false
+        },
+        {
+          "id": "pfc3d",
+          "label": "PFC3D",
+          "description": "打开 pfc3d GUI 或由插件拉起 pfc3d console。",
+          "recommended": false
+        }
+      ]
+    }
+  ]
+}

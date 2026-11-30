@@ -44,13 +44,24 @@ git clone <this-repo-url> pfc-scientific-research-agent
 cd pfc-scientific-research-agent
 ```
 
-Install runtime dependencies (Python 3.10+; `psutil`, `numpy`, `PyYAML`):
+Install runtime dependencies (Python 3.11+; `psutil`, `numpy`, `PyYAML`):
 
 ```bash
 uv sync                      # recommended: creates .venv from pyproject.toml
 # or, with a plain Python:
 python -m pip install "numpy>=2.0" "psutil>=7.0" "PyYAML>=6.0"
 ```
+
+The upstream MCP server defaults to the pinned stable `uvx itasca-mcp@0.8.1`.
+To run against another upstream version or an explicit executable, set
+`PFC_ITASCA_MCP_COMMAND` (shell-like, quoted arguments allowed), for example:
+
+```bash
+export PFC_ITASCA_MCP_COMMAND="uvx itasca-mcp@0.11.8"
+# Windows PowerShell: $env:PFC_ITASCA_MCP_COMMAND = 'uvx itasca-mcp@0.11.8'
+```
+
+An explicit `MCPStdioTransport(command=...)` still takes precedence.
 
 `plugin_status.py doctor` checks these dependencies; run it with the Python
 that has them (e.g. `.venv/Scripts/python.exe` on Windows or `.venv/bin/python`
@@ -122,6 +133,52 @@ The installer builds `dist/pfc-expert-plugin`, adds the repository-local
 marketplace, uses `codex plugin add`, then runs the installed package doctor.
 `-LegacySkillInstall` copies to `.codex/skills` with identity check when you
 prefer standalone skills.
+
+## Version namespaces
+
+This repository intentionally carries two version namespaces:
+
+- **Agent Plugin package version** — `plugin.json` and
+  `.workbuddy-plugin/plugin.json` (`1.1.2`). This is the version shown by the
+  host plugin manager.
+- **Portable tooling / build-schema version** — `pyproject.toml`,
+  `manifest.yaml`, `build_manifest.json` and `CHANGELOG.md` (`1.0.0`). These
+  fields describe the V1.0 portable package layer, not a competing plugin
+  release.
+
+Do not hand-edit a single version field: `build_manifest.json` pins file
+hashes, so version changes must be regenerated as a set. When reporting a
+plugin version, state which namespace you mean.
+
+## Test project placement
+
+Live test projects, instances, runs and their logs stay in the **workspace**,
+not in the plugin repository. `pfc-headless` enforces this in code:
+`ensure_experiment_root()` rejects any project path inside the installed
+plugin with `PROJECT_INSIDE_PLUGIN_ROOT`, and both `Project.open()` and
+`init_project()` call it. `acceptance/` contains only curated fixtures;
+`acceptance/*_test_*/` and `acceptance/test_*/` are ignored.
+
+Each experiment project owns its data and results in a fixed layout:
+
+```text
+<experiment_root>/
+├── cases/               # study definitions
+├── runs/                # immutable run records
+├── data/raw/            # captured raw data
+├── data/processed/      # derived/tidy data
+├── data/standardized/   # pfc.standardized-experiment packages
+├── results/analysis/    # analysis outputs
+├── results/figures/     # publication figures
+├── results/reports/     # reports and conclusions
+├── deliveries/          # immutable delivery packages
+├── analysis/feedback/   # feedback reruns
+├── instances/           # bridge instance state
+├── logs/                # run logs
+└── audit/               # audit ledger
+```
+
+No data or result file is written into the plugin tree.
 
 ## Uninstall
 

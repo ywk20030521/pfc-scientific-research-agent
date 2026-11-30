@@ -83,6 +83,21 @@ def pending_connections() -> list[dict[str, Any]]:
     return [c for c in scan_connections() if c["status"] in {"LIVE", "RESIDUAL"}]
 
 
+def tcp_listening(host: str = "127.0.0.1", port: int = 9001,
+                  timeout: float = 0.8) -> bool:
+    """Pure-stdlib check whether a TCP endpoint is actually listening.
+
+    Used by the GUI launch-path gate so a hand-typed "connected" answer can
+    never open the execution gate while the bridge is down.
+    """
+    import socket
+    try:
+        with socket.create_connection((host, int(port)), timeout=timeout):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
 def connection_fingerprint(connections: list[dict[str, Any]]) -> str:
     """Stable fingerprint of the current pending-connection set.
 

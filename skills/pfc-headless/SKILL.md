@@ -11,11 +11,17 @@ Own the workflow from verified PFC Console discovery to an immutable,
 scientifically consumable experiment package. This Skill is the management
 layer; `itasca-mcp` and `itasca-mcp-bridge` remain the execution layer, while
 `pfc-scientific-visualization` owns analysis, charts, Viewer and publication.
+The upstream MCP command defaults to `uvx itasca-mcp@0.8.1`; operators may
+override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
+`MCPStdioTransport(command=...)` still takes precedence.
 
 ## Non-negotiable rules
 
-- Accept only validated PFC2D/PFC3D Console executables. Never launch or fall
-  back to a GUI build.
+- Accept only validated PFC2D/PFC3D Console executables for plugin-launched
+  runs. Never launch or fall back to a GUI build as a Console substitute.
+- A user-managed PFC GUI is supported only through the attach-only `gui`
+  helpers below: HL never launches, drives or closes the GUI, and the USER
+  executes the bridge snippet in the GUI IPython console.
 - Discover Console identity from executable content and runtime probes, not
   only from a fixed filename.
 - Use one MCP server process per configured Bridge URL. Do not assume a single
@@ -74,7 +80,10 @@ layer; `itasca-mcp` and `itasca-mcp-bridge` remain the execution layer, while
 4. **Project Manager**
 
    Create a Project and Case; preserve source configuration and model/script
-   snapshots under each Run:
+   snapshots under each Run. `ensure_experiment_root()` hard-fails with
+   `PROJECT_INSIDE_PLUGIN_ROOT` if the project is inside the installed plugin;
+   experiment data and results belong to the project's `data/` and `results/`
+   trees, never to the plugin.
 
    ```powershell
    & "<python>" "<skill>\scripts\headless.py" project init ...
@@ -178,6 +187,33 @@ transient files, not "keep everything":
   `instance cleanup` (connection state) → write EOF marker. Final delivery is
   indexed BEFORE cleanup so nothing is lost.
 
+## GUI runtime (attach-only helpers)
+
+The `gui` domain provides read-only helpers for a user-managed PFC GUI with a
+running Bridge. It never launches, drives or closes a GUI, and issues no
+authorization token because it performs no formal execution:
+
+- `headless.py gui bootstrap [--host --port]` — print the exact snippet the
+  USER pastes into the GUI IPython console (`itasca_mcp_bridge.start(...)`).
+  HL never executes it. `start()` auto-detects the GUI and installs the Qt
+  timer pump; `mode="gui"` is optional.
+- `headless.py gui health --port <port>` — diagnostic `GET /health` only.
+  It returns status/version/runtime_mode and is NOT host identity.
+- `headless.py gui identity --probe-file <json>` — normalize PID/executable/
+  dimension/version from a real broker probe result (the HL read-only probe
+  runs `os.getpid()` inside the engine main thread). Missing fields become
+  `NOT_CAPTURED`; never invented.
+- `headless.py gui route --runtime-id <id> --mode console|gui --bridge-url <url> [--bridge-port <port>]`
+  — preview the MCP server command bound to one Bridge endpoint. One MCP
+  server instance binds one Bridge (HTTP one-to-one); to attach N bridges,
+  start N instances each with its own `--bridge-url`/`--bridge-port`.
+
+Bridge ports are configuration, not fixed: GUI and Console may each use any
+free port (e.g. a GUI observed on 9001, not 9002). Always read the banner or
+`/health` and route by Runtime ID; never assume a port. GUI lifecycle stays
+user-managed — `shutdown()` only detaches HL references and never closes the
+user's GUI.
+
 ## References
 
 - [references/architecture.md](references/architecture.md)
@@ -188,6 +224,14 @@ transient files, not "keep everything":
 - [references/headless-bridge.md](references/headless-bridge.md)
 - [references/standardized-delivery.md](references/standardized-delivery.md)
 - [references/troubleshooting.md](references/troubleshooting.md)
+- [references/pfc3d9_command_pitfalls.md](references/pfc3d9_command_pitfalls.md) — live-verified PFC3D 9.0 command/API spellings (pb_fa vs pb_fric, ball radius attribute/Python setter, contact introspection, compact-and-cure specimen forming, large-strain/wall/ballarray differences). Read before authoring any PFC3D model command.
+
+For specimen generation, prefer `scripts/specimen_builder.py` — it emits the
+verified compact-and-cure command sequence (no radius inflation, walls matched
+to actual specimen extents, bonds installed on the settled contact network,
+quasi-static loading) instead of hand-authoring the fragile recipe that caused
+the L3 "slumped specimen / plate gap" anomaly. It produces a reviewable script
++ manifest; it never executes PFC (execution stays with HL/itasca-mcp).
 
 ## Completion rule
 

@@ -32,6 +32,55 @@ DELIVERIES_DIR = "deliveries"
 FEEDBACK_DIR = "analysis/feedback"
 INSTANCES_DIR = "instances"
 
+# Experiment data and results always live under the experiment project, never
+# inside the installed plugin. The plugin root is derived from this file:
+# <plugin>/skills/pfc-headless/scripts/pfc_headless/project.py
+PLUGIN_ROOT = Path(__file__).resolve().parents[4]
+
+DATA_DIR = "data"
+RAW_DATA_DIR = "data/raw"
+PROCESSED_DATA_DIR = "data/processed"
+STANDARDIZED_DATA_DIR = "data/standardized"
+RESULTS_DIR = "results"
+ANALYSIS_RESULTS_DIR = "results/analysis"
+FIGURES_DIR = "results/figures"
+REPORTS_DIR = "results/reports"
+
+EXPERIMENT_DIRS = (
+    CASES_DIR,
+    RUNS_DIR,
+    DATA_DIR,
+    RAW_DATA_DIR,
+    PROCESSED_DATA_DIR,
+    STANDARDIZED_DATA_DIR,
+    RESULTS_DIR,
+    ANALYSIS_RESULTS_DIR,
+    FIGURES_DIR,
+    REPORTS_DIR,
+    DELIVERIES_DIR,
+    FEEDBACK_DIR,
+    INSTANCES_DIR,
+    "logs",
+    "audit",
+)
+
+
+def ensure_experiment_root(root: str | Path) -> Path:
+    """Resolve an experiment root and forbid any path inside the plugin.
+
+    This is a hard boundary, not a convention: experiment projects, raw data,
+    derived data and result files never belong to the plugin package.
+    """
+    project_root = Path(root).expanduser().resolve()
+    try:
+        project_root.relative_to(PLUGIN_ROOT)
+    except ValueError:
+        return project_root
+    raise HeadlessError(
+        "PROJECT_INSIDE_PLUGIN_ROOT: experiment projects must live outside "
+        "the installed plugin; got %s" % project_root
+    )
+
 
 class Project:
     def __init__(self, root: Path, document: dict[str, Any]):
@@ -40,7 +89,7 @@ class Project:
 
     @classmethod
     def open(cls, root: str | Path) -> "Project":
-        project_root = Path(root).resolve()
+        project_root = ensure_experiment_root(root)
         path = project_root / PROJECT_FILE
         if not path.is_file():
             raise HeadlessError(f"Not a Headless project (project.json missing): {project_root}")
@@ -386,20 +435,12 @@ def init_project(
     name: str,
     project_id: str | None = None,
 ) -> Project:
-    project_root = Path(root).resolve()
+    project_root = ensure_experiment_root(root)
     project_path = project_root / PROJECT_FILE
     if project_path.exists():
         raise FileExistsError(f"Project already exists: {project_path}")
     project_root.mkdir(parents=True, exist_ok=True)
-    for name_ in (
-        CASES_DIR,
-        RUNS_DIR,
-        DELIVERIES_DIR,
-        INSTANCES_DIR,
-        FEEDBACK_DIR,
-        "logs",
-        "audit",
-    ):
+    for name_ in EXPERIMENT_DIRS:
         (project_root / name_).mkdir(parents=True, exist_ok=True)
     document = make_project(
         project_id=validate_id(project_id or new_id("project"), "project_id"),

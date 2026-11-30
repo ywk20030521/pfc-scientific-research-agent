@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional
 
 from .v50_context import (
-    EvidenceItem, EvidenceKind, ResearchTask, STAGE_COMPLETION, StageID,
+    EvidenceItem, EvidenceKind, ResearchTask, StageID,
+    effective_completion_conditions,
 )
 
 
@@ -200,7 +201,8 @@ class DiscussionManager:
             bucket.append(item)
         self.task.bump_version("resolve:%s" % item)
 
-    def stage_summary(self, stage: Optional[StageID] = None) -> Dict[str, Any]:
+    def stage_summary(self, stage: Optional[StageID] = None,
+                      re_modules_implemented: bool = True) -> Dict[str, Any]:
         confirmed_decisions = [
             d.topic for d in self.task.decisions.values()
             if d.status.value == "CONFIRMED" and (stage is None or d.stage_id == stage.value)
@@ -219,15 +221,17 @@ class DiscussionManager:
             "unresolved": list(self.task.discussion.get("unresolved", [])),
             "assumptions_in_use": list(self.task.discussion.get("unresolved", [])),
             "risks": risks,
-            "next_stage_prerequisites": list(
-                STAGE_COMPLETION.get(stage or self.task.current_stage, [])),
+            "next_stage_prerequisites": list(effective_completion_conditions(
+                stage or self.task.current_stage, re_modules_implemented)),
             "note": "阶段总结不是讨论终止；已确认内容可随时修改并触发影响分析",
         }
 
     def can_advance(self, conditions_met: Dict[str, bool],
-                    user_requested_provisional: bool = False) -> Dict[str, Any]:
+                    user_requested_provisional: bool = False,
+                    re_modules_implemented: bool = True) -> Dict[str, Any]:
         """Advance on completion conditions, not question counts."""
-        required = STAGE_COMPLETION[self.task.current_stage]
+        required = effective_completion_conditions(
+            self.task.current_stage, re_modules_implemented)
         missing = [c for c in required if not conditions_met.get(c, False)]
         unresolved = list(self.task.discussion.get("unresolved", []))
         allowed = not missing and not unresolved

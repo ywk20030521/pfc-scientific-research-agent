@@ -37,6 +37,17 @@ RESULT_STATUSES = {
     "UNKNOWN",
 }
 
+# Assertions that can gate a workflow transition are trusted claims. An agent
+# must never manufacture them by writing a bare string. They require a real
+# verification report and are bound to the object version/hash they describe.
+TRUSTED_ASSERTIONS = {
+    "run_status": "simulation_run",
+    "data_verification": "dataset",
+    "source_integrity": "dataset",
+    "evidence_integrity": "evidence",
+    "claim_scope": "evidence",
+}
+
 TERMINAL_OR_EXCEPTION_STATES = {
     "BLOCKED",
     "FAILED",
@@ -75,6 +86,14 @@ def canonical_hash(value: Any) -> str:
         allow_nan=False,
     ).encode("utf-8")
     return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return "sha256:" + digest.hexdigest()
 
 
 def _safe_record_name(value: str) -> str:
@@ -194,6 +213,7 @@ class WorkflowStore:
             "state": str(self.definition["initial_state"]),
             "objects": {},
             "assertions": {},
+            "assertion_bindings": {},
             "history": [],
             "created_at": now,
             "updated_at": now,
@@ -240,9 +260,44 @@ class WorkflowStore:
             "status": status,
             "bound_at": utc_now(),
         }
+        previous = record["objects"].get(object_type)
+        changed = previous is not None and any(
+            previous.get(key) != entry.get(key)
+            for key in ("object_ref", "version", "content_hash")
+        )
         record["objects"][object_type] = entry
+        bindings = record.setdefault("assertion_bindings", {})
+        if changed:
+            stale = [
+                name for name, binding in bindings.items()
+                if binding.get("object_type") == object_type
+            ]
+            for name in stale:
+                record["assertions"].pop(name, None)
+                bindings[name] = {
+                    **bindings[name],
+                    "status": "STALE",
+                    "stale_at": utc_now(),
+                }
+            record["assertions"].pop(object_type + "_status", None)
+            if stale:
+                record["history"].append({
+                    "event": "ASSERTIONS_INVALIDATED",
+                    "state": record["state"],
+                    "object_type": object_type,
+                    "assertions": stale,
+                    "at": utc_now(),
+                })
         if status is not None:
             record["assertions"][object_type + "_status"] = status
+            bindings[object_type + "_status"] = {
+                "object_type": object_type,
+                "object_ref": str(object_ref),
+                "version": version,
+                "content_hash": content_hash,
+                "trusted": False,
+                "at": utc_now(),
+            }
         record["updated_at"] = utc_now()
         record["history"].append(
             {
@@ -264,13 +319,89 @@ class WorkflowStore:
         return self.status()
 
     def set_assertion(self, name: str, value: str) -> dict[str, Any]:
+        """Write a non-trusted, informational assertion.
+
+        Trusted claims that gate transitions must use set_verified_assertion()
+        with a real verification report; an agent cannot manufacture them.
+        """
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", name):
             raise ValueError("invalid assertion name")
+        if name in TRUSTED_ASSERTIONS:
+            raise ValueError(
+                "TRUSTED_ASSERTION_REQUIRED: %s needs set_verified_assertion()" % name
+            )
         record = self.load()
         record["assertions"][name] = str(value)
+        record.setdefault("assertion_bindings", {})[name] = {
+            "trusted": False,
+            "issued_by": "agent",
+            "at": utc_now(),
+        }
         record["updated_at"] = utc_now()
         _atomic_write_json(self.record_path, record)
         self._append_audit("SET_ASSERTION", record["state"], record["state"], assertion=name, value=str(value))
+        return self.status()
+
+    def set_verified_assertion(
+        self,
+        name: str,
+        value: str,
+        *,
+        evidence: dict[str, Any],
+        issued_by: str = "verification_service",
+    ) -> dict[str, Any]:
+        """Write a trusted assertion backed by a real verification report.
+
+        The report must exist and its SHA-256 must match the evidence. The
+        assertion is bound to the current object ref/version/hash, so rebinding
+        the object invalidates it.
+        """
+        if name not in TRUSTED_ASSERTIONS:
+            raise ValueError("NOT_A_TRUSTED_ASSERTION: %s" % name)
+        if not isinstance(evidence, dict):
+            raise ValueError("EVIDENCE_MUST_BE_OBJECT")
+        report_ref = evidence.get("report_ref") or evidence.get("report_path")
+        if not report_ref:
+            raise ValueError("EVIDENCE_REPORT_REQUIRED")
+        report_path = Path(str(report_ref)).resolve()
+        if not report_path.is_file():
+            raise ValueError("EVIDENCE_REPORT_NOT_FOUND: %s" % report_path)
+        expected = str(evidence.get("sha256") or "")
+        actual = file_sha256(report_path)
+        if expected and expected != actual:
+            raise ValueError("EVIDENCE_SHA256_MISMATCH")
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError("EVIDENCE_REPORT_INVALID: %s" % exc) from exc
+        report_status = str(report.get("status", "PASS")).upper()
+        if report_status not in {"PASS", "SUCCESS", "VERIFIED"}:
+            raise ValueError("EVIDENCE_NOT_PASS: %s" % report_status)
+
+        record = self.load()
+        object_type = TRUSTED_ASSERTIONS[name]
+        obj = record.get("objects", {}).get(object_type)
+        if not obj:
+            raise ValueError("BOUND_OBJECT_REQUIRED: %s" % object_type)
+        binding = {
+            "object_type": object_type,
+            "object_ref": obj.get("object_ref"),
+            "version": obj.get("version"),
+            "content_hash": obj.get("content_hash"),
+            "report_ref": str(report_path),
+            "report_sha256": actual,
+            "trusted": True,
+            "issued_by": str(issued_by),
+            "at": utc_now(),
+        }
+        record["assertions"][name] = str(value)
+        record.setdefault("assertion_bindings", {})[name] = binding
+        record["updated_at"] = utc_now()
+        _atomic_write_json(self.record_path, record)
+        self._append_audit(
+            "SET_VERIFIED_ASSERTION", record["state"], record["state"],
+            assertion=name, value=str(value), binding=binding,
+        )
         return self.status()
 
     def advance(self, target_state: str) -> dict[str, Any]:
@@ -301,6 +432,24 @@ class WorkflowStore:
                 "Workflow transition assertions failed: "
                 + json.dumps(failed_assertions, ensure_ascii=False, sort_keys=True)
             )
+        # Trusted assertions must be evidence-backed, bound to the current
+        # object, and still reference the original verification report.
+        bindings = record.setdefault("assertion_bindings", {})
+        for name in expected_assertions:
+            if name not in TRUSTED_ASSERTIONS:
+                continue
+            binding = bindings.get(name)
+            if not binding or not binding.get("trusted") or binding.get("status") == "STALE":
+                raise ValueError("TRUSTED_ASSERTION_MISSING: %s" % name)
+            obj = record.get("objects", {}).get(binding.get("object_type"))
+            if not obj or any(
+                obj.get(key) != binding.get(key)
+                for key in ("object_ref", "version", "content_hash")
+            ):
+                raise ValueError("ASSERTION_BINDING_STALE: %s" % name)
+            report_path = Path(str(binding.get("report_ref") or ""))
+            if not report_path.is_file() or file_sha256(report_path) != binding.get("report_sha256"):
+                raise ValueError("EVIDENCE_REPORT_CHANGED: %s" % name)
         record["state"] = target_state
         record["updated_at"] = utc_now()
         record["history"].append(

@@ -26,6 +26,15 @@ import readiness  # noqa: E402  modelling-readiness checklist ("ask slow, model 
 STATE = _host.state_file()
 LOG = _host.marker("stop_guard.log")
 EOF_MARKER = _host.marker("bridge_eof_marker.json")
+LAUNCH_MARKER = _host.marker("gui_connection_marker.json")
+
+# P3 decision topics introduced by the two-path HL launch gate.
+LAUNCH_PATH_TOPIC = "P3.HL启动路径"
+GUI_CONFIRM_TOPIC = "P3.GUI连接确认"
+GUI_BRIDGE_LINES = (
+    "import itasca_mcp_bridge\n"
+    "itasca_mcp_bridge.start()"
+)
 
 # Question topics required at each stage before the workflow can advance.
 # P1/P2 now use the modelling-readiness checklist ("ask slow, model fast"):
@@ -114,6 +123,120 @@ def _bridge_gate() -> str | None:
     )
 
 
+def _decision_content(task: dict, topic: str) -> str | None:
+    """Return the content of a CONFIRMED decision, or None."""
+    for decision in task.get("decisions", []):
+        if str(decision.get("topic", "")) != topic:
+            continue
+        if str(decision.get("status", "")) != "CONFIRMED":
+            continue
+        response = decision.get("user_response")
+        if isinstance(response, dict):
+            return str(response.get("content") or "")
+        return str(response or "")
+    return None
+
+
+def _engine_dimension(content: str) -> str | None:
+    """Extract an unambiguous PFC2D/PFC3D choice from a confirmed answer."""
+    low = str(content).lower()
+    has_2d = "pfc2d" in low or "2d" in low
+    has_3d = "pfc3d" in low or "3d" in low
+    if has_2d and not has_3d:
+        return "pfc2d"
+    if has_3d and not has_2d:
+        return "pfc3d"
+    return None
+
+
+def _launch_path_gate(task: dict, stage: str) -> str | None:
+    """Force the HL launch-path decision before any P3 execution.
+
+    Three-stage conditional gate:
+      1. P3.HL启动路径 must be CONFIRMED and contain one unambiguous path and
+         one unambiguous engine dimension (2D/3D).
+      2. console path: allow immediately.
+      3. gui path: require a session marker with choice='connected' AND a real
+         TCP listener on the bridge port. A hand-typed answer alone is not
+         enough; this was proven unsafe in live testing.
+    The marker is an 'already asked' receipt only, never a scientific decision.
+    """
+    if stage != "P3":
+        return None
+    ask_card1 = (
+        "[PFC 工作流闸门 P3] 缺少或无法解析 HL 启动路径决策。\n"
+        "必须用提问工具提出卡1「选择HL启动路径」：\n"
+        "- Console 无头启动：插件自动拉起 console 并启动 bridge，选后立即启动；\n"
+        "- GUI 手动启动：你在 2D/3D GUI 输入两行语句并确认连接后再启动；\n"
+        "- 同时确认引擎维度 2D 或 3D（必须唯一，不得两者都写）。\n"
+        "用户真实回答后用 driver.py propose/answer 以 topic=%s 入账；"
+        "不得预置或代替用户作答。" % LAUNCH_PATH_TOPIC
+    )
+    launch = _decision_content(task, LAUNCH_PATH_TOPIC)
+    if launch is None:
+        return ask_card1
+    low = launch.lower()
+    has_gui = "gui" in low
+    has_console = "console" in low
+    if has_gui == has_console:
+        return ask_card1  # both present or neither -> never guess
+    dimension = _engine_dimension(launch)
+    if dimension is None:
+        return ask_card1
+
+    if has_console:
+        return None
+
+    # GUI path: two-line bootstrap + explicit connection confirmation + real
+    # bridge listener. Marker alone must never open the gate.
+    marker = {}
+    if LAUNCH_MARKER.is_file():
+        try:
+            marker = json.loads(LAUNCH_MARKER.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            marker = {}
+    marker_dim = marker.get("engine_dimension")
+    if marker_dim and str(marker_dim).lower() != dimension:
+        return (
+            "[PFC 工作流闸门 P3] 连接回执维度 %r 与路径决策 %r 不一致，"
+            "不得启动；请用提问工具重新提出卡2确认。" % (marker_dim, dimension)
+        )
+    try:
+        port = int(marker.get("port") or 9001)
+    except (TypeError, ValueError):
+        port = 9001
+
+    ask_card2 = (
+        "[PFC 工作流闸门 P3] 已选 GUI 路径，但 bridge 连接未获有效确认。\n"
+        "先告诉用户：打开 %s GUI 窗口，在 IPython 控制台依次输入以下两行：\n"
+        "    %s\n"
+        "看到 Bridge 监听 %d 后，用提问工具提出卡2「确认GUI桥接连接」：\n"
+        "- 已连接，开始启动；\n"
+        "- 尚未连接，暂缓。\n"
+        "用户选择「尚未连接，暂缓」时写 marker %s："
+        "{\"answered\":true,\"choice\":\"not_ready\"}，闸门本轮不再追问，也不启动；"
+        "选择「已连接，开始启动」且 %d 端口实测监听时才写 "
+        "{\"answered\":true,\"choice\":\"connected\",\"engine_dimension\":\"%s\","
+        "\"port\":%d}。marker 仅为会话级已询问回执，不进科研账本。"
+        % (dimension.upper(), GUI_BRIDGE_LINES.replace("\n", "；"),
+           port, LAUNCH_MARKER, port, dimension, port)
+    )
+    choice = marker.get("choice")
+    if marker.get("answered") is not True or choice not in {"connected", "not_ready", "deferred"}:
+        return ask_card2
+    if choice != "connected":
+        # Explicit defer is terminal for this session: stop asking, and never
+        # grant execution. A later start requires a fresh connected answer.
+        return None
+    if not bridge_probe.tcp_listening(port=port):
+        return (
+            "[PFC 工作流闸门 P3] 用户已确认连接，但 %d 端口实测未监听，不得启动。\n"
+            "请让用户重新在 %s GUI 执行两行语句：%s；实测监听后重新提出卡2确认。"
+            % (port, dimension.upper(), GUI_BRIDGE_LINES.replace("\n", "；"))
+        )
+    return None
+
+
 def compute_block() -> str | None:
     """Pure gate evaluation. Returns the blocking question, or None to allow.
 
@@ -134,6 +257,10 @@ def compute_block() -> str | None:
     status_map = task.get("stage_status", {})
     if status_map.get(stage) == "COMPLETED":
         return _bridge_gate()
+
+    launch_question = _launch_path_gate(task, stage)
+    if launch_question is not None:
+        return launch_question
 
     confirmed_topics = {
         str(d.get("topic", "")) for d in task.get("decisions", [])

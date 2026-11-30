@@ -8,7 +8,7 @@ PFC Research Evidence Skill（RE-Skill）——PFC2D/PFC3D 科研验证与证据
 
 | 能力 | 状态 |
 |---|---|
-| 13 类共享科研对象与账本 | `TESTED`（29/29 契约测试） |
+| 14 类共享科研对象与账本（含 `CalibrationRecord`） | `TESTED`（29/29 契约测试） |
 | 状态机、错误码、禁止伪 PASS | `TESTED` |
 | RE 6.0 规范契约层（状态分离/证据升级/G1–G6/归属/红线） | `TESTED`（45 项协议层测试；协议层，不等于科研验证） |
 | M1–M6 科学模块 | `NOT_IMPLEMENTED` |
@@ -58,12 +58,16 @@ pfc-research-evidence/
 |   |-- pr_re0_audit.md
 |   `-- pr_re1_acceptance.md
 |-- assets/                     # 预留输出资源目录（当前无需资产）
-|-- tests/
+|-- tests/                      # 开发期测试（未随分发包提供）
 |   |-- test_contract.py         # 29 项契约测试
 |   `-- test_spec_contracts.py   # 45 项 RE 6.0 协议层测试
 ```
 
 ## Run tests
+
+> 注：`tests/` 属开发期资产，未包含在安装版/分发包内；下列命令仅在持有
+> 开发仓库时可用。安装版可用直接功能测试（见 `scripts/pfc_re/` 契约 API）
+> 校验，不得把文档中的 74/74 视为安装版可复现的验证结果。
 
 ```bash
 python -m unittest discover -s tests -v

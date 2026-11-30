@@ -15,6 +15,7 @@ from .contracts import (
     SUPPORTED_SCHEMA_VERSIONS,
     Analysis,
     BaseObject,
+    CalibrationRecord,
     Dataset,
     Decision,
     Evidence,
@@ -98,6 +99,31 @@ def _require(issues: List[Issue], obj: BaseObject, field_name: str, condition: b
         issues.append(Issue(ErrorCode.SCHEMA_VALIDATION_ERROR, field_name, f"{obj.object_type}.{field_name}: {message}"))
 
 
+def is_pending(value: Any) -> bool:
+    """True for an explicit stage-deferred placeholder, e.g. 'PENDING:P2'.
+
+    ARCH-003 fix: a P1-registered ModelVersion has no real script/hash/parameter
+    snapshot yet. Rather than forcing agents to smuggle fake values past a
+    required-field check, the contract now recognises a standard PENDING marker
+    as a legitimate deferred value. It must be paired with a metadata
+    ``placeholder_note`` so the deferral is explicit and auditable (never a
+    laundered PASS).
+    """
+    return isinstance(value, str) and value.startswith("PENDING:") and len(value) > len("PENDING:")
+
+
+def _require_or_pending(issues: List[Issue], obj: BaseObject, field_name: str,
+                        value: Any, message: str) -> None:
+    # A bare 'PENDING:' with no stage label is truthy but NOT a valid deferral;
+    # reject it (direction-2 test caught this). A real value or a labelled
+    # 'PENDING:<stage>' is acceptable.
+    if is_pending(value):
+        return
+    if bool(value) and not (isinstance(value, str) and value.startswith("PENDING:")):
+        return
+    _require(issues, obj, field_name, False, message)
+
+
 def validate_object(obj: BaseObject) -> List[Issue]:
     issues: List[Issue] = []
 
@@ -147,11 +173,24 @@ def validate_object(obj: BaseObject) -> List[Issue]:
         _require(issues, obj, "question_ref", bool(obj.question_ref), "question_ref is required")
 
     elif isinstance(obj, ModelVersion):
-        _require(issues, obj, "model_script_ref", bool(obj.model_script_ref), "model_script_ref is required")
-        _require(issues, obj, "script_hash", bool(obj.script_hash), "script_hash is required")
+        # ARCH-003: P1/P2 stage registration may legitimately defer script,
+        # hash and parameter snapshot via an explicit 'PENDING:<stage>' marker.
+        _require_or_pending(issues, obj, "model_script_ref", obj.model_script_ref,
+                            "model_script_ref is required (or PENDING:<stage>)")
+        _require_or_pending(issues, obj, "script_hash", obj.script_hash,
+                            "script_hash is required (or PENDING:<stage>)")
         _require(issues, obj, "pfc_version", bool(obj.pfc_version), "pfc_version is required")
         _require(issues, obj, "dimension", obj.dimension in {d.value for d in Dimension}, "dimension must be 2D or 3D")
-        _require(issues, obj, "parameters", bool(obj.parameters), "parameter snapshot is required")
+        if isinstance(obj.parameters, dict) and not obj.parameters:
+            _require(issues, obj, "parameters", False,
+                     "parameter snapshot is required (or PENDING:<stage> in parameters.status)")
+        # A deferred/degenerate record must state why in metadata; never
+        # silently treat a placeholder as a final model version.
+        if any(is_pending(v) for v in (obj.model_script_ref, obj.script_hash)) or (
+                isinstance(obj.parameters, dict) and is_pending(obj.parameters.get("status"))):
+            _require(issues, obj, "metadata.placeholder_note",
+                     bool(obj.metadata.get("placeholder_note")),
+                     "PENDING fields require metadata.placeholder_note explaining the deferral")
 
     elif isinstance(obj, Run):
         _require(issues, obj, "experiment_ref", bool(obj.experiment_ref), "experiment_ref is required")
@@ -210,6 +249,16 @@ def validate_object(obj: BaseObject) -> List[Issue]:
         _require(issues, obj, "observed", bool(obj.observed), "observed value is required")
         _require(issues, obj, "result", obj.result in {s.value for s in VerificationStatus}, "invalid result")
 
+    elif isinstance(obj, CalibrationRecord):
+        _require(issues, obj, "parameter_version", bool(obj.parameter_version), "parameter_version is required")
+        _require(
+            issues, obj, "calibration_state",
+            obj.calibration_state in {"NOT_CALIBRATED", "CALIBRATED", "STRUCTURALLY_UNDERDETERMINED"},
+            "invalid calibration_state",
+        )
+        # Identifiability must be explicit; never default-launder to unique.
+        _require(issues, obj, "identifiability", bool(obj.identifiability), "identifiability is required")
+
     elif isinstance(obj, Decision):
         _require(issues, obj, "trigger_refs", bool(obj.trigger_refs), "trigger refs are required")
         _require(issues, obj, "action", obj.action in {a.value for a in DecisionAction}, "invalid action")
@@ -221,7 +270,11 @@ def validate_object(obj: BaseObject) -> List[Issue]:
 
 
 # 文件/外部路径不是对象 ID，不参与引用完整性检查。
-NON_OBJECT_REF_FIELDS = frozenset({"model_script_ref"})
+# - model_script_ref: 外部脚本路径
+# - cv_skill_ref: CV skill 回执号（如 rcpt-xxxx），是跨 skill 外部引用，
+#   不在 RE 账本内；CalibrationRecord 用它指向 CV 产出，误当内部引用会导致
+#   validate_refs 拒绝合法标定记录（ARCH-002 方向三验证发现）。
+NON_OBJECT_REF_FIELDS = frozenset({"model_script_ref", "cv_skill_ref"})
 
 
 def collect_refs(obj: BaseObject) -> Set[str]:

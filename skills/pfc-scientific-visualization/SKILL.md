@@ -200,8 +200,6 @@ capabilities, exact generated files and acceptance evidence separately.
 - [examples/reference_3d_case/confined_break_6k/README.md](examples/reference_3d_case/confined_break_6k/README.md):
   primary complete real-data reference case (raw run + standardized delivery +
   analysis/viewer). Mock showcases are regression fixtures only.
-- [MODULE_EVALUATION_2026-11-24.md](MODULE_EVALUATION_2026-11-24.md): latest
-  module-level performance evaluation and acceptance evidence.
 - [references/standardized-input.md](references/standardized-input.md): read-only
   contract received from `pfc-headless`.
 - [references/architecture.md](references/architecture.md): component boundaries.

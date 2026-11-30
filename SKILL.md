@@ -53,8 +53,9 @@ scientific stage, then load only the functional skills required by that stage.
   `itasca-mcp` execution tools are internal and are never registered directly.
 - `pfc-headless` reaches PFC through the gateway's controlled HL adapter.
 - The project execution boundary is declared in
-  `policies/execution_boundary.yaml` and its runtime mirror
-  `policies/execution_boundary.json`.
+  `policies/execution_boundary.yaml` with `policies/execution_boundary.json`
+  as the runtime authority. Both files must be semantically identical;
+  `policy_authorization` and `plugin_status.py doctor` reject divergence.
 - The boundary is confirmed once per installation/project. Operations inside
   that boundary do not create per-run approval pages.
 - Scientific decisions, parameter choices, result interpretation, and final

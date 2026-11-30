@@ -32,6 +32,10 @@ state/*_marker.json
 pfc_workflow/
 final_delivery/
 
+# Live test projects belong in the workspace, never inside the plugin repo
+/acceptance/*_test_*/
+/acceptance/test_*/
+
 # OS / editor
 .DS_Store
 Thumbs.db

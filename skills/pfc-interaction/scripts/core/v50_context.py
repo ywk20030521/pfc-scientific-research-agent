@@ -532,11 +532,43 @@ class ResearchTask:
         }
 
 
+# --- ARCH-001: capability-aware completion conditions -----------------------
+# RE M1-M6 scientific modules are NOT_IMPLEMENTED (see pfc-research-evidence
+# IMPLEMENTATION_STATE). Stage completion conditions that say "reviewed_by_re"
+# or "registered_by_re" cannot be truthfully met in that state, which forced
+# every P1/P2 close to rely on a provisional assumption (a laundering risk).
+# These aliases express the DEGRADED but honest condition that IS achievable:
+# a design-layer review receipt with explicit NOT_VERIFIED labelling.
+# Default behaviour is unchanged (re_modules_implemented=True), so existing
+# callers and tests are unaffected.
+DEGRADED_RE_CONDITION_ALIASES: Dict[str, str] = {
+    "experiment_design_reviewed_by_re": "experiment_design_review_receipt_labeled",
+    "formal_objects_registered_by_re": "formal_objects_registration_receipt_labeled",
+    "calibration_record_registered_by_re": "calibration_record_registration_deferred_labeled",
+}
+
+
+def effective_completion_conditions(stage: "StageID",
+                                    re_modules_implemented: bool = True) -> List[str]:
+    """Return the truthful completion-condition list for `stage`.
+
+    When ``re_modules_implemented`` is False, RE-dependent conditions are
+    replaced by their explicitly-labelled degraded aliases. The caller must
+    supply the matching condition key in ``conditions_met`` and keep the
+    NOT_VERIFIED status in the receipt — this module never upgrades it to PASS.
+    """
+    base = list(STAGE_COMPLETION.get(stage, []))
+    if re_modules_implemented:
+        return base
+    return [DEGRADED_RE_CONDITION_ALIASES.get(c, c) for c in base]
+
+
 __all__ = [
     "StageID", "StageStatus", "SkillTaskStatus", "ModuleTaskStatus", "RunEventType",
     "EvidenceKind", "ParameterStatus", "ConfirmationStatus", "DecisionStatus",
     "InteractionStatus", "STAGE_ORDER", "STAGE_LABELS", "STAGE_ARTIFACTS",
     "STAGE_COMPLETION", "STAGE_SKILL_HINTS", "STAGE_MODULE_HINTS",
+    "DEGRADED_RE_CONDITION_ALIASES", "effective_completion_conditions",
     "EvidenceItem", "ParameterRecord", "DecisionRecord", "InteractionEvent",
     "ResearchTask", "_uid", "_now",
 ]

@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import queue
+import shlex
 import subprocess
 import threading
 import time
@@ -16,9 +18,27 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 DEFAULT_SERVER_COMMAND = ["uvx", "itasca-mcp@0.8.1"]
+
+
+def default_server_command() -> List[str]:
+    """Return the upstream MCP command, allowing an operator override.
+
+    Set PFC_ITASCA_MCP_COMMAND to a shell-like command line, e.g.
+    ``uvx itasca-mcp@0.11.8`` or an absolute path to an installed executable.
+    With no override the pinned stable 0.8.1 command is used.
+    """
+    override = os.environ.get("PFC_ITASCA_MCP_COMMAND")
+    if not override:
+        return list(DEFAULT_SERVER_COMMAND)
+    command = shlex.split(override)
+    if not command:
+        raise ValueError("PFC_ITASCA_MCP_COMMAND is empty")
+    return command
+
+
 FROZEN_SCHEMA_PATH = (
     Path(__file__).resolve().parents[5]
-    / "pfc-scientific-research-plugin" / "reports" / "pr7_1_mcp_tools_schema.json"
+    / "context" / "contracts" / "mcp_tools.schema.json"
 )
 
 CAPABILITY_BY_TOOL = {
@@ -27,11 +47,17 @@ CAPABILITY_BY_TOOL = {
     "itasca_list_tasks": "LIST",
     "itasca_interrupt_task": "INTERRUPT",
     "itasca_execute_code": "LIVE_REPL",
+    # Upstream <=0.8.x exposes five documentation tools.
     "itasca_browse_commands": "DOCUMENTATION",
     "itasca_browse_reference": "DOCUMENTATION",
     "itasca_browse_python_api": "DOCUMENTATION",
     "itasca_query_command": "DOCUMENTATION",
     "itasca_query_python_api": "DOCUMENTATION",
+    # Upstream >=0.11.x merged them into two tools. Both sets are accepted so
+    # the same plugin works with either upstream tool surface; unknown tools
+    # remain default-deny.
+    "itasca_browse_doc": "DOCUMENTATION",
+    "itasca_query_doc": "DOCUMENTATION",
 }
 
 REQUIRED_BY_TOOL = {
@@ -40,6 +66,9 @@ REQUIRED_BY_TOOL = {
     "itasca_list_tasks": [],
     "itasca_interrupt_task": ["task_id"],
     "itasca_execute_code": ["code"],
+    # Required fields verified against itasca-mcp 0.11.8 tools/list.
+    "itasca_browse_doc": ["software", "source"],
+    "itasca_query_doc": ["software", "query"],
 }
 
 
@@ -55,8 +84,18 @@ def classify_tool(name: str) -> str:
     return CAPABILITY_BY_TOOL.get(name, "UNKNOWN")
 
 
-def validate_tools(tools: List[Dict[str, Any]], *, frozen_fingerprint: Optional[str] = None) -> Dict[str, Any]:
-    """Validate by names and required parameters; never hardcode tool count."""
+def validate_tools(
+    tools: List[Dict[str, Any]],
+    *,
+    frozen_fingerprint: Optional[str] = None,
+    frozen_fingerprints: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Validate by names and required parameters; never hardcode tool count.
+
+    ``frozen_fingerprint`` remains supported for the original single-version
+    contract. ``frozen_fingerprints`` accepts the multi-version allowlist used
+    when several upstream releases are supported.
+    """
     names = [t.get("name", "") for t in tools]
     duplicates = sorted({n for n in names if names.count(n) > 1})
     errors: List[str] = []
@@ -70,7 +109,11 @@ def validate_tools(tools: List[Dict[str, Any]], *, frozen_fingerprint: Optional[
         if classify_tool(name) == "UNKNOWN":
             errors.append(f"UNKNOWN_TOOL:{name}")
     fingerprint = tool_fingerprint(tools)
-    if frozen_fingerprint and fingerprint != frozen_fingerprint:
+    allowlist = list(frozen_fingerprints or [])
+    if frozen_fingerprint:
+        allowlist.append(frozen_fingerprint)
+    allowlist = [item for item in allowlist if item]
+    if allowlist and fingerprint not in allowlist:
         errors.append("SCHEMA_FINGERPRINT_CHANGED")
     return {
         "tool_count": len(tools),
@@ -84,14 +127,30 @@ def validate_tools(tools: List[Dict[str, Any]], *, frozen_fingerprint: Optional[
 
 def load_frozen_contract() -> Dict[str, Any]:
     if not FROZEN_SCHEMA_PATH.is_file():
-        return {"available": False, "fingerprint": None, "protocol_version": None}
+        return {
+            "available": False, "fingerprint": None, "fingerprints": [],
+            "protocol_version": None, "versions": [],
+        }
     data = json.loads(FROZEN_SCHEMA_PATH.read_text(encoding="utf-8"))
+    versions = list(data.get("versions") or [])
+    fingerprints = [
+        str(item["schema_fingerprint"])
+        for item in versions
+        if isinstance(item, dict) and item.get("schema_fingerprint")
+    ]
+    # Backward compatibility with the original flat single-version contract.
+    if data.get("schema_fingerprint"):
+        fingerprints.append(str(data["schema_fingerprint"]))
     return {
         "available": True,
-        "fingerprint": data.get("schema_fingerprint"),
+        "fingerprint": fingerprints[0] if fingerprints else None,
+        "fingerprints": fingerprints,
         "protocol_version": data.get("protocol_version"),
         "server_info": data.get("server_info"),
         "tool_count": len(data.get("tools") or []),
+        "versions": [
+            str(item.get("version")) for item in versions if isinstance(item, dict)
+        ],
     }
 
 
@@ -99,7 +158,7 @@ class MCPStdioTransport:
     """Stdio JSON-RPC transport for the configured upstream MCP server."""
 
     def __init__(self, command: List[str] = None, *, timeout_s: float = 45.0) -> None:
-        self.command = list(command or DEFAULT_SERVER_COMMAND)
+        self.command = list(command) if command else default_server_command()
         self.timeout_s = timeout_s
         self.proc: Optional[subprocess.Popen] = None
         self.stdout_q: queue.Queue = queue.Queue()
@@ -190,7 +249,11 @@ class ItascaMCPClient:
         reply = self.transport.request(self._request_id, "tools/list", {})
         self._request_id += 1
         self.tools = list((reply.get("result") or {}).get("tools") or [])
-        self.validation = validate_tools(self.tools, frozen_fingerprint=frozen["fingerprint"])
+        self.validation = validate_tools(
+            self.tools,
+            frozen_fingerprint=frozen.get("fingerprint"),
+            frozen_fingerprints=frozen.get("fingerprints") or [],
+        )
         return {
             "initialize": self.initialize_result,
             "frozen_contract": frozen,

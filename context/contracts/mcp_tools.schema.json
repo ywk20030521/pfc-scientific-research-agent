@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Frozen upstream itasca-mcp tool fingerprints. Fingerprints were measured from live tools/list handshakes against locally cached upstream distributions; no values are inferred.",
+  "fingerprint_method": "sha256 over sorted list of {name, inputSchema} from tools/list, canonical JSON (sort_keys, compact separators, ensure_ascii=false)",
+  "versions": [
+    {
+      "upstream_package": "itasca-mcp",
+      "version": "0.8.1",
+      "schema_fingerprint": "sha256:991d27a91ee3b86a768d7674edd7967ccb61baac7e90424dca5e21262d9f57ae",
+      "tool_count": 10,
+      "tools": [
+        "itasca_browse_commands",
+        "itasca_browse_python_api",
+        "itasca_browse_reference",
+        "itasca_check_task_status",
+        "itasca_execute_code",
+        "itasca_execute_task",
+        "itasca_interrupt_task",
+        "itasca_list_tasks",
+        "itasca_query_command",
+        "itasca_query_python_api"
+      ]
+    },
+    {
+      "upstream_package": "itasca-mcp",
+      "version": "0.11.8",
+      "schema_fingerprint": "sha256:7084f7f17ea7455e6a4cf7e59337a3408829e448ad2d9931e29ebf9bedd14239",
+      "tool_count": 7,
+      "tools": [
+        "itasca_browse_doc",
+        "itasca_check_task_status",
+        "itasca_execute_code",
+        "itasca_execute_task",
+        "itasca_interrupt_task",
+        "itasca_list_tasks",
+        "itasca_query_doc"
+      ]
+    }
+  ]
+}

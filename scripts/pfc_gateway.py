@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import traceback
@@ -41,8 +42,55 @@ def _object_schema(
             **(properties or {}),
         },
         "required": ["task_id", *(required or [])],
-        "additionalProperties": True,
+        "additionalProperties": False,
     }
+
+
+_TYPE_MAP: dict[str, Any] = {
+    "string": str,
+    "integer": int,
+    "number": (int, float),
+    "boolean": bool,
+    "object": dict,
+    "array": list,
+    "null": type(None),
+}
+
+
+def _type_ok(value: Any, spec: dict[str, Any]) -> bool:
+    expected = spec.get("type")
+    if isinstance(expected, list):
+        return any(_type_ok(value, {"type": item}) for item in expected)
+    if expected not in _TYPE_MAP:
+        return True
+    wanted = _TYPE_MAP[expected]
+    if expected == "boolean":
+        return isinstance(value, bool)
+    if expected in {"integer", "number"} and isinstance(value, bool):
+        return False
+    return isinstance(value, wanted)
+
+
+def validate_tool_arguments(name: str, args: dict[str, Any]) -> str | None:
+    """Return a stable error code, or None when the call matches its schema."""
+    tool = next((item for item in TOOLS if item.get("name") == name), None)
+    if tool is None:
+        return "UNKNOWN_TOOL:%s" % name
+    schema = tool.get("inputSchema") or {}
+    properties = schema.get("properties") or {}
+    missing = [key for key in schema.get("required") or [] if key not in args]
+    if missing:
+        return "MISSING_REQUIRED_ARGUMENT:%s" % ",".join(sorted(missing))
+    unknown = [key for key in args if key not in properties]
+    if unknown:
+        return "UNKNOWN_ARGUMENT:%s" % ",".join(sorted(unknown))
+    invalid = [
+        key for key, value in args.items()
+        if not _type_ok(value, properties.get(key) or {})
+    ]
+    if invalid:
+        return "INVALID_ARGUMENT_TYPE:%s" % ",".join(sorted(invalid))
+    return None
 
 
 TOOLS: list[dict[str, Any]] = [
@@ -132,7 +180,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "workflow_assert",
-        "description": "Record a machine-checkable workflow assertion.",
+        "description": "Record an assertion. Trusted claims require a verification report and object binding.",
         "inputSchema": _object_schema(
             {
                 "state_dir": {"type": "string"},
@@ -140,6 +188,8 @@ TOOLS: list[dict[str, Any]] = [
                 "experiment_id": {"type": ["string", "null"]},
                 "name": {"type": "string"},
                 "value": {"type": "string"},
+                "evidence": {"type": ["object", "null"]},
+                "issued_by": {"type": ["string", "null"]},
             },
             ["state_dir", "project_id", "name", "value"],
         ),
@@ -396,7 +446,22 @@ class Gateway:
 
     def common_check_compatibility(self, args: dict[str, Any]) -> dict[str, Any]:
         host = str(args["host_adapter"])
-        adapter_path = ROOT / "host_adapters" / host / "adapter.json"
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", host):
+            return {
+                "status": "FAIL",
+                "host_adapter": host,
+                "reason": "INVALID_HOST_ADAPTER",
+            }
+        adapters_root = (ROOT / "host_adapters").resolve()
+        adapter_path = (adapters_root / host / "adapter.json").resolve()
+        try:
+            adapter_path.relative_to(adapters_root)
+        except ValueError:
+            return {
+                "status": "FAIL",
+                "host_adapter": host,
+                "reason": "ADAPTER_PATH_OUTSIDE_ROOT",
+            }
         if not adapter_path.is_file():
             return {
                 "status": "FAIL",
@@ -554,13 +619,20 @@ class Gateway:
         }
 
     def workflow_assert(self, args: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "status": "PASS",
-            "workflow": self._store(args).set_assertion(
+        store = self._store(args)
+        evidence = args.get("evidence")
+        if evidence is None:
+            workflow = store.set_assertion(str(args["name"]), str(args["value"]))
+        else:
+            if not isinstance(evidence, dict):
+                raise ValueError("EVIDENCE_MUST_BE_OBJECT")
+            workflow = store.set_verified_assertion(
                 str(args["name"]),
                 str(args["value"]),
-            ),
-        }
+                evidence=evidence,
+                issued_by=str(args.get("issued_by") or "gateway"),
+            )
+        return {"status": "PASS", "workflow": workflow}
 
     def workflow_advance(self, args: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -722,9 +794,6 @@ class Gateway:
         return _run_script(SCRIPTS / "re_register.py", command)
 
     def call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
-        if name not in self.handlers:
-            raise KeyError(f"Unknown tool: {name}")
-        result = self.handlers[name](args)
         task_id = str(args.get("task_id") or f"gateway-{utc_now()}")
         project_id = str(
             args.get("project_id")
@@ -732,12 +801,18 @@ class Gateway:
             or self.registry.get("plugin_id")
             or "pfc.scientific_research"
         )
-        return invocation_envelope(
+        envelope = lambda result: invocation_envelope(
             task_id=task_id,
             project_id=project_id,
             operation=name.replace("_", ".", 1),
             result=result,
         )
+        schema_error = validate_tool_arguments(name, args)
+        if schema_error:
+            return envelope({"status": "FAIL", "error": schema_error})
+        if name not in self.handlers:
+            return envelope({"status": "FAIL", "error": "UNKNOWN_TOOL:%s" % name})
+        return envelope(self.handlers[name](args))
 
     @staticmethod
     def resources() -> list[dict[str, Any]]:

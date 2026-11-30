@@ -267,6 +267,26 @@ def build_parser() -> argparse.ArgumentParser:
     feedback_prepare.add_argument("--run-id")
     feedback_prepare.add_argument("--instance-id")
 
+    gui = domains.add_parser("gui", help="Attach-only GUI runtime helpers (read-only)")
+    gui_sub = gui.add_subparsers(dest="command", required=True)
+    gui_bootstrap = gui_sub.add_parser("bootstrap",
+                                        help="Print the snippet the USER runs in PFC GUI")
+    gui_bootstrap.add_argument("--host", default="127.0.0.1")
+    gui_bootstrap.add_argument("--port", type=int, default=9002)
+    gui_health = gui_sub.add_parser("health",
+                                     help="Diagnostic GET /health for a GUI Bridge endpoint")
+    gui_health.add_argument("--host", default="127.0.0.1")
+    gui_health.add_argument("--port", type=int, required=True)
+    gui_identity = gui_sub.add_parser("identity",
+                                       help="Normalize identity from a broker probe result JSON")
+    gui_identity.add_argument("--probe-file", required=True)
+    gui_route = gui_sub.add_parser("route",
+                                    help="Preview the MCP server command for a Runtime ID")
+    gui_route.add_argument("--runtime-id", required=True)
+    gui_route.add_argument("--mode", choices=["console", "gui"], required=True)
+    gui_route.add_argument("--bridge-url", default="http://127.0.0.1:9001")
+    gui_route.add_argument("--bridge-port", type=int)
+
     delivery = domains.add_parser("delivery")
     delivery_sub = delivery.add_subparsers(dest="command", required=True)
     delivery_finalize = delivery_sub.add_parser("finalize")
@@ -438,6 +458,36 @@ def _dispatch(args: argparse.Namespace) -> int:
             )
             atomic_write_json(Path(args.json_out), evidence)
             _print(evidence)
+            return 0
+    if args.domain == "gui":
+        from pfc_headless.runtime.gui_runtime_adapter import (
+            gui_bootstrap_instructions, identity_from_probe, probe_bridge_health,
+        )
+        from pfc_headless.runtime.runtime_connection_manager import (
+            RuntimeConnectionManager,
+        )
+
+        if args.command == "bootstrap":
+            _print(gui_bootstrap_instructions(host=args.host, port=args.port))
+            return 0
+        if args.command == "health":
+            _print(probe_bridge_health(args.host, args.port))
+            return 0
+        if args.command == "identity":
+            _print(identity_from_probe(read_json(Path(args.probe_file))))
+            return 0
+        if args.command == "route":
+            manager = RuntimeConnectionManager()
+            manager.register(
+                args.runtime_id, mode=args.mode,
+                bridge_url=args.bridge_url, bridge_port=args.bridge_port,
+            )
+            _print({
+                "runtime_id": args.runtime_id,
+                "command": manager.command_for(args.runtime_id),
+                "note": "One MCP server instance binds one Bridge endpoint; "
+                        "start one instance per endpoint.",
+            })
             return 0
     if args.domain == "run":
         project = _project(args.project)

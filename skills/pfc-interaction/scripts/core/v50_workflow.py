@@ -15,6 +15,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from .v50_context import (
     EvidenceItem, EvidenceKind, ResearchTask, STAGE_ARTIFACTS, STAGE_COMPLETION,
     STAGE_SKILL_HINTS, STAGE_ORDER, StageID, StageStatus,
+    effective_completion_conditions,
 )
 from .v50_decisions import DecisionManager
 
@@ -121,11 +122,14 @@ class WorkflowOrchestrator:
                 "artifacts": dict(artifacts), "unresolved": unresolved_items}
 
     def complete(self, conditions_met: Dict[str, bool], user_confirmed: bool,
-                 provisional_assumptions: Optional[List[str]] = None) -> StageTransition:
+                 provisional_assumptions: Optional[List[str]] = None,
+                 re_modules_implemented: bool = True) -> StageTransition:
         stage = self.task.current_stage
         if self.task.stage_status[stage.value] != StageStatus.READY_FOR_REVIEW.value:
             raise ValueError("必须先提交阶段产物审核")
-        required = STAGE_COMPLETION[stage]
+        # ARCH-001: when RE M1-M6 is NOT_IMPLEMENTED, require the explicitly
+        # labelled degraded receipt conditions instead of impossible ones.
+        required = effective_completion_conditions(stage, re_modules_implemented)
         missing = [c for c in required if not conditions_met.get(c, False)]
         assumptions = list(provisional_assumptions or [])
         if missing and not (user_confirmed and assumptions):

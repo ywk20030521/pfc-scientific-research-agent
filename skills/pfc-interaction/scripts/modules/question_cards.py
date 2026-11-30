@@ -113,10 +113,31 @@ def parameter_approval_card(
     qid: str, title: str, description: str, options: List[Option],
     unit: str = "", stage_id: str = "P2", recommendation: str = "",
     known_context: Optional[List[str]] = None,
+    identifiability: Optional[Dict[str, Any]] = None,
 ) -> Question:
-    """P2 参数协商与批准卡：复用参数决策卡，明确批准≠运行。"""
+    """P2 参数协商与批准卡：复用参数决策卡，明确批准≠运行。
+
+    SCI-001 fix: IT SKILL.md §8 / CV SKILL.md require the real inversion
+    diagnostics (inverse_unique, null_space_dimension_lower_bound, observable
+    channel count) to be presented as a MANDATORY input to parameter approval.
+    Accept an ``identifiability`` dict and render it into the card context so
+    the user cannot approve a parameter plan while unaware of structural
+    underdetermination. Missing/invalid values are labelled explicitly; no
+    diagnostic is ever silently upgraded to a unique solution.
+    """
     ctx = list(known_context or []) + [
         "批准参数方案 ≠ 批准正式运行（正式运行在 P3 单独授权）"]
+    if identifiability is None:
+        ctx.append("可辨识性诊断: NOT_CAPTURED（未运行 cv_calibrate；不得据此声明唯一解）")
+    else:
+        inv = identifiability.get("inverse_unique", "NOT_CAPTURED")
+        nsd = identifiability.get("null_space_dimension_lower_bound", "NOT_CAPTURED")
+        ch = identifiability.get("observable_channels", "NOT_CAPTURED")
+        eq = identifiability.get("equivalent_solutions", "NOT_CAPTURED")
+        ctx.append("可辨识性诊断: inverse_unique=%s；零空间下界=%s；观测通道=%s；等效解=%s"
+                   % (inv, nsd, ch, eq))
+        if inv is False or str(inv).lower() in ("false", "no"):
+            ctx.append("结构性欠定：参数不可唯一识别；禁止据拟合唯一解或缩小搜索范围造假唯一解")
     return parameter_card(
         qid=qid, title=title, description=description, options=options, unit=unit,
         stage_id=stage_id, recommendation=recommendation,
@@ -245,8 +266,90 @@ def decision_summary(q: Question, answer: Any) -> Dict[str, Any]:
     }
 
 
+# --- P3 HL 双路径强制闸门卡片（Stop hook 回喂使用） -----------------------
+
+def hl_launch_path_card(qid: str = "hl_launch_path", stage_id: str = "P3") -> Question:
+    """P3 强制路径选择卡：Console 立即启动 / GUI 手动启动。
+
+    与 hooks/stop_guard.py 的 LAUNCH_PATH_TOPIC 配套。该卡只决定路径，
+    维度由 hl_engine_dimension_card 单独确认，避免单卡多决策。
+    """
+    q = Question(
+        id=qid, prompt="选择HL启动路径", title="选择HL启动路径",
+        description="两条路径均已跑通，请选择本次执行方式。",
+        card_type=CardType.PARAMETER, priority=QuestionPriority.P0,
+        stage_id=stage_id,
+        options=[
+            Option("Console 无头启动", "console", source="agent_proposal",
+                   basis="插件自动拉起 console 并启动 bridge，选后立即启动"),
+            Option("GUI 手动启动", "gui", source="agent_proposal",
+                   basis="用户在 2D/3D GUI 输入两行 bridge 语句并确认连接后再启动"),
+        ],
+        known_context=[
+            "两条路径均已在真实 PFC 环境跑通",
+            "Console 由插件拉起；GUI 由用户管理窗口与生命周期",
+            "最终均连接 bridge 端口 9001",
+        ],
+        reason="Stop 闸门要求：路径决定启动方式，必须在执行授权前由用户确认",
+        allow_defer=False, required=True, submit_label="确认路径",
+    )
+    return _check(q)
+
+
+def hl_engine_dimension_card(qid: str = "hl_engine_dimension",
+                             stage_id: str = "P3") -> Question:
+    """P3 强制引擎维度卡：PFC2D / PFC3D，必须唯一。"""
+    q = Question(
+        id=qid, prompt="确认引擎维度", title="确认引擎维度",
+        description="本次 PFC 执行使用哪个维度的引擎？",
+        card_type=CardType.PARAMETER, priority=QuestionPriority.P0,
+        stage_id=stage_id,
+        options=[
+            Option("PFC2D", "pfc2d", source="agent_proposal",
+                   basis="打开 pfc2d GUI 或由插件拉起 pfc2d console"),
+            Option("PFC3D", "pfc3d", source="agent_proposal",
+                   basis="打开 pfc3d GUI 或由插件拉起 pfc3d console"),
+        ],
+        known_context=["维度决定实例 ID、GUI 窗口与 RunConfig，选错会导致实例无法启动"],
+        reason="Stop 闸门要求：路径决策必须同时明确 2D/3D，不得两者都写",
+        allow_defer=False, required=True, submit_label="确认维度",
+    )
+    return _check(q)
+
+
+def gui_connection_confirmation_card(qid: str = "gui_connection_confirm",
+                                     stage_id: str = "P3",
+                                     dimension: str = "pfc2d",
+                                     port: int = 9001) -> Question:
+    """P3 GUI 路径连接确认卡：两行语句 + 真实监听检查后才启动。"""
+    lines = "import itasca_mcp_bridge；itasca_mcp_bridge.start()"
+    q = Question(
+        id=qid, prompt="确认GUI桥接连接", title="确认GUI桥接连接",
+        description="请在 GUI 执行两行语句后确认连接状态。",
+        card_type=CardType.EXECUTION, priority=QuestionPriority.P0,
+        stage_id=stage_id,
+        options=[
+            Option("已连接，开始启动", "connected", source="agent_proposal",
+                   rationale="仅在 bridge 实测监听后才允许启动"),
+            Option("尚未连接，暂缓", "not_ready", source="agent_proposal",
+                   rationale="不启动任何 PFC 进程，可回 GUI 完成后重新确认"),
+        ],
+        known_context=[
+            "在 %s GUI 的 IPython 控制台输入：%s" % (str(dimension).upper(), lines),
+            "Bridge 监听端口：%d" % int(port),
+            "Stop 闸门会实测端口；口头确认不能替代监听事实",
+        ],
+        reason="GUI 路径必须先确认 bridge 就绪，再开始执行",
+        technical_basis="bridge.start() 由用户在 GUI 内执行，插件不接管 GUI 生命周期",
+        allow_defer=False, required=True, submit_label="确认执行",
+    )
+    return _check(q)
+
+
 __all__ = [
     "discussion_card", "parameter_card", "execution_card", "decision_summary",
     "review_feedback_card", "parameter_approval_card",
     "recovery_authorization_card", "plotting_approval_card",
+    "hl_launch_path_card", "hl_engine_dimension_card",
+    "gui_connection_confirmation_card",
 ]

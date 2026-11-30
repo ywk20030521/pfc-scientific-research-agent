@@ -20,7 +20,7 @@
           {
             "type": "command",
             "command": "python \"${CODEBUDDY_PLUGIN_ROOT}/hooks/stop_guard.py\"",
-            "description": "工作流闸门：未完成 P1 提问时阻止收尾",
+            "description": "工作流闸门：补齐各阶段用户决策；P3 强制确认 HL 启动路径(Console/GUI)与 2D/3D，GUI 还需实测 bridge 连接后才放行",
             "timeout": 15
           }
         ]

@@ -212,12 +212,38 @@ def _dependency_status() -> dict[str, Any]:
         "servers": server_names,
         "raw_itasca_exposed": any("itasca" in name.lower() for name in server_names),
     }
-    checks["execution_boundary"] = {
-        "status": "PASS"
-        if (ROOT / "policies" / "execution_boundary.json").is_file()
-        and (ROOT / "policies" / "execution_boundary.yaml").is_file()
-        else "FAIL"
-    }
+    json_path = ROOT / "policies" / "execution_boundary.json"
+    yaml_path = ROOT / "policies" / "execution_boundary.yaml"
+    if not json_path.is_file() or not yaml_path.is_file():
+        checks["execution_boundary"] = {"status": "FAIL", "detail": "FILE_MISSING"}
+    else:
+        try:
+            import yaml as _yaml
+        except ImportError:
+            checks["execution_boundary"] = {
+                "status": "WARNING", "detail": "PY_YAML_UNAVAILABLE"
+            }
+        else:
+            try:
+                json_data = json.loads(json_path.read_text(encoding="utf-8"))
+                yaml_data = _yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
+                if json_data != yaml_data:
+                    differing = sorted(
+                        key for key in set(json_data) | set(yaml_data)
+                        if json_data.get(key) != yaml_data.get(key)
+                    )
+                    checks["execution_boundary"] = {
+                        "status": "FAIL",
+                        "detail": "POLICY_DIVERGENCE:" + ",".join(map(str, differing)),
+                    }
+                else:
+                    checks["execution_boundary"] = {
+                        "status": "PASS", "detail": "SEMANTIC_MATCH"
+                    }
+            except Exception as exc:
+                checks["execution_boundary"] = {
+                    "status": "FAIL", "detail": "PARSE_ERROR:" + str(exc)[:120]
+                }
     checks["profile"] = {
         "status": "PASS"
         if (ROOT / "profile" / "pfc_research_expert.yaml").is_file()

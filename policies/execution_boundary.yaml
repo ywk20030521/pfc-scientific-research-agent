@@ -5,6 +5,7 @@ approval_model: standing_project_boundary
 authorized:
   pfc_runtime:
     - pfc3d_9001
+    - pfc2d_9001
   operations:
     - simulation.execute
     - simulation.status

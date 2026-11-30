@@ -40,6 +40,8 @@ def main() -> int:
     assertion = commands.add_parser("assert")
     assertion.add_argument("--name", required=True)
     assertion.add_argument("--value", required=True)
+    assertion.add_argument("--evidence", help="JSON file: {report_ref, sha256}")
+    assertion.add_argument("--issued-by", default="cli")
     advance = commands.add_parser("advance")
     advance.add_argument("--target", required=True)
     args = parser.parse_args()
@@ -59,7 +61,16 @@ def main() -> int:
                 status=args.status,
             )
         elif args.command == "assert":
-            result = store.set_assertion(args.name, args.value)
+            if getattr(args, "evidence", None):
+                evidence = json.loads(Path(args.evidence).read_text(encoding="utf-8"))
+                result = store.set_verified_assertion(
+                    args.name,
+                    args.value,
+                    evidence=evidence,
+                    issued_by=args.issued_by,
+                )
+            else:
+                result = store.set_assertion(args.name, args.value)
         elif args.command == "advance":
             result = store.advance(args.target)
         else:  # pragma: no cover

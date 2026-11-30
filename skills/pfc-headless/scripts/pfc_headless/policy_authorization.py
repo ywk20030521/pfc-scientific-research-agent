@@ -51,6 +51,23 @@ def _load_policy() -> tuple[Dict[str, Any], str, Path]:
             data = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise HeadlessError(f"POLICY_INVALID: cannot parse {json_path}") from exc
+        # The YAML declaration and its JSON runtime mirror must agree. Without
+        # this check a divergent mirror silently widens or narrows authority.
+        if configured.is_file() and not os.environ.get("PFC_EXECUTION_BOUNDARY"):
+            if yaml is None:
+                raise HeadlessError("POLICY_UNAVAILABLE: PyYAML required to verify mirror")
+            try:
+                mirror = yaml.safe_load(configured.read_text(encoding="utf-8")) or {}
+            except Exception as exc:
+                raise HeadlessError(f"POLICY_INVALID: cannot parse {configured}") from exc
+            if mirror != data:
+                differing = sorted(
+                    key for key in set(data) | set(mirror)
+                    if data.get(key) != mirror.get(key)
+                )
+                raise HeadlessError(
+                    "POLICY_DIVERGENCE: " + ",".join(str(key) for key in differing)
+                )
     else:
         if yaml is None:
             raise HeadlessError(
