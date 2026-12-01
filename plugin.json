@@ -41,7 +41,8 @@
         "brandColor": "#1F5A7A",
         "brandColorDark": "#83C7E8"
       },
-      "onboardingSkill": "./skills/pfc-interaction/SKILL.md"
+      "onboardingSkill": "./skills/pfc-interaction/SKILL.md",
+      "hooks": "./hooks/hooks.json"
     }
   }
 }
