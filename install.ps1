@@ -69,13 +69,15 @@ switch ($Host) {
         $target = Join-Path $ProjectDir ".cursor"
         New-Item -ItemType Directory -Path $target -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $stageRoot ".cursor\hooks.json") -Destination (Join-Path $target "hooks.json") -Force
-        Write-Output "  hooks -> $target\hooks.json"
+        Copy-Item -LiteralPath (Join-Path $stageRoot ".cursor\hooks") -Destination (Join-Path $target "hooks") -Recurse -Force
+        Write-Output "  hooks -> $target\hooks.json (+ self-contained hooks\)"
       }
       "gemini" {
         $target = Join-Path $ProjectDir ".gemini"
         New-Item -ItemType Directory -Path $target -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $stageRoot ".gemini\settings.json") -Destination (Join-Path $target "settings.json") -Force
-        Write-Output "  hooks -> $target\settings.json"
+        Copy-Item -LiteralPath (Join-Path $stageRoot ".gemini\hooks") -Destination (Join-Path $target "hooks") -Recurse -Force
+        Write-Output "  hooks -> $target\settings.json (+ self-contained hooks\)"
       }
       default {
         Copy-Item -LiteralPath (Join-Path $stageRoot "AGENTS.md") -Destination (Join-Path $ProjectDir "AGENTS.md") -Force
@@ -83,7 +85,7 @@ switch ($Host) {
       }
     }
     $assetRoot = Join-Path $ProjectDir ".pfc-scientific-research-agent"
-    foreach ($d in @("skills","hooks","workflow","policies","knowledge","context","agents","assets","profile","tools","scripts")) {
+    foreach ($d in @("skills","workflow","policies","knowledge","context","agents","assets","profile","tools","scripts")) {
       $src = Join-Path $stageRoot $d
       if (Test-Path -LiteralPath $src) {
         New-Item -ItemType Directory -Path (Join-Path $assetRoot $d) -Force | Out-Null

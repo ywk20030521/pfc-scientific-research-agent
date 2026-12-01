@@ -88,19 +88,19 @@ case "$HOST" in
     ;;
   cursor|gemini|kimi|trae|deepseek-harness)
     if [[ "$HOST" == "cursor" ]]; then
-      TARGET_DIR="$PROJECT_DIR/.cursor"; cp -r "$STAGE/.cursor/." "$TARGET_DIR/" 2>/dev/null || { mkdir -p "$TARGET_DIR"; cp -r "$STAGE/.cursor/." "$TARGET_DIR/"; }
-      echo "  hooks -> $PROJECT_DIR/.cursor/hooks.json"
+      TARGET_DIR="$PROJECT_DIR/.cursor"; mkdir -p "$TARGET_DIR"; cp -r "$STAGE/.cursor/." "$TARGET_DIR/"
+      echo "  hooks -> $PROJECT_DIR/.cursor/hooks.json (+ self-contained .cursor/hooks/)"
     elif [[ "$HOST" == "gemini" ]]; then
-      TARGET_DIR="$PROJECT_DIR/.gemini"; mkdir -p "$TARGET_DIR"; cp "$STAGE/.gemini/settings.json" "$TARGET_DIR/settings.json"
-      echo "  hooks -> $PROJECT_DIR/.gemini/settings.json"
+      TARGET_DIR="$PROJECT_DIR/.gemini"; mkdir -p "$TARGET_DIR"; cp -r "$STAGE/.gemini/." "$TARGET_DIR/"
+      echo "  hooks -> $PROJECT_DIR/.gemini/settings.json (+ self-contained .gemini/hooks/)"
     else
       cp "$STAGE/AGENTS.md" "$PROJECT_DIR/AGENTS.md"
       echo "  rules -> $PROJECT_DIR/AGENTS.md"
     fi
-    # Project-scoped hosts also need the skills and hook scripts available.
+    # Skills and workflow assets (hooks live in the host-native dir above).
     ASSET_ROOT="$PROJECT_DIR/.pfc-scientific-research-agent"
     mkdir -p "$ASSET_ROOT"
-    for d in skills hooks workflow policies knowledge context agents assets profile tools scripts; do
+    for d in skills workflow policies knowledge context agents assets profile tools scripts; do
       if [[ -d "$STAGE/$d" ]]; then
         cp -r "$STAGE/$d" "$ASSET_ROOT/$d"
       fi

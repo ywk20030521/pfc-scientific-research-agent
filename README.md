@@ -82,8 +82,14 @@ drop the same file into the plugin folder:
 | `claude` | `.claude-plugin/plugin.json` + `hooks/hooks.json` (`CLAUDE_PLUGIN_ROOT`) |
 | `workbuddy` | `.workbuddy-plugin/plugin.json` + `hooks/hooks.json` (`CODEBUDDY_PLUGIN_ROOT`) |
 | `zcode` | `hooks/hooks.json` with an absolute plugin root |
-| `cursor` | project `.cursor/hooks.json` — native schema (`version:1`, camelCase events, flat commands) |
-| `gemini` | project `.gemini/settings.json` — native lifecycle events, absolute paths |
+| `cursor` | project `.cursor/hooks.json` — native schema (`version:1`, camelCase, flat commands) + self-contained scripts in `.cursor/hooks/`, invoked with project-relative paths |
+| `gemini` | project `.gemini/settings.json` — native lifecycle events + self-contained scripts in `.gemini/hooks/`, invoked with `$GEMINI_PROJECT_DIR` |
+
+Project-scoped installs (cursor/gemini/rules) are **self-contained and portable**:
+the hook scripts are copied into the host's native directory inside the project,
+and commands use relative paths or host-provided project variables — never the
+path where the source repo was cloned. Moving the project to another machine or
+directory keeps the hooks working.
 | `kimi` / `trae` / `deepseek-harness` | project `AGENTS.md` rules layer (soft gate) |
 
 Unix/macOS:
