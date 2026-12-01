@@ -71,11 +71,38 @@ from source — it only turns true after the optional Codex plugin install.
 The human-in-the-loop workflow is enforced by protocol-level hooks. Install the
 hook config for your agent host (9 hosts supported), then start a session.
 
-One-command install on Unix/macOS (build + deploy + doctor):
+### One-command install (host-official layout)
+
+The installer materializes each host's **official** layout — it does not just
+drop the same file into the plugin folder:
+
+| Host | Official target |
+|---|---|
+| `codex` | plugin manager (`codex plugin add`); `hooks/hooks.json` + `extensions.com.openai.hooks` |
+| `claude` | `.claude-plugin/plugin.json` + `hooks/hooks.json` (`CLAUDE_PLUGIN_ROOT`) |
+| `workbuddy` | `.workbuddy-plugin/plugin.json` + `hooks/hooks.json` (`CODEBUDDY_PLUGIN_ROOT`) |
+| `zcode` | `hooks/hooks.json` with an absolute plugin root |
+| `cursor` | project `.cursor/hooks.json` — native schema (`version:1`, camelCase events, flat commands) |
+| `gemini` | project `.gemini/settings.json` — native lifecycle events, absolute paths |
+| `kimi` / `trae` / `deepseek-harness` | project `AGENTS.md` rules layer (soft gate) |
+
+Unix/macOS:
 
 ```bash
-./install.sh --host workbuddy          # or claude / cursor / gemini / zcode ...
+./install.sh --host codex             # or claude / cursor / gemini / zcode ...
+# project-scoped hosts: hooks land in <project>/.cursor or .gemini
+./install.sh --host cursor --project /path/to/project
 ```
+
+Windows PowerShell:
+
+```powershell
+.\install.ps1 -Host codex
+.\install.ps1 -Host cursor -ProjectDir C:\path\to\project
+```
+
+Both scripts run build → host-official materialization → install → doctor.
+Codex/Claude plugin hooks may need `/hooks` review+trust on first use.
 
 Manual steps (any platform, same result):
 
