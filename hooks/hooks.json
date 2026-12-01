@@ -1,5 +1,8 @@
 {
-  "description": "PFC research workflow ignition hook: inject IT first-question protocol at session start.",
+  "description": "PFC mandatory workflow hooks — HARDCODED variant for OpenAI Codex plugins. Codex injects PLUGIN_ROOT (and also CLAUDE_PLUGIN_ROOT for compatibility). Deploy as hooks/hooks.json.",
+  "_host": "codex",
+  "_root_token": "${PLUGIN_ROOT}",
+  "_deploy_target": "hooks/hooks.json",
   "hooks": {
     "SessionStart": [
       {
@@ -7,8 +10,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CODEBUDDY_PLUGIN_ROOT}/hooks/session_start.py\"",
-            "description": "输出 IT 首问上下文，点火 P1 提问",
+            "command": "python \"${PLUGIN_ROOT}/hooks/session_start.py\"",
+            "description": "IT first-question ignition (mandatory)",
             "timeout": 15
           }
         ]
@@ -19,8 +22,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CODEBUDDY_PLUGIN_ROOT}/hooks/stop_guard.py\"",
-            "description": "工作流闸门：补齐各阶段用户决策；P3 强制确认 HL 启动路径(Console/GUI)与 2D/3D，GUI 还需实测 bridge 连接后才放行",
+            "command": "python \"${PLUGIN_ROOT}/hooks/stop_guard.py\"",
+            "description": "Mandatory decision gate: decision:block + reason",
             "timeout": 15
           }
         ]
@@ -31,8 +34,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CODEBUDDY_PLUGIN_ROOT}/hooks/prompt_gate.py\"",
-            "description": "每次用户提示：科研类请求先回提问闸门",
+            "command": "python \"${PLUGIN_ROOT}/hooks/prompt_gate.py\"",
+            "description": "Prompt gate: research requests route back to IT questioning",
             "timeout": 15
           }
         ]

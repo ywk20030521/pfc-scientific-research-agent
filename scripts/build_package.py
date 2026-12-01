@@ -29,6 +29,7 @@ TOP_LEVEL_DIRS = {
     "agents",
     "assets",
     "context",
+    "hooks",
     "host_adapters",
     "knowledge",
     "policies",
@@ -64,6 +65,7 @@ def _copy_tree(source: Path, target: Path) -> None:
         ignore=shutil.ignore_patterns(
             "__pycache__",
             "*.pyc",
+            "*.bak",
             ".pytest_cache",
             "acceptance",
             "reports",
