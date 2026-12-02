@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 560" font-family="'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">
+  <defs>
+    <marker id="q" markerWidth="12" markerHeight="12" refX="10" refY="4" orient="auto"><path d="M0,0 L0,8 L10,4 z" fill="#94a3b8"/></marker>
+  </defs>
+  <rect width="1100" height="560" fill="#ffffff"/>
+  <rect x="0" y="0" width="1100" height="10" fill="#1F5A7A"/>
+
+  <text x="40" y="62" fill="#0f172a" font-size="27" font-weight="700">Getting started</text>
+  <text x="40" y="92" fill="#64748b" font-size="15">Set up once, then work through the four stages in your agent session.</text>
+
+  <!-- setup row -->
+  <text x="40" y="140" fill="#1F5A7A" font-size="17" font-weight="700">Setup — once</text>
+  <g>
+    <rect x="40" y="156" width="316" height="96" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <circle cx="68" cy="186" r="15" fill="#2563eb"/><text x="68" y="191" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">1</text>
+    <text x="94" y="191" fill="#0f172a" font-size="15" font-weight="700">Clone the repo</text>
+    <text x="60" y="224" fill="#475569" font-size="13">git clone &lt;repo&gt;</text>
+  </g>
+  <line x1="360" y1="204" x2="374" y2="204" stroke="#94a3b8" stroke-width="2" marker-end="url(#q)"/>
+  <g>
+    <rect x="378" y="156" width="316" height="96" rx="8" fill="#ecfeff" stroke="#67e8f9" stroke-width="1.5"/>
+    <circle cx="406" cy="186" r="15" fill="#0891b2"/><text x="406" y="191" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">2</text>
+    <text x="432" y="191" fill="#0f172a" font-size="15" font-weight="700">Install dependencies</text>
+    <text x="398" y="224" fill="#475569" font-size="13" font-family="Consolas,monospace">uv sync</text>
+  </g>
+  <line x1="698" y1="204" x2="712" y2="204" stroke="#94a3b8" stroke-width="2" marker-end="url(#q)"/>
+  <g>
+    <rect x="716" y="156" width="344" height="96" rx="8" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+    <circle cx="744" cy="186" r="15" fill="#16a34a"/><text x="744" y="191" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">3</text>
+    <text x="770" y="191" fill="#0f172a" font-size="15" font-weight="700">Deploy hooks &amp; check</text>
+    <text x="732" y="224" fill="#475569" font-size="12.5" font-family="Consolas,monospace">deploy_host.py --host &lt;host&gt; · doctor</text>
+  </g>
+
+  <!-- session row -->
+  <text x="40" y="298" fill="#ea580c" font-size="17" font-weight="700">In your session — every time</text>
+  <g>
+    <rect x="40" y="314" width="240" height="146" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <circle cx="68" cy="344" r="15" fill="#2563eb"/><text x="68" y="349" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">1</text>
+    <text x="94" y="349" fill="#0f172a" font-size="15" font-weight="700">Answer</text>
+    <text x="60" y="382" fill="#475569" font-size="13">The agent asks the</text>
+    <text x="60" y="402" fill="#475569" font-size="13">P1 questions first.</text>
+    <text x="60" y="434" fill="#2563eb" font-size="12" font-weight="600">Just answer them.</text>
+  </g>
+  <line x1="284" y1="387" x2="296" y2="387" stroke="#94a3b8" stroke-width="2" marker-end="url(#q)"/>
+  <g>
+    <rect x="300" y="314" width="240" height="146" rx="8" fill="#ecfeff" stroke="#67e8f9" stroke-width="1.5"/>
+    <circle cx="328" cy="344" r="15" fill="#0891b2"/><text x="328" y="349" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">2</text>
+    <text x="354" y="349" fill="#0f172a" font-size="15" font-weight="700">Approve</text>
+    <text x="320" y="382" fill="#475569" font-size="13">Review the parameter</text>
+    <text x="320" y="402" fill="#475569" font-size="13">choices, then approve.</text>
+    <text x="320" y="434" fill="#0891b2" font-size="12" font-weight="600">Approval ≠ run.</text>
+  </g>
+  <line x1="544" y1="387" x2="556" y2="387" stroke="#94a3b8" stroke-width="2" marker-end="url(#q)"/>
+  <g>
+    <rect x="560" y="314" width="240" height="146" rx="8" fill="#fff7ed" stroke="#fdba74" stroke-width="1.5"/>
+    <circle cx="588" cy="344" r="15" fill="#ea580c"/><text x="588" y="349" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">3</text>
+    <text x="614" y="349" fill="#0f172a" font-size="15" font-weight="700">Authorize</text>
+    <text x="580" y="382" fill="#475569" font-size="13">Connect the bridge,</text>
+    <text x="580" y="402" fill="#475569" font-size="13">then grant a run permit.</text>
+    <text x="580" y="434" fill="#ea580c" font-size="12" font-weight="600">Separate permission.</text>
+  </g>
+  <line x1="804" y1="387" x2="816" y2="387" stroke="#94a3b8" stroke-width="2" marker-end="url(#q)"/>
+  <g>
+    <rect x="820" y="314" width="240" height="146" rx="8" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+    <circle cx="848" cy="344" r="15" fill="#16a34a"/><text x="848" y="349" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">4</text>
+    <text x="874" y="349" fill="#0f172a" font-size="15" font-weight="700">Get results</text>
+    <text x="840" y="382" fill="#475569" font-size="13">The agent runs, analyzes</text>
+    <text x="840" y="402" fill="#475569" font-size="13">and writes the report.</text>
+    <text x="840" y="434" fill="#16a34a" font-size="12" font-weight="600">Then tidies up.</text>
+  </g>
+
+  <rect x="40" y="492" width="1020" height="46" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="60" y="521" fill="#334155" font-size="13.5">You only make three kinds of decisions: confirm · approve · authorize. The plugin handles the rest.</text>
+</svg>

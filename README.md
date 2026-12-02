@@ -1,5 +1,24 @@
 # PFC Scientific Research Agent Plugin
 
+<a name="at-a-glance"></a>
+### At a glance
+
+**How the workflow runs** — four stages, each gated by your confirmation:
+
+<img src="docs/images/01-workflow-simple.png" alt="Workflow: Plan, Parameters, Run, Report" width="900">
+
+**Getting started** — set up once, then answer / approve / authorize in your session:
+
+<img src="docs/images/02-quickstart-simple.png" alt="Quick start: setup and session flow" width="900">
+
+<details>
+<summary>Editable SVG sources</summary>
+
+- [01-workflow-simple.svg](docs/images/01-workflow-simple.svg)
+- [02-quickstart-simple.svg](docs/images/02-quickstart-simple.svg)
+
+</details>
+
 Portable Agent Plugin 1.0 package for PFC scientific research. The Agent remains
 the research reasoning and collaboration subject; this package supplies the saddle:
 expert profile, executable workflow, five source Skills, controlled tools,
