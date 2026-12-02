@@ -1,5 +1,9 @@
 # 让 Agent 插件可靠提问：宿主无关的闸门方法论
 
+> 运行适配说明：当前插件以 `WorkflowStore` 的 `workflows/*.json` 为 canonical
+> 状态；`hooks/_host.py` 同时保留旧 `state/workflow.json + driver.py` 兼容路径。
+> 新安装优先使用 `workflow_*` 工具，不应把旧 driver 路径当作唯一真相源。
+
 ## 问题本质
 
 Codex 也不会提问，说明这不是字段错配，而是架构性的：
@@ -77,6 +81,8 @@ Stop 闸门负责兜底 enforcement。
 - `driver.py` 维护 ResearchTask/DecisionManager/WorkflowOrchestrator，记录每个真实用户回答。
 - 闸门读取状态，计算"还缺哪些决策 topic"，生成精确问题。
 - 模型无需记住流程，也无从跳过——闸门用状态而不是提示词来判断。
+- canonical `workflows/*.json` 由 `WorkflowStore` 使用 HMAC 签名。项目内手工伪造、
+  修改或复制旧状态会触发完整性失败，Stop 闸门失败关闭而不是放行。
 
 ## 为什么不靠加强训练
 
@@ -92,17 +98,22 @@ Stop 闸门负责兜底 enforcement。
 4. 持久化状态 `state/workflow.json` 是唯一真相源，位置由 `_host.py` 运行时发现
 5. 每个用户回答用 `driver.py propose/answer` 入账，禁止预置
 6. 新会话验证 `state/hook_fired.txt` 与 `state/stop_guard.log` 确认宿主执行
-7. 换宿主/换机器后用 `python hooks/adapt_host.py --host <name>` 改写命令前缀，不改钩子语义
+7. 换宿主/换机器后用 `python hooks/deploy_host.py --host <name> --plugin-root <root>`
+   重新物化绝对绑定；不要手工改写或复制静态 hook 模板
+8. `mcp.json` 也必须在安装后由 `finalize_host_hooks.py` 物化为绝对解释器与 launcher；
+   `plugin_status.py doctor` 会校验该绑定
 
 ## 通用性边界（重要）
 
 Hook **协议**是通用的（SessionStart / UserPromptSubmit / Stop + block/reason），
-绝大多数主流 agent 都实现。但两处曾经把插件绑死在单一宿主/单一机器上，现已解耦：
+绝大多数主流 agent 都实现。部署层不再使用宿主根变量，也不依赖 PATH 查找：
 
-| 曾经硬编码 | 现在 | 通用化机制 |
+| 曾经的风险 | 现在 | 消除机制 |
 |---|---|---|
-| `D:\WorkBuddy\...\pfc_workflow\state\workflow.json` | 运行时发现 | `hooks/_host.py`：`PFC_WORKFLOW_DIR` 覆盖 → 指针文件 → 有界搜索 → 旧路径回退 |
-| `${CODEBUDDY_PLUGIN_ROOT}` | 单一可改前缀 | `hooks/adapt_host.py --host/--var/--path` 一条命令切换，三事件语义不变 |
+| `D:\WorkBuddy\...\pfc_workflow\state\workflow.json` | 运行时发现 | `hooks/_host.py`：`PFC_WORKFLOW_DIR` 覆盖 → 指针文件 → 有界搜索 |
+| `${CODEBUDDY_PLUGIN_ROOT}` 等宿主变量被错误展开 | 绝对目标绑定 | `hook_manifest.json` 是唯一真源；物化器写入安装树的绝对 launcher 路径 |
+| PATH 中的 `python` 被项目目录劫持 | 绝对解释器绑定 | 安装时固定绝对 Python，并以 `-I` 隔离模式运行 |
+| 手工复制的静态宿主变体过期 | 无私用部署模板 | 源包 hook 槽保持惰性；所有宿主只经物化器和预检落盘 |
 
 - `driver.py` 每次保存会写入 `hooks/.pfc_workflow_ref.json` 指针，跳过搜索。
 - 换机器无需改脚本：设 `PFC_WORKFLOW_DIR` 指向含 `state/` 与 `driver.py` 的目录即可。
@@ -110,33 +121,33 @@ Hook **协议**是通用的（SessionStart / UserPromptSubmit / Stop + block/rea
 
 ## 宿主差异对照
 
-| 宿主 | 插件根变量 | SessionStart | Stop block/reason | 适配命令 |
+| 宿主 | 部署绑定 | SessionStart | Stop block/reason | 适配命令 |
 |---|---|---|---|---|
-| Codex | `${CODEX_PLUGIN_ROOT}`（视版本） | 视版本 | 支持 | `--host codex` |
-| Claude Code | `${CLAUDE_PLUGIN_ROOT}` | 支持 | 支持 | `--host claude` |
-| CodeBuddy/WorkBuddy | `${CODEBUDDY_PLUGIN_ROOT}` | 支持 | 支持（ralph-loop 实证） | `--host workbuddy` |
-| 其它 stdio host | 自定义变量或绝对路径 | 视实现 | 视实现 | `--var` / `--path` |
+| Codex | 官方安装后重绑定 | 支持 | 支持 | `--host codex` |
+| Claude Code | 官方安装后重绑定 | 支持 | 支持 | `--host claude` |
+| CodeBuddy/WorkBuddy | 安装器重绑定 | 支持 | 支持（ralph-loop 实证） | `--host workbuddy` |
+| 其它 stdio host | 显式绝对路径 | 视实现 | 视实现 | `--path` |
 
 对完全没有 hook 层的纯 stdio MCP host，服务端边界检查（`host_adapters/generic-mcp`）是兜底，
 但无法强制"主动提问"——这是宿主能力边界，不是插件缺陷。
 
-## 穷举写死：逐宿主变体（默认推荐）
+## 清单生成：逐宿主绝对绑定（默认推荐）
 
-用户决策：**写死 hook 协议，对绝大多数 agent 强制执行**。因此不再依赖运行时探测宿主，
-而是为每个主流宿主准备一份**完整写死、开箱即用**的配置，部署时选一份即可：
+用户决策：**写死 hook 协议，对绝大多数 agent 强制执行**。配置不再作为可手工复制的
+静态模板分发；每个宿主都由同一清单生成安装时绑定：
 
-| 宿主 | 变体文件 | 根 token | 事件集 | 部署目标 |
+| 宿主 | 生成来源 | 绑定 | 事件集 | 部署目标 |
 |---|---|---|---|---|
-| WorkBuddy/CodeBuddy | `variants/workbuddy.hooks.json` | `${CODEBUDDY_PLUGIN_ROOT}` | SessionStart / UserPromptSubmit / Stop | `hooks/hooks.json` |
-| Claude Code | `variants/claude.hooks.json` | `${CLAUDE_PLUGIN_ROOT}` | 同上 | `hooks/hooks.json` |
-| OpenAI Codex | `variants/codex.hooks.json` | `${PLUGIN_ROOT}` | 同上 | `hooks/hooks.json` |
-| Cursor | `variants/cursor.hooks.json` | `${CLAUDE_PLUGIN_ROOT}` | 同上（经 Claude hook 导入映射） | `hooks/hooks.json` |
-| Gemini CLI | `variants/gemini.settings.json` | 绝对路径（无宿主变量） | SessionStart / **BeforeAgent** / **AfterAgent** | 项目 `.gemini/settings.json` |
+| WorkBuddy/CodeBuddy | `hook_manifest.json` | 安装后绝对路径 | SessionStart / UserPromptSubmit / Stop | `hooks/hooks.json` |
+| Claude Code | `hook_manifest.json` | 安装后绝对路径 | 同上 | `hooks/hooks.json` |
+| OpenAI Codex | `hook_manifest.json` | 安装后绝对路径 | 同上 | `hooks/hooks.json` |
+| Cursor | `hook_manifest.json` | 项目内绝对路径 | 同上 | `.cursor/hooks.json` |
+| Gemini CLI | `hook_manifest.json` | 项目内绝对路径 | SessionStart / **BeforeAgent** / **AfterAgent** | `.gemini/settings.json` |
 
 部署命令：
 
 ```bash
-python hooks/deploy_host.py --verify                      # 校验全部变体
+python hooks/deploy_host.py --verify                      # 校验全部宿主绑定
 python hooks/deploy_host.py --host claude                 # 一条命令写死到 hooks.json
 python hooks/deploy_host.py --host gemini --plugin-root "C:/abs/path/to/plugin"
 ```
@@ -144,21 +155,21 @@ python hooks/deploy_host.py --host gemini --plugin-root "C:/abs/path/to/plugin"
 - 部署只替换宿主专属配置，**三事件强制闸门语义不变**；差异目标内容默认拒绝覆盖，需 `--force`。
 - Gemini 的 `BeforeAgent` / `AfterAgent` 包装层在 `hooks/gemini/`，复用 `prompt_gate` /
   `stop_guard` 的纯函数，阻塞字段为 `decision:deny` + `reason`，并用 `stop_hook_active` 防循环。
-- `adapt_host.py` 保留为轻量单变量切换工具；`deploy_host.py` 是穷举写死方案的正式入口。
+- `adapt_host.py` 保留为移动安装后的轻量重绑定工具；`deploy_host.py` 是正式部署入口。
 - `_host.py` 只解决"工作流状态在哪台机器/哪个目录"的路径问题，与宿主协议适配正交。
 
 ### 国内 agent（用户指定范围）
 
 用户明确国内只关注：**DeepSeek Harness / Kimi / ZCode / WorkBuddy / TRAE**。
 
-| 国内宿主 | 能力 | 变体 | 方案 |
+| 国内宿主 | 能力 | 实现 | 方案 |
 |---|---|---|---|
-| WorkBuddy | 标准 hook | `variants/workbuddy.hooks.json` | 硬闸门（3 事件） |
-| ZCode | 标准 hook（7 事件，兼容 Claude 字段，Stop 可续跑 ≤3 轮） | `variants/zcode.hooks.json` | 硬闸门（3 事件，`--plugin-root`） |
+| WorkBuddy | 标准 hook | `hook_manifest.json` + 安装器物化 | 硬闸门（3 事件） |
+| ZCode | 标准 hook（7 事件，兼容 Claude 字段，Stop 可续跑 ≤3 轮） | `hook_manifest.json` + 绝对绑定 | 硬闸门（3 事件） |
 | Kimi Code | hooks 为 TOML `[[hooks]]` + AGENTS.md | `variants/kimi.rules.md` | 规则层写死；硬闸门需按 TOML 手工注册三事件 |
 | TRAE | 仅 Rules + MCP，无标准 hook | `variants/trae.rules.md` | 规则层写死 |
 | DeepSeek Harness | YAML 补丁插件，无标准 hook 事件层 | `variants/deepseek-harness.rules.md` | 规则层写死 |
 
 规则层变体部署为项目 `AGENTS.md`（Kimi/TRAE/Harness），是软闸门；
-有 hook 的宿主（WorkBuddy/ZCode）用 JSON 变体，是硬闸门。
-`python hooks/deploy_host.py --host <name>` 统一部署，`--verify` 校验全部变体。
+有 hook 的宿主（WorkBuddy/ZCode）用生成的绝对绑定，是硬闸门。
+`python hooks/deploy_host.py --host <name>` 统一部署，`--verify` 校验全部宿主绑定。

@@ -1,6 +1,11 @@
 {
   "schema_version": "1.0.0",
-  "status": "PASS",
+  "status": "NOT_VERIFIED",
+  "historical_status": "PASS",
+  "reverification": {
+    "status": "NOT_VERIFIED",
+    "reason": "The historical acceptance artifact paths are not present in this workspace; rerun the same-source chain before treating it as current evidence."
+  },
   "scope": "TECHNICAL_SAME_SOURCE_CHAIN_ONLY",
   "host": "Codex official Agent Plugin install",
   "pfc_native_task_id": null,

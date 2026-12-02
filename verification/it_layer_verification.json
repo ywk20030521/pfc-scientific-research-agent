@@ -1,6 +1,8 @@
 {
   "schema_version": "1.0.0",
-  "status": "PASS",
+  "status": "NOT_VERIFIED",
+  "historical_status": "PASS",
+  "current": false,
   "orchestrator_capability": "research.interaction",
   "capability": {
     "id": "research.interaction",

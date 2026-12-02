@@ -49,7 +49,8 @@ trust:
 
 verification:
   packaged_skills: 5
-  same_source_chain: PASS
+  same_source_chain: NOT_VERIFIED
+  same_source_historical: PASS
   same_source_scope: PFC3D uniaxial compression; single run
   cv_calibration_status: NOT_VERIFIED
   re_scientific_review: NOT_IMPLEMENTED

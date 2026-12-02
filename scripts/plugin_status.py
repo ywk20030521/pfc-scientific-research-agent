@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from pfc_plugin.runtime import validate_capability_registry
+import mcp_config
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_CAPABILITY_FIELDS = {
@@ -53,17 +54,109 @@ def _acceptance_summary() -> dict[str, Any]:
     for path in candidates:
         if path.is_file():
             try:
-                return _read(path)
+                report = _read(path)
+                if not isinstance(report, dict):
+                    return {"status": "INVALID", "path": str(path)}
+                for key in ("delivery", "analysis", "cv_result", "re_summary"):
+                    value = report.get(key)
+                    if value and not Path(str(value)).expanduser().exists():
+                        return {
+                            "status": "NOT_VERIFIED",
+                            "source_status": report.get("status"),
+                            "path": str(path),
+                            "reason": f"acceptance path does not exist: {key}",
+                            "missing_ref": str(value),
+                        }
+                return report
             except (OSError, ValueError):
                 return {"status": "INVALID", "path": str(path)}
     return {"status": "NOT_RUN", "path": None}
 
 
+def _behavior_eval_status() -> dict[str, Any]:
+    try:
+        import behavior_eval  # noqa: PLC0415
+
+        scenarios = behavior_eval.load_scenarios()
+        result = behavior_eval.validate_scenarios(scenarios)
+    except Exception as exc:
+        return {
+            "status": "FAIL",
+            "model_execution_status": "NOT_RUN",
+            "error": "%s: %s" % (type(exc).__name__, exc),
+        }
+    return {
+        **result,
+        "model_execution_status": "NOT_RUN",
+        "scope": "scenario contract and coverage only",
+    }
+
+
+def _deployment_boundary_status() -> dict[str, Any]:
+    try:
+        import deployment_audit  # noqa: PLC0415
+
+        result = deployment_audit.audit(measure_archives=False)
+    except Exception as exc:
+        return {
+            "status": "FAIL",
+            "error": "%s: %s" % (type(exc).__name__, exc),
+        }
+    return {
+        "status": result.get("status"),
+        "profile_validation": result.get("profile_validation"),
+        "local_plugin": result.get("local_plugin"),
+        "portable_host_skill": result.get("portable_host_skill"),
+        "hosted_api_skill": result.get("hosted_api_skill"),
+        "scope": result.get("scope"),
+    }
+
+
+def _fact_source_status() -> dict[str, Any]:
+    path = ROOT / "context" / "fact_sources.json"
+    required = {
+        "pfc_language_and_api",
+        "run_state",
+        "data_integrity",
+        "calibration_technical_result",
+        "independent_validation",
+        "scientific_conclusion",
+        "user_decision",
+        "workflow_transition",
+    }
+    try:
+        data = _read(path)
+    except (OSError, ValueError) as exc:
+        return {"status": "FAIL", "path": str(path), "error": str(exc)}
+    facts = data.get("facts")
+    if not isinstance(facts, dict):
+        return {"status": "FAIL", "path": str(path), "error": "facts must be an object"}
+    missing = sorted(required - set(facts))
+    invalid = sorted(
+        name for name in required & set(facts)
+        if not isinstance(facts[name], dict)
+        or not facts[name].get("authority")
+        or not facts[name].get("owner")
+    )
+    return {
+        "status": "PASS" if not missing and not invalid else "FAIL",
+        "path": str(path),
+        "missing": missing,
+        "invalid": invalid,
+        "fact_count": len(facts),
+    }
+
+
 def _second_host_status() -> dict[str, Any]:
-    candidates = [
-        ROOT / "verification" / "generic_host_smoke.json",
-        ROOT / "acceptance" / "generic_host_smoke.json",
-    ]
+    candidates = sorted(
+        [
+            ROOT / "verification" / "generic_host_smoke.json",
+            ROOT / "acceptance" / "generic_host_smoke.json",
+        ],
+        key=lambda path: path.stat().st_mtime_ns if path.is_file() else -1,
+        reverse=True,
+    )
+    rejected: list[dict[str, Any]] = []
     for path in candidates:
         if not path.is_file():
             continue
@@ -71,23 +164,49 @@ def _second_host_status() -> dict[str, Any]:
             report = _read(path)
         except (OSError, ValueError) as exc:
             return {"status": "FAIL", "path": str(path), "error": str(exc)}
+        if not isinstance(report, dict):
+            return {"status": "FAIL", "path": str(path), "error": "REPORT_NOT_OBJECT"}
+        live_tool_count = None
+        live_tools = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "pfc_gateway.py"), "--list-tools"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        if live_tools.returncode == 0:
+            try:
+                live_tool_count = len(json.loads(live_tools.stdout).get("tools", []))
+            except (TypeError, ValueError):
+                live_tool_count = None
         passed = (
             report.get("status") == "PASS"
             and report.get("host_adapter") == "generic-mcp"
             and int(report.get("skill_resource_count") or 0) == 5
+            and live_tool_count is not None
+            and int(report.get("tool_count") or -1) == live_tool_count
         )
-        return {
-            "status": "PASS" if passed else "FAIL",
+        detail = {
             "path": str(path),
             "host_adapter": report.get("host_adapter"),
             "compatibility_level": report.get("compatibility_level"),
             "tool_count": report.get("tool_count"),
+            "live_tool_count": live_tool_count,
             "skill_resource_count": report.get("skill_resource_count"),
         }
+        if passed:
+            return {"status": "PASS", **detail}
+        rejected.append(detail)
     return {
-        "status": "NOT_RUN",
+        "status": "FAIL" if rejected else "NOT_RUN",
         "path": None,
-        "reason": "Generic host smoke evidence is absent.",
+        "reason": (
+            "Generic host smoke evidence is stale or incompatible."
+            if rejected
+            else "Generic host smoke evidence is absent."
+        ),
+        "rejected": rejected,
     }
 
 
@@ -198,7 +317,8 @@ def _dependency_status() -> dict[str, Any]:
         "path": shutil.which("uvx"),
     }
     mcp_path = ROOT / "mcp.json"
-    mcp_status = "FAIL"
+    mcp_errors = mcp_config.validate(ROOT)
+    mcp_status = "PASS" if not mcp_errors else "FAIL"
     server_names: list[str] = []
     if mcp_path.is_file():
         try:
@@ -211,6 +331,7 @@ def _dependency_status() -> dict[str, Any]:
         "status": mcp_status,
         "servers": server_names,
         "raw_itasca_exposed": any("itasca" in name.lower() for name in server_names),
+        "binding_errors": mcp_errors,
     }
     json_path = ROOT / "policies" / "execution_boundary.json"
     yaml_path = ROOT / "policies" / "execution_boundary.yaml"
@@ -275,6 +396,45 @@ def _dependency_status() -> dict[str, Any]:
     }
 
 
+def _hook_binding_status() -> dict[str, Any]:
+    override = os.environ.get("PFC_HOOK_LAYOUT_ROOT")
+    layout_root = Path(override).expanduser().resolve() if override else ROOT.resolve()
+    record_path = layout_root / "hooks" / ".pfc_hook_install.json"
+    if not record_path.is_file():
+        return {
+            "status": "NOT_VERIFIED",
+            "layout_root": str(layout_root),
+            "reason": "materialized hook install record is absent",
+        }
+    try:
+        record = _read(record_path)
+        host = os.environ.get("PFC_HOOK_HOST") or str(record.get("host", ""))
+        hooks_path = str(ROOT / "hooks")
+        if hooks_path not in sys.path:
+            sys.path.insert(0, hooks_path)
+        import hook_preflight  # noqa: PLC0415
+
+        result = hook_preflight.preflight(layout_root, host)
+    except Exception as exc:
+        return {
+            "status": "FAIL",
+            "layout_root": str(layout_root),
+            "reason": "%s: %s" % (type(exc).__name__, exc),
+        }
+    return {
+        "status": result.get("status", "FAIL"),
+        "host": host,
+        "layout_root": str(layout_root),
+        "config": result.get("config"),
+        "events": [
+            {"event": item.get("event"), "status": item.get("status")}
+            for item in result.get("events", [])
+        ],
+        "errors": result.get("errors"),
+        "reason": result.get("error"),
+    }
+
+
 def doctor() -> dict[str, Any]:
     capability_checks = {}
     for item in load_capabilities():
@@ -291,7 +451,10 @@ def doctor() -> dict[str, Any]:
     package_checks = {
         "official_manifest": (ROOT / "plugin.json").is_file(),
         "internal_manifest": (ROOT / "manifest.yaml").is_file(),
-        "portable_mcp": (ROOT / "mcp.json").is_file(),
+        "portable_mcp": not mcp_config.validate(ROOT),
+        "deployment_profiles": (ROOT / "deployment_profiles.json").is_file(),
+        "evaluation_scenarios": (ROOT / "evaluation" / "scenarios.json").is_file(),
+        "fact_sources": (ROOT / "context" / "fact_sources.json").is_file(),
         "legacy_compatibility_manifest": (ROOT / "plugin.yaml").is_file(),
         "skill": (ROOT / "SKILL.md").is_file(),
         "capabilities": (ROOT / "capabilities.json").is_file(),
@@ -303,6 +466,14 @@ def doctor() -> dict[str, Any]:
         "codex_adapter": (ROOT / "host_adapters" / "codex" / "adapter.json").is_file(),
         "generic_adapter": (ROOT / "host_adapters" / "generic-mcp" / "adapter.json").is_file(),
     }
+    behavior_eval = _behavior_eval_status()
+    deployment_boundary = _deployment_boundary_status()
+    fact_sources = _fact_source_status()
+    quality_checks = {
+        "behavior_eval_contract": behavior_eval["status"],
+        "deployment_boundary": deployment_boundary["status"],
+        "fact_sources": fact_sources["status"],
+    }
     structure_pass = (
         len(capability_checks) == 5
         and all(
@@ -310,37 +481,66 @@ def doctor() -> dict[str, Any]:
             for item in capability_checks.values()
         )
         and all(package_checks.values())
+        and all(value == "PASS" for value in quality_checks.values())
         and not registry_issues
     )
     acceptance = _acceptance_summary()
     second_host = _second_host_status()
     dependencies = _dependency_status()
     installation = _installation_status()
+    hooks = _hook_binding_status()
     acceptance_checks = {
         "package_install": installation["status"],
+        "hook_binding": hooks["status"],
         "same_source_chain": acceptance.get("status", "UNKNOWN"),
         "second_host": second_host["status"],
     }
     acceptance_pass = all(value == "PASS" for value in acceptance_checks.values())
+    installation_ready = (
+        structure_pass
+        and dependencies["status"] == "PASS"
+        and acceptance_checks["package_install"] == "PASS"
+        and acceptance_checks["hook_binding"] == "PASS"
+        and acceptance_checks["second_host"] == "PASS"
+    )
+    if structure_pass and dependencies["status"] == "PASS" and acceptance_pass:
+        verification_status = "PASS"
+    elif (
+        structure_pass
+        and dependencies["status"] == "PASS"
+        and acceptance_checks["same_source_chain"] in {"NOT_VERIFIED", "NOT_RUN"}
+    ):
+        verification_status = "NOT_VERIFIED"
+    else:
+        verification_status = "FAIL"
     return {
-        "status": (
-            "PASS"
-            if structure_pass and dependencies["status"] == "PASS" and acceptance_pass
-            else "FAIL"
-        ),
+        "status": "PASS" if installation_ready else "FAIL",
+        "verification_status": verification_status,
+        "installation_ready": installation_ready,
+        "installation_readiness": {
+            "status": "PASS" if installation_ready else "FAIL",
+            "scope": "package, dependencies, host install, hook execution, second host",
+            "scientific_validation_excluded": True,
+        },
         "plugin_root": str(ROOT),
         "package_checks": package_checks,
+        "quality_checks": quality_checks,
+        "behavior_eval": behavior_eval,
+        "deployment_boundary": deployment_boundary,
+        "fact_sources": fact_sources,
         "registry_issues": registry_issues,
         "capability_checks": capability_checks,
         "dependencies": dependencies,
         "acceptance_checks": acceptance_checks,
         "package_install": installation,
+        "hook_binding": hooks,
         "same_source_chain": {
             "status": acceptance_checks["same_source_chain"],
             "scope": acceptance.get("scope"),
             "task_id": acceptance.get("task_id"),
             "delivery_manifest_sha256": acceptance.get("delivery_manifest_sha256"),
             "scientific_validation": acceptance.get("scientific_validation", "NOT_VERIFIED"),
+            "reason": acceptance.get("reason"),
         },
         "second_host": second_host["status"],
         "second_host_detail": second_host,
@@ -427,6 +627,11 @@ def main() -> int:
     except (KeyError, OSError, ValueError) as exc:
         result = {"status": "FAIL", "error": str(exc)}
     print(json.dumps(result, ensure_ascii=False, indent=2))
+    if args.command == "doctor":
+        ready = bool(result.get("installation_ready", False))
+        return 0 if ready else 1
+    if args.command == "status":
+        return 0 if result.get("verification_status") == "PASS" else 1
     return 0 if result.get("status", "PASS") == "PASS" else 1
 
 

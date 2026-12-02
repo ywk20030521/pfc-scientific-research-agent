@@ -52,6 +52,10 @@ PFC Calibration & Validation Skill —— PFC 科研中**唯一**负责细观参
 
 设计层测试通过不代表材料参数定量标定成功或科学验证成立；合成数据训练的代理模型不是真实材料证据。
 
+> 发布包不包含开发期 `tests/` 目录。上表的测试数字是源仓库历史验证记录；
+> 安装版应通过 `verify_surrogate_training.py`、`run_level2_inversion.py`
+> 等可执行脚本复核，不得仅凭 README 数字声明当前安装版 TESTED。
+
 ## Layout (standard Skill structure)
 
 ```text

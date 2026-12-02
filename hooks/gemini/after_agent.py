@@ -40,7 +40,7 @@ def main() -> int:
         "decision": "deny",
         "reason": question,
         "systemMessage": question,
-    }, ensure_ascii=False))
+    }, ensure_ascii=True))
     return 0
 
 

@@ -15,15 +15,24 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import _host  # noqa: E402  host-agnostic path discovery
+from pfc_plugin.workflow_integrity import WorkflowIntegrityError  # noqa: E402
 
-STATE = _host.state_file()
 DRIVER = _host.driver_file()
 
 
 def build_context() -> str:
-    if STATE.is_file():
-        data = json.loads(STATE.read_text(encoding="utf-8"))
+    try:
+        data = _host.load_workflow_payload()
+    except WorkflowIntegrityError as exc:
+        return (
+            "<PFC_WORKFLOW_IGNITION>\n"
+            "检测到不可信的工作流状态：%s\n"
+            "禁止沿用该状态。请先重新建立或恢复由 WorkflowStore 写入的可信工作流。\n"
+            "</PFC_WORKFLOW_IGNITION>" % exc
+        )
+    if data is not None:
         task = data.get("task", {})
         stage = task.get("current_stage", "P1")
         status = task.get("stage_status", {})
@@ -47,13 +56,14 @@ def build_context() -> str:
         return (
             "<PFC_WORKFLOW_IGNITION>\n"
             "检测到进行中的 PFC 科研工作流（任务 %s，当前阶段 %s，已确认决策 %d 项）。\n"
-            "这是用户在回路的工作流：先读取 %s 恢复上下文（python driver.py status），"
+            "这是用户在回路的工作流：先读取 %s 恢复上下文，"
             "然后在第一条回复里向用户报告当前阶段状态，并就下一决策点向用户提问，"
             "等待用户真实回答后再推进。绝不预置用户决策。\n"
             "阶段状态：%s\n"
             "</PFC_WORKFLOW_IGNITION>"
-            % (task.get("research_task_id", "?"), stage, confirmed, DRIVER,
-               json.dumps(status, ensure_ascii=False))
+            % (task.get("research_task_id", "?"), stage, confirmed,
+               "workflow_status" if data.get("canonical") is not None else DRIVER,
+               json.dumps(status, ensure_ascii=True))
         )
 
     return (
@@ -66,9 +76,9 @@ def build_context() -> str:
         "2. 立即用提问工具向用户提出 P1 的第一组决策问题（材料对象、科学问题、"
         "验证基准、实验类型），推荐项在前；\n"
         "3. 明确告知：提问本身不构成执行授权；批准参数≠批准运行。\n"
-        "请用 `%s init` 建立工作流上下文，随后每个用户回答都必须用 driver.py "
-        "propose/answer 真实入账。绝不预置或臆造用户决策。\n"
-        "</PFC_WORKFLOW_IGNITION>" % DRIVER
+        "请先通过 `workflow_create` 建立当前工作流上下文，随后每个用户回答都必须"
+        "真实入账。绝不预置或臆造用户决策。\n"
+        "</PFC_WORKFLOW_IGNITION>"
     )
 
 
@@ -85,7 +95,7 @@ def main() -> int:
             "additionalContext": build_context(),
         }
     }
-    print(json.dumps(payload, ensure_ascii=False))
+    print(json.dumps(payload, ensure_ascii=True))
     return 0
 
 

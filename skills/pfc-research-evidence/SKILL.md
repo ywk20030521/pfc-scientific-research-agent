@@ -1,6 +1,6 @@
 ---
 name: pfc-research-evidence
-description: This skill is the sole formal research ledger and evidence-verification authority for PFC2D/PFC3D scientific workflows. It turns Headless runs/data, SV analyses and CV calibration results into auditable research evidence with explicit criteria, provenance, confidence grades, scope, limitations and counter-evidence. Use for 研究假设与证据需求、模型/运行/数据可信度验证、标定结果与独立验证证据审查、研究层不确定性与稳健性、Evidence/Finding 账本与结论裁定、证据缺口与下一轮研究建议。It does NOT run PFC, compute parameter calibration, clean data, render charts, or orchestrate skills — those belong to pfc-headless, pfc-calibration-validation, pfc-scientific-visualization and pfc-interaction respectively. Cross-skill work is dispatched only by pfc-interaction.
+description: Maintains the formal PFC2D/PFC3D research ledger and reviews provenance, verification, uncertainty, Evidence/Finding, and CalibrationRecord registration. Use for evidence adjudication, confidence grades, limitations, counter-evidence review, or next-study recommendations.
 metadata:
   short-description: Sole formal research ledger, evidence verification and finding adjudication layer for PFC research
   agent_created: true
@@ -47,7 +47,22 @@ Never start PFC, control a Run, clean data, render charts, compute parameter cal
 
 ## Load the authoritative rules before acting
 
-The eleven mandatory specs in `references/specs/` are binding. **Read `00_PFC-RE强制技术规范总索引.md` first, then the relevant专项 spec for the task.** Resolve conflicts in this order:
+The eleven mandatory specs in `references/specs/` are binding. Read the one
+specialist reference needed for the current task. Read the `00` index first only
+when changing architecture or resolving a conflict.
+
+| Current task | Read |
+|---|---|
+| Research lifecycle, module duties or status families | [01_RE总体架构与科研验证工作流强制规范.md](references/specs/01_RE总体架构与科研验证工作流强制规范.md) |
+| Shared objects, IDs, hashes, envelopes or G1–G6 gaps | [02_RE共享科研对象与数据契约强制规范.md](references/specs/02_RE共享科研对象与数据契约强制规范.md) |
+| Hypotheses, criteria or evidence requirements | [03_RE研究假设与证据需求强制规范.md](references/specs/03_RE研究假设与证据需求强制规范.md) |
+| Model, Run or Dataset trust review | [04_RE模型运行与数据可信度验证强制规范.md](references/specs/04_RE模型运行与数据可信度验证强制规范.md) |
+| CalibrationRecord or independent-validation review | [05_RE标定结果与独立验证证据审查强制规范.md](references/specs/05_RE标定结果与独立验证证据审查强制规范.md) |
+| Research-level uncertainty or robustness | [06_RE不确定性与研究稳健性评价强制规范.md](references/specs/06_RE不确定性与研究稳健性评价强制规范.md) |
+| Evidence/Finding synthesis or conclusion ruling | [07_RE证据账本与科研结论裁定强制规范.md](references/specs/07_RE证据账本与科研结论裁定强制规范.md) |
+| Evidence gaps or next-round recommendation | [08_RE科研反馈与下一轮研究建议强制规范.md](references/specs/08_RE科研反馈与下一轮研究建议强制规范.md) |
+| Acceptance, release or audit governance | [09_RE质量验收与发布治理强制规范.md](references/specs/09_RE质量验收与发布治理强制规范.md) |
+| Responsibility boundary or full hierarchy | [RE_BOUNDARIES.md](references/specs/RE_BOUNDARIES.md) or [00_PFC-RE强制技术规范总索引.md](references/specs/00_PFC-RE强制技术规范总索引.md) |
 
 1. 五大 Skill 职责边界与共享数据契约总规范（上位约束 V2.0）；
 2. `00_PFC-RE强制技术规范总索引.md`；
@@ -57,25 +72,13 @@ The eleven mandatory specs in `references/specs/` are binding. **Read `00_PFC-RE
 6. Skill 内部实现文档、PR 设计与开发计划；
 7. 代码当前行为。
 
-| Spec | Governs |
-| --- | --- |
-| `00_PFC-RE强制技术规范总索引.md` | Spec hierarchy, 12 强制原则, six modules, object ownership, workflow, status/capability labels, acceptance, implementation order |
-| `01_RE总体架构与科研验证工作流强制规范.md` | Architecture, six module duties, research lifecycle, four status families, cross-skill interfaces |
-| `02_RE共享科研对象与数据契约强制规范.md` | 13 objects, stable ID/version/hash/audit, cross-skill envelope, G1–G6 gaps |
-| `03_RE研究假设与证据需求强制规范.md` | Falsifiable criteria, evidence requirements, hypothesis lifecycle |
-| `04_RE模型运行与数据可信度验证强制规范.md` | Model/Run/Dataset verification, four-layer report, provenance & quality review |
-| `05_RE标定结果与独立验证证据审查强制规范.md` | CV result review, CalibrationRecord registration, calibration/validation isolation |
-| `06_RE不确定性与研究稳健性评价强制规范.md` | Research-level uncertainty, repeatability, robustness, extrapolation boundary |
-| `07_RE证据账本与科研结论裁定强制规范.md` | Evidence/Finding, counter-evidence/conflict, E0–E4, bidirectional traceability |
-| `08_RE科研反馈与下一轮研究建议强制规范.md` | Evidence gaps, next-study recommendation, research loop |
-| `09_RE质量验收与发布治理强制规范.md` | Seven acceptance layers, real PFC E2E, audit/migration, release gate |
-| `RE_BOUNDARIES.md` | Five-skill ownership matrix, RE×CV boundaries, evidence red lines, conflict adjudication |
-
 For a large spec, grep for the relevant section instead of loading it whole. `references/technical_report_v0.2.md`, `data_contract.md`, `skill_boundaries.md`, `pr_roadmap.md`, `pr_re0_audit.md`, `pr_re1_acceptance.md` are **historical baselines / acceptance evidence** — if they conflict with `specs/`, the 6.0 specs win. Never claim a designed capability is implemented without evidence (see status table below).
 
 ## Working procedure
 
-1. Read `references/specs/00_PFC-RE强制技术规范总索引.md`, then the relevant专项 spec and `RE_BOUNDARIES.md`. Obey the 12 强制原则: 唯一大脑/职能不互调、RE 唯一账本、引用不复制数据、判据来源明确、禁止伪 PASS、测试不等于真实环境、拟合不等于机制、标定不等于独立验证、证据不足保留 UNKNOWN、历史不可静默覆盖。
+1. Read the direct specialist route for the current task; use
+   `references/specs/00_PFC-RE强制技术规范总索引.md` only for architecture
+   changes or conflict resolution. Obey the 12 强制原则: 唯一大脑/职能不互调、RE 唯一账本、引用不复制数据、判据来源明确、禁止伪 PASS、测试不等于真实环境、拟合不等于机制、标定不等于独立验证、证据不足保留 UNKNOWN、历史不可静默覆盖。
 2. Classify each action with `RE_BOUNDARIES.md`. If it is PFC execution (HL), calibration computation (CV), statistics/rendering (SV) or user interaction/orchestration (IT), return it to IT — do not implement it here.
 3. Use `scripts/pfc_re/` for deterministic contract operations. Add `scripts/` to `sys.path`; register objects with stable IDs and explicit source references via `ResearchLedger.add(..., dedupe_key=...)`.
 4. Use `spec_contracts.py` (6.0 protocol layer) to encode spec semantics: capability/verification status separation, forbidden PASS laundering, E0–E4 promotion with independent evidence, G1–G6 gap registration, object ownership and evidence red lines. These guards are protocol-level (TESTED), not scientific verification.
@@ -90,7 +93,7 @@ For a large spec, grep for the relevant section instead of loading it whole. `re
 
 | Path | Use |
 | --- | --- |
-| `scripts/pfc_re/contracts.py` | 13 core objects, FileRef/FieldSpec, stable IDs, content hashing |
+| `scripts/pfc_re/contracts.py` | 14 core objects, FileRef/FieldSpec, stable IDs, content hashing |
 | `scripts/pfc_re/enums.py` | Verification/finding/hypothesis states, E0–E4, capability statuses |
 | `scripts/pfc_re/errors.py` | 12 machine-readable error codes + `ContractError.to_dict()` |
 | `scripts/pfc_re/validation.py` | Schema checks, reference integrity, transitions, fake-PASS guard |
@@ -107,7 +110,7 @@ Execute scripts with the skill root on `sys.path`; packaging must preserve `SKIL
 
 | 能力 | 状态 | 说明 |
 | --- | --- | --- |
-| 13 类科研对象、通用元数据、Schema 校验 | `TESTED` | `tests/test_contract.py`，29/29 |
+| 14 类科研对象、通用元数据、Schema 校验 | `TESTED` | `tests/test_contract.py`，29/29 |
 | 状态机、错误码、禁止伪 PASS | `TESTED` | 同上 |
 | 内容哈希、版本历史、幂等、审计日志、JSON 持久化、迁移入口 | `TESTED` | 同上 LedgerTests |
 | 代码级审计与边界冻结 | `TESTED`（文档级） | `pr_re0_audit.md` |

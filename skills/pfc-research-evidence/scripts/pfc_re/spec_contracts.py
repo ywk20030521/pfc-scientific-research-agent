@@ -1,7 +1,7 @@
 """RE 6.0 spec vocabulary and honesty guards (references/specs/ 6.0).
 
 This module encodes the *protocol layer* of the RE 6.0 mandatory spec system.
-It is additive: it does not change the 13 objects, the state machines, the
+It is additive: it does not change the 14 objects, the state machines, the
 ledger or the 29 contract tests. It makes the spec's non-negotiable
 distinctions executable so an Agent cannot accidentally launder one label
 into a stronger one, cannot let M3/M4 re-implement CV algorithms, and cannot
@@ -362,7 +362,7 @@ class EvidenceClaim:
             "direction": self.direction.value if isinstance(self.direction, EvidenceDirection)
             else str(self.direction),
             "claim": self.claim,
-            "is_chart_variant": False,
+            "is_chart_variant": self.is_chart_variant,
             "counter_evidence_disclosed": self.counter_evidence_disclosed,
             "real_pfc_backed": bool(self.real_pfc_backed),
             "scope": self.scope,

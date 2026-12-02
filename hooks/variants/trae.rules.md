@@ -21,8 +21,8 @@ TRAE（字节跳动）提供自定义规则（Rules）与 MCP，但未提供标�
    - P3 执行：执行授权、停止授权、恢复授权（**批准参数 ≠ 批准运行**）
    - P4 交付：绘图/报告授权
 3. **真实回答。** 用提问工具询问，等待用户真实回答；禁止预置、推断或代替用户作答。
-4. **入账。** 每个用户回答用 `driver.py propose/answer` 记录，`state/workflow.json` 是唯一真相源；
-   会话开始先运行 `python driver.py status` 恢复上下文。
+4. **入账。** 每个用户回答必须真实登记到当前 `workflow_*` 工作流；
+   会话开始先读取 `workflow_status`，旧 `driver.py + state/workflow.json` 仅作为历史兼容路径。
 5. **不越权。** 执行授权单独取得；技术执行成功不等于科学有效性验证。
 6. **未答不收尾。** 本阶段有必答决策未确认时，不要结束本轮；继续提问直到确认。
 7. **bridge 收尾提问。** 一次建模流程的全部决策完成后，把「是否结束本次 bridge 连接」作为最后一个问题用提问工具问用户：
@@ -43,7 +43,8 @@ TRAE（字节跳动）提供自定义规则（Rules）与 MCP，但未提供标�
 
 ## 路径发现（跨机器/跨宿主）
 
-按顺序定位含 `state/workflow.json` 与 `driver.py` 的目录：
+按顺序定位含 canonical `workflows/*.json` 的状态目录；旧布局含
+`state/workflow.json` 与 `driver.py` 时仍可回退读取：
 1. 环境变量 `PFC_WORKFLOW_DIR`
 2. 插件根指针文件 `hooks/.pfc_workflow_ref.json`
 3. 工作区内有界搜索目录名 `pfc_workflow`

@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0.0",
+  "purpose": "Single authority map for facts shared across the five PFC research skills.",
+  "facts": {
+    "pfc_language_and_api": {
+      "authority": "itasca-mcp documentation tools",
+      "owner": "external_documentation",
+      "forbidden_substitutes": [
+        "agent_memory",
+        "unverified_web_summary"
+      ]
+    },
+    "run_state": {
+      "authority": "pfc-headless Run record and runtime events",
+      "owner": "hl.execution",
+      "forbidden_substitutes": [
+        "generated_package",
+        "console_without_mcp_evidence"
+      ]
+    },
+    "data_integrity": {
+      "authority": "pfc-headless manifest, hashes and validation report",
+      "owner": "hl.execution",
+      "forbidden_substitutes": [
+        "file_presence_only",
+        "plausible_record_counts"
+      ]
+    },
+    "calibration_technical_result": {
+      "authority": "pfc-calibration-validation CalibrationRecord content",
+      "owner": "cv.calibration",
+      "forbidden_substitutes": [
+        "surrogate_fit_only",
+        "single_exploratory_trial"
+      ]
+    },
+    "independent_validation": {
+      "authority": "pfc-calibration-validation independent-condition report reviewed by RE",
+      "owner": "cv.calibration",
+      "forbidden_substitutes": [
+        "calibration_set_fit",
+        "replot_same_data"
+      ]
+    },
+    "scientific_conclusion": {
+      "authority": "pfc-research-evidence ledger and adjudication",
+      "owner": "re.evidence",
+      "forbidden_substitutes": [
+        "technical_pass",
+        "visual_quality"
+      ]
+    },
+    "user_decision": {
+      "authority": "pfc-interaction decision and authorization records",
+      "owner": "research.interaction",
+      "forbidden_substitutes": [
+        "recommended_option",
+        "question_card_default"
+      ]
+    },
+    "workflow_transition": {
+      "authority": "workflow state machine transition service",
+      "owner": "research.interaction",
+      "forbidden_substitutes": [
+        "conversation_inference",
+        "documentation_claim"
+      ]
+    }
+  }
+}

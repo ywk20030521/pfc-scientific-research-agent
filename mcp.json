@@ -3,14 +3,8 @@
   "mcpServers": {
     "pfc-expert": {
       "type": "stdio",
-      "command": "powershell.exe",
-      "args": [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "${PLUGIN_ROOT}/scripts/start_gateway.ps1"
-      ],
+      "command": "python",
+      "args": ["${PLUGIN_ROOT}/scripts/start_gateway.py"],
       "cwd": "${PLUGIN_ROOT}"
     }
   }

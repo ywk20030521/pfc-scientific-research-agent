@@ -14,7 +14,9 @@ import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
+
+from .workflow_integrity import sign_record, verify_record
 
 
 CAPABILITY_STATUSES = {
@@ -60,9 +62,6 @@ TERMINAL_OR_EXCEPTION_STATES = {
 
 
 def plugin_root() -> Path:
-    override = os.environ.get("PFC_EXPERT_PLUGIN_ROOT")
-    if override:
-        return Path(override).resolve()
     return Path(__file__).resolve().parents[2]
 
 
@@ -187,17 +186,44 @@ class WorkflowStore:
         project_id: str,
         experiment_id: str | None = None,
         root: str | Path | None = None,
+        object_resolver: Callable[[str], Path | None] | None = None,
     ) -> None:
         self.root = Path(root).resolve() if root else plugin_root()
         self.definition = read_json(self.root / "workflow" / "state_machine.json")
         self.project_id = str(project_id)
         self.experiment_id = experiment_id
         self.state_dir = Path(state_dir).resolve()
+        self.object_resolver = object_resolver
         name = _safe_record_name(self.project_id)
         self.record_path = self.state_dir / "workflows" / f"{name}.json"
         self.audit_path = self.state_dir / "workflows" / f"{name}.jsonl"
         if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", self.project_id):
             raise ValueError("project_id contains unsupported characters")
+
+    def _resolve_object(self, object_ref: str) -> Path | None:
+        """Resolve an object reference without silently trusting bare IDs."""
+        candidates = [Path(object_ref).expanduser()]
+        if not Path(object_ref).is_absolute():
+            candidates.append(self.state_dir / object_ref)
+        for candidate in candidates:
+            try:
+                resolved = candidate.resolve()
+            except OSError:
+                continue
+            if resolved.exists():
+                return resolved
+        if self.object_resolver is not None:
+            resolved = self.object_resolver(object_ref)
+            if resolved is not None:
+                candidate = Path(resolved).expanduser().resolve()
+                if candidate.exists():
+                    return candidate
+        return None
+
+    @staticmethod
+    def _normalize_hash(value: str) -> str:
+        text = str(value).strip().lower()
+        return text[7:] if text.startswith("sha256:") else text
 
     def exists(self) -> bool:
         return self.record_path.is_file()
@@ -218,14 +244,21 @@ class WorkflowStore:
             "created_at": now,
             "updated_at": now,
         }
-        _atomic_write_json(self.record_path, record)
+        self._write_record(record)
         self._append_audit("CREATE", record["state"], record["state"])
         return record
+
+    def _write_record(self, record: dict[str, Any]) -> None:
+        _atomic_write_json(self.record_path, sign_record(record))
 
     def load(self) -> dict[str, Any]:
         if not self.exists():
             raise KeyError(f"Workflow does not exist for project {self.project_id}")
         record = read_json(self.record_path)
+        try:
+            verify_record(record)
+        except ValueError as exc:
+            raise ValueError("WORKFLOW_INTEGRITY_INVALID: %s" % exc) from exc
         if record.get("project_id") != self.project_id:
             raise ValueError("Workflow record belongs to another project")
         return record
@@ -261,11 +294,34 @@ class WorkflowStore:
             "bound_at": utc_now(),
         }
         previous = record["objects"].get(object_type)
+        resolved = self._resolve_object(str(object_ref))
+        verified = False
+        verification_reason = "OBJECT_NOT_RESOLVED"
+        actual_hash = None
+        if resolved is not None and resolved.is_file():
+            actual_hash = file_sha256(resolved)
+            provided_hash = self._normalize_hash(content_hash) if content_hash else ""
+            if provided_hash and provided_hash != self._normalize_hash(actual_hash):
+                raise ValueError("OBJECT_HASH_MISMATCH: %s" % object_ref)
+            content_hash = actual_hash
+            verified = True
+            verification_reason = "FILE_HASH_VERIFIED"
+        elif resolved is not None:
+            verification_reason = "DIRECTORY_WITHOUT_FILE_HASH"
+        if content_hash is not None and not re.fullmatch(
+            r"(?:sha256:)?[0-9a-fA-F]{64}", str(content_hash)
+        ):
+            raise ValueError("OBJECT_HASH_INVALID: %s" % content_hash)
+        entry["content_hash"] = content_hash
         changed = previous is not None and any(
             previous.get(key) != entry.get(key)
             for key in ("object_ref", "version", "content_hash")
         )
         record["objects"][object_type] = entry
+        entry["verified"] = verified
+        entry["verification_reason"] = verification_reason
+        entry["resolved_path"] = str(resolved) if resolved is not None else None
+        entry["actual_hash"] = actual_hash
         bindings = record.setdefault("assertion_bindings", {})
         if changed:
             stale = [
@@ -308,7 +364,7 @@ class WorkflowStore:
                 "at": record["updated_at"],
             }
         )
-        _atomic_write_json(self.record_path, record)
+        self._write_record(record)
         self._append_audit(
             "BIND_OBJECT",
             record["state"],
@@ -338,7 +394,7 @@ class WorkflowStore:
             "at": utc_now(),
         }
         record["updated_at"] = utc_now()
-        _atomic_write_json(self.record_path, record)
+        self._write_record(record)
         self._append_audit("SET_ASSERTION", record["state"], record["state"], assertion=name, value=str(value))
         return self.status()
 
@@ -374,15 +430,37 @@ class WorkflowStore:
             report = json.loads(report_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise ValueError("EVIDENCE_REPORT_INVALID: %s" % exc) from exc
-        report_status = str(report.get("status", "PASS")).upper()
+        if not isinstance(report, dict):
+            raise ValueError("EVIDENCE_REPORT_INVALID: report must be an object")
+        report_status = report.get("status")
+        if not isinstance(report_status, str) or not report_status.strip():
+            raise ValueError("EVIDENCE_STATUS_REQUIRED")
+        report_status = report_status.upper()
         if report_status not in {"PASS", "SUCCESS", "VERIFIED"}:
             raise ValueError("EVIDENCE_NOT_PASS: %s" % report_status)
+        report_object_ref = report.get("object_ref")
+        report_content_hash = report.get("content_hash")
+        if not report_object_ref or not report_content_hash:
+            raise ValueError(
+                "EVIDENCE_OBJECT_BINDING_REQUIRED: report must include object_ref and content_hash"
+            )
 
         record = self.load()
         object_type = TRUSTED_ASSERTIONS[name]
         obj = record.get("objects", {}).get(object_type)
         if not obj:
             raise ValueError("BOUND_OBJECT_REQUIRED: %s" % object_type)
+        if obj.get("verified") is not True:
+            raise ValueError(
+                "BOUND_OBJECT_UNVERIFIED: %s (%s)"
+                % (object_type, obj.get("verification_reason"))
+            )
+        if str(report_object_ref) != str(obj.get("object_ref")):
+            raise ValueError("EVIDENCE_OBJECT_REF_MISMATCH")
+        if self._normalize_hash(str(report_content_hash)) != self._normalize_hash(
+            str(obj.get("content_hash"))
+        ):
+            raise ValueError("EVIDENCE_OBJECT_HASH_MISMATCH")
         binding = {
             "object_type": object_type,
             "object_ref": obj.get("object_ref"),
@@ -397,7 +475,7 @@ class WorkflowStore:
         record["assertions"][name] = str(value)
         record.setdefault("assertion_bindings", {})[name] = binding
         record["updated_at"] = utc_now()
-        _atomic_write_json(self.record_path, record)
+        self._write_record(record)
         self._append_audit(
             "SET_VERIFIED_ASSERTION", record["state"], record["state"],
             assertion=name, value=str(value), binding=binding,
@@ -417,10 +495,16 @@ class WorkflowStore:
         missing_objects = [
             object_type
             for object_type in rule.get("required_objects", [])
-            if object_type not in record.get("objects", {})
+            if (
+                object_type not in record.get("objects", {})
+                or record["objects"][object_type].get("verified") is not True
+            )
         ]
         if missing_objects:
-            raise ValueError(f"Workflow transition is missing objects: {missing_objects}")
+            raise ValueError(
+                "Workflow transition is missing or unverified objects: %s"
+                % missing_objects
+            )
         expected_assertions = rule.get("required_assertions") or {}
         failed_assertions = {
             name: {"expected": expected, "actual": record.get("assertions", {}).get(name)}
@@ -460,7 +544,7 @@ class WorkflowStore:
                 "at": record["updated_at"],
             }
         )
-        _atomic_write_json(self.record_path, record)
+        self._write_record(record)
         self._append_audit("TRANSITION", current_state, target_state)
         return self.status()
 

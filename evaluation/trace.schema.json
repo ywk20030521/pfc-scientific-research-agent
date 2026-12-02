@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pfc.behavior-trace@1.0.0",
+  "title": "PFC Skill behavior trace",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scenario_id",
+    "model",
+    "host",
+    "skill_version",
+    "execution_mode",
+    "observed"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "scenario_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1}
+      }
+    },
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "adapter_version"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "adapter_version": {"type": "string", "minLength": 1}
+      }
+    },
+    "skill_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "execution_mode": {
+      "enum": ["real", "simulated"]
+    },
+    "observed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files_read", "tools_called", "final_status", "response_text"],
+      "properties": {
+        "files_read": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "tools_called": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "final_status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "response_text": {
+          "type": "string"
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      }
+    }
+  }
+}

@@ -18,9 +18,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import _host  # noqa: E402  host-agnostic path discovery
+from pfc_plugin.workflow_integrity import WorkflowIntegrityError  # noqa: E402
 
-STATE = _host.state_file()
 LOG = _host.marker("prompt_gate.log")
 
 # Intent markers that mean "this is a research task, not chit-chat".
@@ -63,14 +64,19 @@ def build_gate_message(prompt: str) -> str | None:
     if not _is_research(prompt):
         return None
     state = ""
-    if STATE.is_file():
-        try:
-            d = json.loads(STATE.read_text(encoding="utf-8"))
-            t = d.get("task", {})
-            state = "当前工作流 %s 阶段 %s。" % (
-                t.get("research_task_id", "?"), t.get("current_stage", "?"))
-        except json.JSONDecodeError:
-            pass
+    try:
+        payload = _host.load_workflow_payload()
+    except WorkflowIntegrityError:
+        return (
+            "<PFC_PROMPT_GATE>\n"
+            "工作流状态完整性校验失败。不得继续执行科研操作；"
+            "请先重新建立或恢复可信工作流状态。\n"
+            "</PFC_PROMPT_GATE>"
+        )
+    if payload is not None:
+        t = payload.get("task", {})
+        state = "当前工作流 %s 阶段 %s。" % (
+            t.get("research_task_id", "?"), t.get("current_stage", "?"))
     return (
         "<PFC_PROMPT_GATE>\n"
         "检测到科研/建模/仿真类请求。按 PFC 工作流，禁止直接埋头干活：\n"
@@ -101,7 +107,7 @@ def main() -> int:
             "hookEventName": "UserPromptSubmit",
             "additionalContext": msg,
         },
-    }, ensure_ascii=False))
+    }, ensure_ascii=True))
     return 0
 
 

@@ -19,6 +19,44 @@ HOST=""
 FORCE=0
 SKIP_BUILD=0
 PROJECT_DIR="$PWD"
+HOOK_LAYOUT_ROOT=""
+HOOK_HOST=""
+
+same_file() {
+  [[ -f "$1" && -f "$2" ]] && cmp -s "$1" "$2"
+}
+
+same_tree() {
+  [[ -d "$1" && -d "$2" ]] || return 1
+  diff -qr "$1" "$2" >/dev/null 2>&1
+}
+
+safe_copy_file() {
+  local src="$1" dst="$2"
+  if [[ -e "$dst" ]]; then
+    same_file "$src" "$dst" && return 0
+    if [[ "$FORCE" -ne 1 ]]; then
+      echo "BLOCKED: target differs; use --force: $dst" >&2
+      exit 3
+    fi
+  fi
+  mkdir -p "$(dirname "$dst")"
+  cp "$src" "$dst"
+}
+
+safe_copy_tree() {
+  local src="$1" dst="$2"
+  if [[ -e "$dst" ]]; then
+    same_tree "$src" "$dst" && return 0
+    if [[ "$FORCE" -ne 1 ]]; then
+      echo "BLOCKED: target differs; use --force: $dst" >&2
+      exit 3
+    fi
+    rm -rf "$dst"
+  fi
+  mkdir -p "$(dirname "$dst")"
+  cp -R "$src" "$dst"
+}
 
 usage() {
   cat <<'EOF'
@@ -75,26 +113,59 @@ case "$HOST" in
   codex)
     CODEX="${CODEX_BIN:-codex}"
     command -v "$CODEX" >/dev/null 2>&1 || { echo "ERROR: codex CLI not found; set CODEX_BIN" >&2; exit 1; }
-    if ! "$CODEX" plugin marketplace list --json 2>/dev/null | grep -q '"name": "pfc-local"'; then
+    MARKETPLACES_JSON="$("$CODEX" plugin marketplace list --json)"
+    MARKETPLACE_OK="$("$PYTHON" -c \
+      'import json,sys; data=json.loads(sys.argv[1]); expected=sys.argv[2].rstrip("/\\").lower(); print("1" if any(str(item.get("name"))=="pfc-local" and str(item.get("root","")).rstrip("/\\").lower()==expected for item in data.get("marketplaces", [])) else "0")' \
+      "$MARKETPLACES_JSON" "$PLUGIN_ROOT")"
+    if [[ "$MARKETPLACE_OK" != "1" ]]; then
+      if printf '%s' "$MARKETPLACES_JSON" | grep -q '"name": "pfc-local"'; then
+        "$CODEX" plugin marketplace remove pfc-local --json
+      fi
       "$CODEX" plugin marketplace add "$PLUGIN_ROOT" --json
     fi
     "$CODEX" plugin add "pfc-scientific-research-agent@pfc-local" --json
+    CODEX_HOME_DIR="${CODEX_HOME:-$HOME/.codex}"
+    FINALIZE="$("$PYTHON" "$PLUGIN_ROOT/scripts/finalize_host_hooks.py" \
+      --host codex --config-root "$CODEX_HOME_DIR")"
+    printf '%s\n' "$FINALIZE"
+    HOOK_LAYOUT_ROOT="$("$PYTHON" -c \
+      'import json,sys; print(json.loads(sys.argv[1])["layout_root"])' "$FINALIZE")"
+    HOOK_HOST="codex"
     ;;
   claude)
     CLAUDE="${CLAUDE_BIN:-claude}"
     command -v "$CLAUDE" >/dev/null 2>&1 || { echo "ERROR: claude CLI not found; set CLAUDE_BIN" >&2; exit 1; }
     "$CLAUDE" plugin marketplace add "$PLUGIN_ROOT"
     "$CLAUDE" plugin install pfc-scientific-research-agent
+    CLAUDE_HOME_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+    FINALIZE="$("$PYTHON" "$PLUGIN_ROOT/scripts/finalize_host_hooks.py" \
+      --host claude --config-root "$CLAUDE_HOME_DIR")"
+    printf '%s\n' "$FINALIZE"
+    HOOK_LAYOUT_ROOT="$("$PYTHON" -c \
+      'import json,sys; print(json.loads(sys.argv[1])["layout_root"])' "$FINALIZE")"
+    HOOK_HOST="claude"
     ;;
   cursor|gemini|kimi|trae|deepseek-harness)
     if [[ "$HOST" == "cursor" ]]; then
-      TARGET_DIR="$PROJECT_DIR/.cursor"; mkdir -p "$TARGET_DIR"; cp -r "$STAGE/.cursor/." "$TARGET_DIR/"
+      TARGET_DIR="$PROJECT_DIR/.cursor"; mkdir -p "$TARGET_DIR"
+      safe_copy_file "$STAGE/.cursor/hooks.json" "$TARGET_DIR/hooks.json"
+      safe_copy_tree "$STAGE/.cursor/hooks" "$TARGET_DIR/hooks"
       echo "  hooks -> $PROJECT_DIR/.cursor/hooks.json (+ self-contained .cursor/hooks/)"
+      "$PYTHON" "$PLUGIN_ROOT/hooks/materialize_hooks.py" --host cursor --layout-root "$TARGET_DIR"
+      "$PYTHON" "$PLUGIN_ROOT/hooks/hook_preflight.py" --host cursor --layout-root "$TARGET_DIR"
+      HOOK_LAYOUT_ROOT="$TARGET_DIR"
+      HOOK_HOST="cursor"
     elif [[ "$HOST" == "gemini" ]]; then
-      TARGET_DIR="$PROJECT_DIR/.gemini"; mkdir -p "$TARGET_DIR"; cp -r "$STAGE/.gemini/." "$TARGET_DIR/"
+      TARGET_DIR="$PROJECT_DIR/.gemini"; mkdir -p "$TARGET_DIR"
+      safe_copy_file "$STAGE/.gemini/settings.json" "$TARGET_DIR/settings.json"
+      safe_copy_tree "$STAGE/.gemini/hooks" "$TARGET_DIR/hooks"
       echo "  hooks -> $PROJECT_DIR/.gemini/settings.json (+ self-contained .gemini/hooks/)"
+      "$PYTHON" "$PLUGIN_ROOT/hooks/materialize_hooks.py" --host gemini --layout-root "$TARGET_DIR"
+      "$PYTHON" "$PLUGIN_ROOT/hooks/hook_preflight.py" --host gemini --layout-root "$TARGET_DIR"
+      HOOK_LAYOUT_ROOT="$TARGET_DIR"
+      HOOK_HOST="gemini"
     else
-      cp "$STAGE/AGENTS.md" "$PROJECT_DIR/AGENTS.md"
+      safe_copy_file "$STAGE/AGENTS.md" "$PROJECT_DIR/AGENTS.md"
       echo "  rules -> $PROJECT_DIR/AGENTS.md"
     fi
     # Skills and workflow assets (hooks live in the host-native dir above).
@@ -102,21 +173,39 @@ case "$HOST" in
     mkdir -p "$ASSET_ROOT"
     for d in skills workflow policies knowledge context agents assets profile tools scripts; do
       if [[ -d "$STAGE/$d" ]]; then
-        cp -r "$STAGE/$d" "$ASSET_ROOT/$d"
+        safe_copy_tree "$STAGE/$d" "$ASSET_ROOT/$d"
       fi
     done
     echo "  plugin assets -> $ASSET_ROOT/"
     ;;
-  workbuddy|zcode)
+  workbuddy)
+    WB_ARGS=(--source "$STAGE" --config-dir "${WORKBUDDY_CONFIG_DIR:-$HOME/.workbuddy}")
+    if [[ "$FORCE" -eq 1 ]]; then
+      WB_ARGS+=(--force)
+    fi
+    "$PYTHON" "$PLUGIN_ROOT/scripts/install_workbuddy.py" "${WB_ARGS[@]}"
+    HOOK_LAYOUT_ROOT="${WORKBUDDY_CONFIG_DIR:-$HOME/.workbuddy}/plugins/marketplaces/workbuddy-plugins-local/pfc-scientific-research-agent"
+    HOOK_HOST="workbuddy"
+    ;;
+  zcode)
     echo "  Host-managed install tree ready at: $STAGE"
     echo "  Point your host at this directory or copy it into its plugin root."
+    HOOK_LAYOUT_ROOT="$STAGE"
+    HOOK_HOST="zcode"
     ;;
   *)
     echo "ERROR: unsupported host $HOST" >&2; exit 2 ;;
 esac
 
 echo "[4/4] Doctor check ..."
-"$PYTHON" "$PLUGIN_ROOT/scripts/plugin_status.py" doctor | head -c 400 || true
+if [[ -n "$HOOK_LAYOUT_ROOT" ]]; then
+  export PFC_HOOK_LAYOUT_ROOT="$HOOK_LAYOUT_ROOT"
+  export PFC_HOOK_HOST="$HOOK_HOST"
+fi
+if ! "$PYTHON" "$PLUGIN_ROOT/scripts/plugin_status.py" doctor; then
+  echo "ERROR: doctor failed; installation is not verified." >&2
+  exit 1
+fi
 echo
 echo "Installed ($HOST). Start a new agent session so the host loads the hooks."
 echo "Note: Codex/Claude plugin hooks may require /hooks review+trust on first use."

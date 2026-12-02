@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -68,7 +68,10 @@ def validate_evidence(
     task_id: str,
     connection_id: str,
     identity_fingerprint: str,
+    max_age_seconds: int | None = None,
 ) -> dict[str, Any]:
+    if str(evidence.get("status") or "").upper() != "PASS":
+        raise HeadlessError("MCP evidence must contain status=PASS")
     actual_tool = _required_text(evidence.get("tool"), "tool")
     if actual_tool != tool:
         raise HeadlessError(
@@ -88,10 +91,35 @@ def validate_evidence(
                 f"MCP evidence {name} mismatch: {actual!r} != {value!r}"
             )
     observed = _timestamp(evidence.get("observed_utc"), "observed_utc")
-    if observed > datetime.now(timezone.utc).replace(microsecond=0):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    if observed > now:
         raise HeadlessError("MCP evidence timestamp is in the future")
+    if max_age_seconds is not None:
+        if max_age_seconds <= 0:
+            raise HeadlessError("MCP evidence max age must be positive")
+        if observed < now - timedelta(seconds=max_age_seconds):
+            raise HeadlessError("MCP evidence is stale")
     if "request" not in evidence or "response" not in evidence:
         raise HeadlessError("MCP evidence requires request and response")
+    if not isinstance(evidence.get("request"), dict):
+        raise HeadlessError("MCP evidence request must be an object")
+    if not isinstance(evidence.get("response"), dict):
+        raise HeadlessError("MCP evidence response must be an object")
+    response = evidence["response"]
+    if response.get("ok") is False or response.get("isError") is True:
+        raise HeadlessError("MCP evidence response reports failure")
+    if response.get("error"):
+        raise HeadlessError("MCP evidence response contains an error")
+    data = response.get("data")
+    if isinstance(data, dict):
+        if data.get("ok") is False or data.get("isError") is True:
+            raise HeadlessError("MCP evidence response data reports failure")
+        if data.get("error"):
+            raise HeadlessError("MCP evidence response data contains an error")
+    if "expires_utc" in evidence:
+        expires = _timestamp(evidence.get("expires_utc"), "expires_utc")
+        if expires <= now:
+            raise HeadlessError("MCP evidence has expired")
     result = dict(evidence)
     result["evidence_sha256"] = evidence_sha256(evidence)
     result["validated_utc"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -197,8 +225,15 @@ def extract_task_state(evidence: dict[str, Any]) -> str:
         return None
 
     found = walk(evidence.get("response"))
+    if explicit and found and found != explicit:
+        raise HeadlessError(
+            "MCP evidence task_state does not match its response: "
+            f"{explicit!r} != {found!r}"
+        )
     if found:
         return found
+    if explicit:
+        raise HeadlessError("MCP evidence task_state has no response evidence")
     return "unknown"
 
 

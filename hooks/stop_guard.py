@@ -19,11 +19,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import _host  # noqa: E402  host-agnostic path discovery
 import bridge_probe  # noqa: E402  pure-stdlib bridge connection probe
 import readiness  # noqa: E402  modelling-readiness checklist ("ask slow, model fast")
+from pfc_plugin.workflow_integrity import WorkflowIntegrityError  # noqa: E402
 
-STATE = _host.state_file()
 LOG = _host.marker("stop_guard.log")
 EOF_MARKER = _host.marker("bridge_eof_marker.json")
 LAUNCH_MARKER = _host.marker("gui_connection_marker.json")
@@ -244,14 +245,19 @@ def compute_block() -> str | None:
     token (e.g. Gemini's 'deny'), so the gating logic has a single source of
     truth across every hardcoded host variant.
     """
-    if not STATE.is_file():
+    try:
+        payload = _host.load_workflow_payload()
+    except WorkflowIntegrityError as exc:
+        return (
+            "[PFC 工作流闸门] 工作流状态完整性校验失败，禁止结束本轮。\n"
+            "原因：%s\n"
+            "只能使用由 WorkflowStore 写入并签名的状态记录；请重新建立或恢复工作流。"
+            % exc
+        )
+    if payload is None:
         # No workflow state: still enforce the bridge end-of-session gate.
         return _bridge_gate()
-    try:
-        data = json.loads(STATE.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return None
-
+    data = payload
     task = data.get("task", {})
     stage = str(task.get("current_stage", "P1"))
     status_map = task.get("stage_status", {})
@@ -299,7 +305,7 @@ def main() -> int:
         "reason": question,
         "systemMessage": question,
         "followup_message": question,  # Cursor-native alias, harmless elsewhere
-    }, ensure_ascii=False))
+    }, ensure_ascii=True))
     return 0
 
 

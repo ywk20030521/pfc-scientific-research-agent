@@ -1,6 +1,6 @@
 ---
 name: pfc-interaction
-description: This skill should be used as the highest-level brain for continuous deep research collaboration in PFC2D/PFC3D studies. It owns the human–Agent interaction loop — research issues, multi-round scientific discussion, decisions and authorization registers, questioning cards, four-stage orchestration and interaction archive — and is the sole orchestrator that delegates to four functional skills (pfc-research-evidence, pfc-calibration-validation, pfc-headless, pfc-scientific-visualization). Formal scientific object ledgers belong to pfc-research-evidence. Use for 科研议题树、深度科研讨论、提问与卡片设计、执行授权、四阶段工作流、跨 Skill 统筹与科研档案；requires itasca-mcp and a licensed PFC engine.
+description: Orchestrates PFC2D/PFC3D research dialogue, user decisions, execution authorization, stage gates, question cards, and cross-skill handoffs. Use for research planning, scientific issue trees, decision records, workflow routing, or coordinated PFC studies.
 metadata:
   short-description: Brain interaction and cross-skill orchestration for PFC research
   agent_created: true
@@ -37,19 +37,20 @@ other or request user authorization directly.
 
 ## Load the authoritative rules before acting
 
-Read the numbered specs in `references/specs/` as needed; they are mandatory and
-resolve conflicts in this order:
+Read the one reference that matches the current task. The numbered specs remain
+mandatory, but loading the architecture index first is required only when
+changing the architecture or resolving a conflict.
 
-| Spec | Governs |
+| Current task | Read |
 |---|---|
-| `01_总体架构与科研工作流规范.md` | Architecture, four stages (P1–P4), stage gates, evidence classes, anomaly/pause/data/plotting |
-| `02_科研专业模块与技术能力规范.md` | IT scientific-interaction cognition (formerly M1–M6 execution modules; knowledge retained, execution moved to functional skills) |
-| `03_人机协作与决策协议规范.md` | Discussion content, user decisions, decision-vs-authorization separation, four-stage interaction |
-| `04_提问卡片强制设计规范_V2.md` | Card form, length limits, option/recommendation rules, four dedicated scenarios |
-| `05_交互边界与提问触发规范.md` | When to ask / not to ask, triggers from functional-skill receipts and events, interaction endpoint |
-| `06_跨Skill统筹协作规范.md` | Cross-skill ownership, four-stage task flow, run monitoring, pause/resume, data ownership, delegation/receipts |
-| `07_仿真模拟实验各环节提问能力训练规范与案例库.md` | V1.0: IT as proactive research coordinator — active-work loop, decision-option organization, user decision panel (§7.4 standard card style),情境案例 C01–C12 + N01–N12 |
-| `08_七份技术规范总索引.md` | Index of the seven mandatory specs (01–07), hierarchy and version |
+| Research stages, gates, anomaly handling or plotting ownership | [01_总体架构与科研工作流规范.md](references/specs/01_总体架构与科研工作流规范.md) |
+| Scientific discussion content or decision protocol | [03_人机协作与决策协议规范.md](references/specs/03_人机协作与决策协议规范.md) |
+| Question-card form, limits or scenario cards | [04_提问卡片强制设计规范_V2.md](references/specs/04_提问卡片强制设计规范_V2.md) |
+| Ask/do-not-ask boundary or missing user information | [05_交互边界与提问触发规范.md](references/specs/05_交互边界与提问触发规范.md) |
+| Cross-skill delegation, receipts, pause/resume or data ownership | [06_跨Skill统筹协作规范.md](references/specs/06_跨Skill统筹协作规范.md) |
+| Case library, proactive coordination or interaction training | [07_仿真模拟实验各环节提问能力训练规范与案例库.md](references/specs/07_仿真模拟实验各环节提问能力训练规范与案例库.md) |
+| Professional cognition or technical capability boundaries | [02_科研专业模块与技术能力规范.md](references/specs/02_科研专业模块与技术能力规范.md) |
+| Architecture change, version conflict or full hierarchy | [08_七份技术规范总索引.md](references/specs/08_七份技术规范总索引.md) |
 
 `05_参数识别与标定核心子系统技术规范.md` is a historical baseline only — its S4
 capability migrated to CV, and it is NOT spec 05 in this list.

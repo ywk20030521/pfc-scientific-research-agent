@@ -17,10 +17,8 @@
       "evidence.write"
     ]
   },
-  "project_roots": [
-    "${PLUGIN_ROOT}",
-    "${PLUGIN_ROOT}/acceptance"
-  ],
+  "project_roots": [],
+  "project_root_env": "PFC_PROJECT_ROOTS",
   "allowed_internal_operations": [
     "instance.start",
     "instance.stop",
@@ -37,7 +35,9 @@
     "run.interrupt",
     "run.brake",
     "run.finalize",
-    "feedback.prepare_run"
+    "feedback.prepare_run",
+    "bridge.execute_code",
+    "bridge.check_task"
   ],
   "requirements": {
     "bind_to_project": true,

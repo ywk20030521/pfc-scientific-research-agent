@@ -109,6 +109,17 @@ class ResearchLedger:
                     ErrorCode.IDEMPOTENCY_CONFLICT,
                     f"dedupe_key '{dedupe_key}' belongs to a different object",
                 )
+            candidate_hash = obj.compute_hash()
+            if existing.content_hash != candidate_hash:
+                raise ContractError(
+                    ErrorCode.IDEMPOTENCY_CONFLICT,
+                    f"dedupe_key '{dedupe_key}' was reused with different content",
+                    {
+                        "existing_object_id": existing.id,
+                        "existing_content_hash": existing.content_hash,
+                        "candidate_content_hash": candidate_hash,
+                    },
+                )
             self._audit.append(
                 {
                     "at": utc_now(),

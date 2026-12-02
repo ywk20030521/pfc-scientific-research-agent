@@ -28,8 +28,26 @@ HEADLESS_SCRIPTS = ROOT / "skills" / "pfc-headless" / "scripts"
 sys.path.insert(0, str(HEADLESS_SCRIPTS))
 
 from pfc_headless.instance import load_instance  # noqa: E402
+from pfc_headless.policy_authorization import policy_dispatch  # noqa: E402
 from pfc_headless.project import Project  # noqa: E402
 from pfc_headless.runtime.itasca_mcp_execution import MCPStdioTransport  # noqa: E402
+
+
+def _operation_args(
+    *,
+    domain: str,
+    command: str,
+    project: Path,
+    instance_id: str | None = None,
+):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        domain=domain,
+        command=command,
+        project=str(project),
+        instance_id=instance_id,
+    )
 
 
 def _now() -> str:
@@ -221,7 +239,22 @@ def cmd_connect(args: argparse.Namespace) -> dict[str, Any]:
     project = Path(args.project).resolve()
     evidence = Path(args.evidence).resolve()
     output = Path(args.output).resolve()
-    return _ensure_connection(project, args.instance_id, evidence, output, args.task_id)
+    operation = _operation_args(
+        domain="bridge",
+        command="execute_code",
+        project=project,
+        instance_id=args.instance_id,
+    )
+    return policy_dispatch(
+        operation,
+        lambda: _ensure_connection(
+            project,
+            args.instance_id,
+            evidence,
+            output,
+            args.task_id,
+        ),
+    )
 
 
 def cmd_status(args: argparse.Namespace) -> dict[str, Any]:
@@ -230,23 +263,33 @@ def cmd_status(args: argparse.Namespace) -> dict[str, Any]:
     task_id = str(run.get("mcp_task_id") or "")
     if not task_id:
         raise RuntimeError("run has no mcp_task_id")
-    transport = _connect_transport()
-    try:
-        reply = transport.request(
-            21,
-            "tools/call",
-            {"name": "itasca_check_task_status", "arguments": {"task_id": task_id}},
-        )
-    finally:
-        transport.close()
-    parsed = _task_status(reply)
-    return {
-        "status": "PASS",
-        "run_id": args.run_id,
-        "task_id": task_id,
-        "task_status": parsed["task_status"],
-        "data": parsed.get("data"),
-    }
+    operation = _operation_args(
+        domain="bridge",
+        command="check_task",
+        project=project,
+        instance_id=str(run.get("instance_id") or ""),
+    )
+
+    def execute() -> dict[str, Any]:
+        transport = _connect_transport()
+        try:
+            reply = transport.request(
+                21,
+                "tools/call",
+                {"name": "itasca_check_task_status", "arguments": {"task_id": task_id}},
+            )
+        finally:
+            transport.close()
+        parsed = _task_status(reply)
+        return {
+            "status": "FAIL" if parsed["task_status"] == "ERROR" else "PASS",
+            "run_id": args.run_id,
+            "task_id": task_id,
+            "task_status": parsed["task_status"],
+            "data": parsed.get("data"),
+        }
+
+    return policy_dispatch(operation, execute)
 
 
 def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
@@ -256,66 +299,76 @@ def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
     if not task_id:
         raise RuntimeError("run has no mcp_task_id")
 
-    if args.ensure:
-        evidence = Path(args.evidence).resolve()
-        output = Path(args.output).resolve()
-        _ensure_connection(project, args.instance_id, evidence, output, args.task_id)
+    operation = _operation_args(
+        domain="bridge",
+        command="execute_code" if args.ensure else "check_task",
+        project=project,
+        instance_id=str(run.get("instance_id") or args.instance_id or ""),
+    )
 
-    deadline = time.monotonic() + args.timeout_s
-    interval = args.interval_s
-    transport: MCPStdioTransport | None = None
-    request_id = 30
-    last: dict[str, Any] = {"task_status": "UNKNOWN"}
-    reconnects = 0
-    try:
-        while time.monotonic() < deadline:
-            if transport is None:
-                transport = _connect_transport()
-            try:
-                reply = transport.request(
-                    request_id,
-                    "tools/call",
-                    {"name": "itasca_check_task_status", "arguments": {"task_id": task_id}},
-                )
-                request_id += 1
-                last = _task_status(reply)
-                print(
-                    json.dumps(
-                        {
-                            "run_id": args.run_id,
-                            "task_id": task_id,
-                            "task_status": last["task_status"],
-                            "at": _now(),
-                        },
-                        ensure_ascii=False,
-                    ),
-                    flush=True,
-                )
-                if last["task_status"] in {"completed", "failed", "cancelled", "ERROR"}:
-                    break
-                time.sleep(interval)
-                interval = min(args.max_interval_s, max(interval * 1.5, interval + 1))
-            except Exception:
-                reconnects += 1
-                if transport is not None:
-                    transport.close()
-                transport = None
-                if reconnects > 3:
-                    raise
-                time.sleep(2)
-    finally:
-        if transport is not None:
-            transport.close()
+    def execute() -> dict[str, Any]:
+        if args.ensure:
+            evidence = Path(args.evidence).resolve()
+            output = Path(args.output).resolve()
+            _ensure_connection(project, args.instance_id, evidence, output, args.task_id)
 
-    ok = last.get("task_status") == "completed"
-    return {
-        "status": "PASS" if ok else "FAIL",
-        "run_id": args.run_id,
-        "task_id": task_id,
-        "task_status": last.get("task_status"),
-        "reconnects": reconnects,
-        "method": "single_long_lived_mcp_session",
-    }
+        deadline = time.monotonic() + args.timeout_s
+        interval = args.interval_s
+        transport: MCPStdioTransport | None = None
+        request_id = 30
+        last: dict[str, Any] = {"task_status": "UNKNOWN"}
+        reconnects = 0
+        try:
+            while time.monotonic() < deadline:
+                if transport is None:
+                    transport = _connect_transport()
+                try:
+                    reply = transport.request(
+                        request_id,
+                        "tools/call",
+                        {"name": "itasca_check_task_status", "arguments": {"task_id": task_id}},
+                    )
+                    request_id += 1
+                    last = _task_status(reply)
+                    print(
+                        json.dumps(
+                            {
+                                "run_id": args.run_id,
+                                "task_id": task_id,
+                                "task_status": last["task_status"],
+                                "at": _now(),
+                            },
+                            ensure_ascii=True,
+                        ),
+                        flush=True,
+                    )
+                    if last["task_status"] in {"completed", "failed", "cancelled", "ERROR"}:
+                        break
+                    time.sleep(interval)
+                    interval = min(args.max_interval_s, max(interval * 1.5, interval + 1))
+                except Exception:
+                    reconnects += 1
+                    if transport is not None:
+                        transport.close()
+                    transport = None
+                    if reconnects > 3:
+                        raise
+                    time.sleep(2)
+        finally:
+            if transport is not None:
+                transport.close()
+
+        ok = last.get("task_status") == "completed"
+        return {
+            "status": "PASS" if ok else "FAIL",
+            "run_id": args.run_id,
+            "task_id": task_id,
+            "task_status": last.get("task_status"),
+            "reconnects": reconnects,
+            "method": "single_long_lived_mcp_session",
+        }
+
+    return policy_dispatch(operation, execute)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -356,13 +409,13 @@ def main() -> int:
     }
     try:
         result = handlers[args.command](args)
-        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+        print(json.dumps(result, ensure_ascii=True, indent=2, allow_nan=False))
         return 0 if result.get("status", "PASS") in {"PASS", "COMPLETED"} else 2
     except Exception as exc:  # noqa: BLE001 - CLI reports machine-readable errors
         print(
             json.dumps(
                 {"status": "FAIL", "error": f"{type(exc).__name__}: {exc}"},
-                ensure_ascii=False,
+                ensure_ascii=True,
                 indent=2,
             )
         )

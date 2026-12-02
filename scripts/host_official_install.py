@@ -9,8 +9,8 @@ source repo was cloned.
 Official targets per host
 -------------------------
   codex      : plugin manager install; root plugin.json declares hooks; hooks/hooks.json
-  claude     : .claude-plugin/plugin.json + hooks/hooks.json (${CLAUDE_PLUGIN_ROOT})
-  workbuddy  : .workbuddy-plugin/plugin.json + hooks/hooks.json (${CODEBUDDY_PLUGIN_ROOT})
+  claude     : .claude-plugin/plugin.json + absolute verified hooks/hooks.json
+  workbuddy  : .workbuddy-plugin/plugin.json + absolute verified hooks/hooks.json
   zcode      : hooks/hooks.json with absolute plugin root (host has no root variable)
   cursor     : project .cursor/hooks.json (version:1, camelCase, flat commands),
                hook scripts in .cursor/hooks/, paths relative to project root
@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import sys
 from pathlib import Path
 
 HOSTS = (
@@ -35,20 +36,6 @@ HOSTS = (
     "kimi", "trae", "deepseek-harness",
 )
 PROJECT_SCOPED = {"cursor", "gemini", "kimi", "trae", "deepseek-harness"}
-
-# Claude-style events -> Cursor native camelCase events.
-CURSOR_EVENT_MAP = {
-    "SessionStart": "sessionStart",
-    "UserPromptSubmit": "beforeSubmitPrompt",
-    "Stop": "stop",
-}
-# Claude-style hook script name -> shipped script file.
-EVENT_SCRIPT = {
-    "SessionStart": "session_start.py",
-    "UserPromptSubmit": "prompt_gate.py",
-    "Stop": "stop_guard.py",
-}
-
 
 def load_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -59,23 +46,6 @@ def write_json(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
-def commands_from_variant(variant: dict) -> list[dict]:
-    out = []
-    for event, groups in variant.get("hooks", {}).items():
-        for group in groups:
-            matcher = group.get("matcher", "")
-            for hook in group.get("hooks", []):
-                if hook.get("type") != "command":
-                    continue
-                out.append({
-                    "event": event,
-                    "command": hook.get("command", ""),
-                    "timeout": hook.get("timeout", 15),
-                    "matcher": matcher,
-                })
-    return out
-
-
 def copy_hook_scripts(source_hooks: Path, dest_hooks: Path) -> None:
     """Copy the full hook runtime (scripts + gemini adapters + variants)."""
     dest_hooks.mkdir(parents=True, exist_ok=True)
@@ -84,50 +54,6 @@ def copy_hook_scripts(source_hooks: Path, dest_hooks: Path) -> None:
             shutil.copy2(item, dest_hooks / item.name)
         elif item.is_dir() and item.name in {"gemini", "variants"}:
             shutil.copytree(item, dest_hooks / item.name, dirs_exist_ok=True)
-
-
-def build_cursor_hooks(variant_path: Path) -> dict:
-    """Cursor native schema: version 1, camelCase events, relative project paths."""
-    variant = load_json(variant_path)
-    hooks: dict[str, list[dict]] = {}
-    for item in commands_from_variant(variant):
-        cursor_event = CURSOR_EVENT_MAP.get(item["event"])
-        if not cursor_event:
-            continue
-        # Extract script filename from the variant command so the mapping
-        # always matches the shipped script.
-        command = item["command"]
-        marker = "/hooks/"
-        script = command.split(marker, 1)[1].replace('"', "").strip() if marker in command else EVENT_SCRIPT.get(item["event"], "")
-        # Project hook cwd is the project root; scripts live in .cursor/hooks/.
-        hooks.setdefault(cursor_event, []).append({
-            "command": 'python ".cursor/hooks/%s"' % script
-        })
-    return {"version": 1, "hooks": hooks}
-
-
-def build_gemini_settings(variant_path: Path) -> dict:
-    """Gemini native schema: use $GEMINI_PROJECT_DIR for project-local scripts.
-
-    Extract the script filename from each variant command (e.g.
-    '<ABS_PLUGIN_ROOT>/hooks/gemini/before_agent.py') so the mapping always
-    matches the shipped adapter, regardless of event naming.
-    """
-    variant = load_json(variant_path)
-    for _event, groups in variant.get("hooks", {}).items():
-        for group in groups:
-            for hook in group.get("hooks", []):
-                command = hook.get("command", "")
-                marker = "/hooks/"
-                script = command.split(marker, 1)[1].replace('"', "").strip() if marker in command else ""
-                if script:
-                    hook["command"] = 'python "$GEMINI_PROJECT_DIR/.gemini/hooks/%s"' % script
-                # Clear the description's stale materialization note.
-                if "description" in hook:
-                    hook["description"] = "PFC workflow hook (project-local)"
-    if "description" in variant:
-        variant["description"] = "PFC mandatory workflow hooks — Gemini CLI, project-local scripts."
-    return variant
 
 
 def install(source_pkg: Path, output: Path, host: str, plugin_root: str) -> dict:
@@ -143,46 +69,69 @@ def install(source_pkg: Path, output: Path, host: str, plugin_root: str) -> dict
     # Full package is the base tree for plugin-manager hosts.
     shutil.copytree(source_pkg, output, dirs_exist_ok=True)
 
-    variant_dir = source_pkg / "hooks" / "variants"
-    root = plugin_root.replace("\\", "/") if plugin_root else str(output.resolve()).replace("\\", "/")
+    # The manifest and config generator are the only hook source of truth.
+    sys.path.insert(0, str(source_pkg / "hooks"))
+    sys.path.insert(0, str(source_pkg / "scripts"))
+    import hook_config  # type: ignore  # noqa: PLC0415
+    import hook_preflight  # type: ignore  # noqa: PLC0415
+    import mcp_config  # type: ignore  # noqa: PLC0415
+
+    hook_binding: dict[str, str] | None = None
 
     if host == "codex":
-        shutil.copyfile(variant_dir / "codex.hooks.json", output / "hooks" / "hooks.json")
-        detail = "codex: root plugin.json hooks + hooks/hooks.json (${PLUGIN_ROOT})"
+        detail = "codex: root plugin.json + absolute verified hook binding"
 
     elif host == "claude":
         manifest = load_json(output / "plugin.json")
         write_json(output / ".claude-plugin" / "plugin.json", manifest)
-        shutil.copyfile(variant_dir / "claude.hooks.json", output / "hooks" / "hooks.json")
-        detail = "claude: .claude-plugin/plugin.json + hooks/hooks.json (${CLAUDE_PLUGIN_ROOT})"
+        detail = "claude: .claude-plugin/plugin.json + absolute verified hook binding"
 
     elif host == "workbuddy":
         manifest = load_json(output / "plugin.json")
         write_json(output / ".workbuddy-plugin" / "plugin.json", manifest)
-        shutil.copyfile(variant_dir / "workbuddy.hooks.json", output / "hooks" / "hooks.json")
-        detail = "workbuddy: .workbuddy-plugin/plugin.json + hooks/hooks.json"
+        detail = "workbuddy: .workbuddy-plugin/plugin.json + absolute verified hook binding"
 
     elif host == "zcode":
-        raw = json.dumps(load_json(variant_dir / "zcode.hooks.json"), ensure_ascii=False)
-        write_json(output / "hooks" / "hooks.json", json.loads(raw.replace("<ABS_PLUGIN_ROOT>", root)))
-        detail = "zcode: hooks/hooks.json with absolute plugin root"
+        detail = "zcode: absolute verified hook binding"
 
     elif host == "cursor":
         # Self-contained Cursor project bundle: scripts + native hooks config.
         cursor_hooks = output / ".cursor"
         copy_hook_scripts(source_pkg / "hooks", cursor_hooks / "hooks")
-        write_json(cursor_hooks / "hooks.json", build_cursor_hooks(variant_dir / "cursor.hooks.json"))
-        detail = "cursor: .cursor/hooks.json + .cursor/hooks/ (project-relative, portable)"
+        shutil.copytree(
+            source_pkg / "scripts" / "pfc_plugin",
+            cursor_hooks / "scripts" / "pfc_plugin",
+            dirs_exist_ok=True,
+        )
+        hook_binding = hook_config.materialize(cursor_hooks, host)
+        detail = "cursor: .cursor/hooks.json + absolute verified hook binding"
 
     elif host == "gemini":
         gemini_root = output / ".gemini"
         copy_hook_scripts(source_pkg / "hooks", gemini_root / "hooks")
-        write_json(gemini_root / "settings.json", build_gemini_settings(variant_dir / "gemini.settings.json"))
-        detail = "gemini: .gemini/settings.json + .gemini/hooks/ ($GEMINI_PROJECT_DIR, portable)"
+        shutil.copytree(
+            source_pkg / "scripts" / "pfc_plugin",
+            gemini_root / "scripts" / "pfc_plugin",
+            dirs_exist_ok=True,
+        )
+        hook_binding = hook_config.materialize(gemini_root, host)
+        detail = "gemini: .gemini/settings.json + absolute verified hook binding"
 
     else:  # kimi / trae / deepseek-harness — rules layer
+        variant_dir = source_pkg / "hooks" / "variants"
         shutil.copyfile(variant_dir / ("%s.rules.md" % host), output / "AGENTS.md")
         detail = "%s: AGENTS.md rules layer (soft gate)" % host
+
+    if hook_binding is None and host in {"codex", "claude", "workbuddy", "zcode"}:
+        hook_binding = hook_config.materialize(output, host)
+
+    preflight = None
+    if host in hook_config.host_names():
+        preflight_root = Path(hook_binding["layout_root"]) if hook_binding else output
+        preflight = hook_preflight.preflight(preflight_root, host)
+        if preflight.get("status") != "PASS":
+            raise SystemExit("Hook preflight failed for %s: %s" % (host, preflight))
+    mcp_path = mcp_config.materialize(output, sys.executable)
 
     return {
         "status": "PASS",
@@ -190,6 +139,9 @@ def install(source_pkg: Path, output: Path, host: str, plugin_root: str) -> dict
         "output": str(output),
         "plugin_root": plugin_root,
         "detail": detail,
+        "hook_binding": hook_binding,
+        "mcp_config": str(mcp_path),
+        "preflight": preflight,
     }
 
 

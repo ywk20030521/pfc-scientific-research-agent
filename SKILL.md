@@ -12,24 +12,13 @@ Agent responsible for reasoning and user collaboration.
 
 ## IT is the orchestration layer
 
-`research.interaction` is the Agent-facing IT role and the first professional
-capability in every cross-capability task. It owns:
+`research.interaction` (IT) is the single orchestration and user-interaction
+role. It selects the scientific stage, surfaces decision topics, separates
+scientific approval from execution authorization, and routes HL, CV, SV, and
+RE. It cannot invent a user decision or perform a functional skill's work.
 
-- scientific stage selection and guarded workflow transitions;
-- discussion before asking, option organization, and decision topics;
-- separation of scientific decision, execution authorization, technical PASS,
-  and scientific validation;
-- routing HL, CV, SV, and RE without letting one functional capability
-  orchestrate another;
-- preserving user authority over hypotheses, parameter tradeoffs, freeze, and
-  final conclusions.
-
-IT is not a separate Agent, approval platform, or authority to fabricate a user
-decision. It is implemented through `profile/pfc_research_expert.yaml`,
-`workflow/state_machine.json`, the `research_route` gateway tool, and the
-`research.interaction` capability record. Every gateway result reports
-`orchestrator_capability: research.interaction` plus the concrete
-`service_capability` that performed the operation.
+The implementation boundaries are `profile/pfc_research_expert.yaml`,
+`workflow/state_machine.json`, and the `research_route` gateway tool.
 
 ## Route the request
 
@@ -46,6 +35,22 @@ Read the selected bundled skill before acting:
 For a cross-skill workflow, start with `pfc-interaction` to determine the
 scientific stage, then load only the functional skills required by that stage.
 
+## Sources of truth
+
+Use one authority per fact. The machine-readable map is
+`context/fact_sources.json`.
+
+| Fact | Authority | Do not substitute |
+|---|---|---|
+| PFC syntax or API | itasca-mcp documentation tools | Agent memory or unverified web summaries |
+| Run completion | HL Run record and runtime events | Generated package or console appearance |
+| Data integrity | HL manifest, hashes, validation report | File presence or plausible record counts |
+| Calibration technical result | CV CalibrationRecord content | Surrogate fit or one exploratory trial |
+| Independent validation | CV independent-condition report reviewed by RE | Calibration fit or same-data replots |
+| Scientific conclusion | RE ledger and adjudication | Technical PASS or chart quality |
+| User decision | IT decision and authorization records | Recommended option or card default |
+| Workflow transition | Workflow transition service | Conversation inference or documentation |
+
 ## Execution boundary
 
 - Real PFC execution is owned only by `pfc-headless`.
@@ -54,8 +59,8 @@ scientific stage, then load only the functional skills required by that stage.
 - `pfc-headless` reaches PFC through the gateway's controlled HL adapter.
 - The project execution boundary is declared in
   `policies/execution_boundary.yaml` with `policies/execution_boundary.json`
-  as the runtime authority. Both files must be semantically identical;
-  `policy_authorization` and `plugin_status.py doctor` reject divergence.
+  as the runtime authority. `policy_authorization` and
+  `plugin_status.py doctor` reject divergence.
 - The boundary is confirmed once per installation/project. Operations inside
   that boundary do not create per-run approval pages.
 - Scientific decisions, parameter choices, result interpretation, and final

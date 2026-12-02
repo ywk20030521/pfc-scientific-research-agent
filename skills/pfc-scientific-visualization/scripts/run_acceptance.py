@@ -56,11 +56,16 @@ def run_acceptance(
            "--report", str(report_path)]
     if browser:
         cmd += ["--browser", browser]
+    report_path.unlink(missing_ok=True)
     proc = subprocess.run(cmd, capture_output=True, text=True)
     browser_pass = False
-    if report_path.is_file():
-        report = json.loads(report_path.read_text(encoding="utf-8"))
-        browser_pass = bool(report.get("pass"))
+    browser_report = None
+    if proc.returncode == 0 and report_path.is_file():
+        try:
+            browser_report = json.loads(report_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            browser_report = None
+        browser_pass = bool(browser_report and browser_report.get("pass") is True)
 
     # Only SVGs whose embedded chart id matches a real chart spec can be
     # resolved by publication.py.  Viewer-internal panels
@@ -112,6 +117,7 @@ def run_acceptance(
         "browser_acceptance": {
             "status": "PASS" if browser_pass else "FAIL",
             "report": str(report_path) if report_path.is_file() else None,
+            "returncode": proc.returncode,
             "stderr": proc.stderr[-800:],
         },
         "publication_export": {

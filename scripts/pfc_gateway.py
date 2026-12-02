@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from pfc_plugin.runtime import (
+    TRUSTED_ASSERTIONS,
     WorkflowStore,
     invocation_envelope,
     plugin_root,
@@ -81,6 +82,20 @@ def validate_tool_arguments(name: str, args: dict[str, Any]) -> str | None:
     missing = [key for key in schema.get("required") or [] if key not in args]
     if missing:
         return "MISSING_REQUIRED_ARGUMENT:%s" % ",".join(sorted(missing))
+    if name == "bridge_session":
+        action = str(args.get("action") or "")
+        conditional_required = {
+            "connect": ("evidence", "output"),
+            "status": ("run_id",),
+            "watch": ("run_id", "evidence", "output"),
+        }.get(action, ())
+        conditional_missing = [
+            key for key in conditional_required if key not in args
+        ]
+        if conditional_missing:
+            return "MISSING_REQUIRED_ARGUMENT:%s" % ",".join(
+                sorted(conditional_missing)
+            )
     unknown = [key for key in args if key not in properties]
     if unknown:
         return "UNKNOWN_ARGUMENT:%s" % ",".join(sorted(unknown))
@@ -188,8 +203,6 @@ TOOLS: list[dict[str, Any]] = [
                 "experiment_id": {"type": ["string", "null"]},
                 "name": {"type": "string"},
                 "value": {"type": "string"},
-                "evidence": {"type": ["object", "null"]},
-                "issued_by": {"type": ["string", "null"]},
             },
             ["state_dir", "project_id", "name", "value"],
         ),
@@ -357,8 +370,11 @@ def _run_script(
 ) -> dict[str, Any]:
     env = os.environ.copy()
     env["PFC_EXPERT_PLUGIN_ROOT"] = str(ROOT)
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
+    python = os.environ.get("PFC_GATEWAY_PYTHON") or sys.executable
     process = subprocess.run(
-        [sys.executable, str(script), *arguments],
+        [python, "-X", "utf8", str(script), *arguments],
         cwd=str(ROOT),
         env=env,
         capture_output=True,
@@ -382,7 +398,7 @@ def _run_script(
             "stdout": stdout,
         }
     else:
-        parsed.setdefault("status", "PASS" if process.returncode == 0 else "FAIL")
+        parsed.setdefault("status", "UNKNOWN")
     if process.returncode != 0:
         parsed.setdefault("status", "FAIL")
         parsed.setdefault("returncode", process.returncode)
@@ -620,18 +636,13 @@ class Gateway:
 
     def workflow_assert(self, args: dict[str, Any]) -> dict[str, Any]:
         store = self._store(args)
-        evidence = args.get("evidence")
-        if evidence is None:
-            workflow = store.set_assertion(str(args["name"]), str(args["value"]))
-        else:
-            if not isinstance(evidence, dict):
-                raise ValueError("EVIDENCE_MUST_BE_OBJECT")
-            workflow = store.set_verified_assertion(
-                str(args["name"]),
-                str(args["value"]),
-                evidence=evidence,
-                issued_by=str(args.get("issued_by") or "gateway"),
-            )
+        name = str(args["name"])
+        if name in TRUSTED_ASSERTIONS:
+            return {
+                "status": "FAIL",
+                "error": "TRUSTED_ASSERTION_REQUIRES_VERIFICATION_SERVICE",
+            }
+        workflow = store.set_assertion(name, str(args["value"]))
         return {"status": "PASS", "workflow": workflow}
 
     def workflow_advance(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -904,7 +915,7 @@ def _handle(gateway: Gateway, message: dict[str, Any]) -> dict[str, Any] | None:
             return _reply(request_id, {
                 "content": [{
                     "type": "text",
-                    "text": json.dumps(result, ensure_ascii=False, indent=2),
+                    "text": json.dumps(result, ensure_ascii=True, indent=2),
                 }],
                 "structuredContent": result,
                 "isError": is_error,
@@ -924,7 +935,7 @@ def main() -> int:
     parser.add_argument("--list-tools", action="store_true")
     args = parser.parse_args()
     if args.list_tools:
-        print(json.dumps({"tools": TOOLS}, ensure_ascii=False, indent=2))
+        print(json.dumps({"tools": TOOLS}, ensure_ascii=True, indent=2))
         return 0
 
     gateway = Gateway()
@@ -941,7 +952,7 @@ def main() -> int:
             else:
                 response = _handle(gateway, message)
         if response is not None:
-            sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
+            sys.stdout.write(json.dumps(response, ensure_ascii=True) + "\n")
             sys.stdout.flush()
     return 0
 

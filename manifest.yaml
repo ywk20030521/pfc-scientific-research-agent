@@ -41,9 +41,10 @@ runtime_dependencies:
   - licensed PFC Console
 
 verification:
-  level: REAL_ENV_VERIFIED
-  real_environment: PASS
-  same_source_chain: PASS
+  level: TESTED
+  real_environment: HISTORICAL_PASS
+  same_source_chain: NOT_VERIFIED
+  same_source_historical: PASS
   same_source_scope: TECHNICAL_ONLY
   second_host: TESTED
   scientific_validation: NOT_VERIFIED

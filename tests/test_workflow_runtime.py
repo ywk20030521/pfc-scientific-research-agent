@@ -1,0 +1,94 @@
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from pfc_plugin.runtime import WorkflowStore  # noqa: E402
+
+
+class WorkflowRuntimeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.key_temp = tempfile.TemporaryDirectory()
+        os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = str(
+            Path(self.key_temp.name) / "workflow-state.key"
+        )
+        self.state_dir = Path(tempfile.mkdtemp())
+        self.object_path = self.state_dir / "object.json"
+        self.object_path.write_text("{}", encoding="utf-8")
+        self.report_path = self.state_dir / "report.json"
+        self.report_path.write_text(json.dumps({"status": "PASS"}), encoding="utf-8")
+        self.store = WorkflowStore(self.state_dir, project_id="p1", root=ROOT)
+        self.store.create()
+
+    def tearDown(self) -> None:
+        os.environ.pop("PFC_WORKFLOW_INTEGRITY_KEY_FILE", None)
+        self.key_temp.cleanup()
+
+    def test_unresolved_objects_cannot_gate_a_transition(self) -> None:
+        for object_type in (
+            "research_question",
+            "hypothesis",
+            "evidence_requirements",
+        ):
+            self.store.bind_object(
+                object_type=object_type,
+                object_ref="DOES_NOT_EXIST",
+            )
+        with self.assertRaisesRegex(Exception, "missing or unverified"):
+            self.store.advance("RESEARCH_PLANNING")
+
+    def test_verified_file_object_can_gate_a_transition(self) -> None:
+        for object_type in (
+            "research_question",
+            "hypothesis",
+            "evidence_requirements",
+        ):
+            self.store.bind_object(
+                object_type=object_type,
+                object_ref=str(self.object_path),
+            )
+        self.assertEqual(self.store.advance("RESEARCH_PLANNING")["state"], "RESEARCH_PLANNING")
+
+    def test_report_without_status_is_rejected(self) -> None:
+        self.store.bind_object(
+            object_type="simulation_run",
+            object_ref=str(self.object_path),
+        )
+        self.report_path.write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(Exception, "EVIDENCE_STATUS_REQUIRED"):
+            self.store.set_verified_assertion(
+                "run_status",
+                "completed",
+                evidence={"report_ref": str(self.report_path)},
+            )
+
+    def test_report_without_object_binding_is_rejected(self) -> None:
+        self.store.bind_object(
+            object_type="simulation_run",
+            object_ref=str(self.object_path),
+        )
+        with self.assertRaisesRegex(Exception, "EVIDENCE_OBJECT_BINDING_REQUIRED"):
+            self.store.set_verified_assertion(
+                "run_status",
+                "completed",
+                evidence={"report_ref": str(self.report_path)},
+            )
+
+    def test_modified_workflow_record_is_rejected(self) -> None:
+        record = json.loads(self.store.record_path.read_text(encoding="utf-8"))
+        record["state"] = "REPORT_READY"
+        self.store.record_path.write_text(json.dumps(record), encoding="utf-8")
+        with self.assertRaisesRegex(Exception, "WORKFLOW_INTEGRITY_INVALID"):
+            self.store.load()
+
+
+if __name__ == "__main__":
+    unittest.main()

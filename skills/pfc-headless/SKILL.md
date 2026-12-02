@@ -83,7 +83,9 @@ override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
    snapshots under each Run. `ensure_experiment_root()` hard-fails with
    `PROJECT_INSIDE_PLUGIN_ROOT` if the project is inside the installed plugin;
    experiment data and results belong to the project's `data/` and `results/`
-   trees, never to the plugin.
+   trees, never to the plugin. Formal execution also requires the project root
+   to be explicitly listed in `PFC_PROJECT_ROOTS`; the default boundary is
+   deny-by-default and does not authorize arbitrary workspace paths.
 
    ```powershell
    & "<python>" "<skill>\scripts\headless.py" project init ...

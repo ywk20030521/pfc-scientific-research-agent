@@ -5,13 +5,14 @@ One job only: resolve *where the workflow state lives* without assuming a
 specific host, a specific machine, or a specific session directory.
 
 Resolution order (first hit wins):
-    1. Explicit override:  PFC_WORKFLOW_DIR  (a dir containing state/ + driver.py)
+    1. Explicit override:  PFC_WORKFLOW_DIR
+       (canonical workflows/*.json, or legacy state/ + driver.py)
     2. Pointer file:       <plugin_root>/.pfc_workflow_ref.json  (written by driver.py)
     3. Bounded search under a set of host/workspace roots
     4. Legacy hard-coded path (kept solely for backwards compatibility)
 
-Additionally exposes plugin_root() so hook commands never need a host-specific
-variable such as ${CODEBUDDY_PLUGIN_ROOT} to locate this plugin's scripts.
+Additionally exposes plugin_root() so runtime state discovery never depends on
+a host-provided plugin-root variable.
 
 This module must stay dependency-free (stdlib only): hooks run in a bare
 interpreter before any plugin venv is guaranteed to exist.
@@ -21,6 +22,8 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+import tempfile
 from pathlib import Path
 from typing import Iterable
 
@@ -46,11 +49,32 @@ def plugin_root() -> Path:
 
 
 def _valid_workflow_dir(path: Path) -> bool:
-    """A workflow dir is valid only if it carries both state and driver."""
+    """A trusted workflow dir must contain canonical signed records."""
     try:
-        return (path / "state" / "workflow.json").is_file() and (path / "driver.py").is_file()
+        return any((path / "workflows").glob("*.json"))
     except OSError:
         return False
+
+
+def _valid_legacy_workflow_dir(path: Path) -> bool:
+    try:
+        return (
+            (path / "state" / "workflow.json").is_file()
+            and (path / "driver.py").is_file()
+        )
+    except OSError:
+        return False
+
+
+def _canonical_workflow_files(path: Path) -> list[Path]:
+    try:
+        return sorted(
+            (path / "workflows").glob("*.json"),
+            key=lambda item: item.stat().st_mtime_ns,
+            reverse=True,
+        )
+    except OSError:
+        return []
 
 
 def _env_roots() -> list[Path]:
@@ -93,6 +117,8 @@ def _bounded_find(base: Path) -> Path | None:
             if len(Path(root).parts) - base_depth >= _SEARCH_DEPTH:
                 dirs[:] = []
                 continue
+            if _canonical_workflow_files(Path(root)):
+                return Path(root)
             for d in list(dirs):
                 if d == _WORKFLOW_DIRNAME:
                     candidate = Path(root) / d
@@ -138,7 +164,7 @@ def workflow_dir() -> Path:
             return found.resolve()
 
     # 4. Optional legacy fallback (backwards compatibility only).
-    if LEGACY_WORKFLOW_DIR and _valid_workflow_dir(LEGACY_WORKFLOW_DIR):
+    if LEGACY_WORKFLOW_DIR and _valid_legacy_workflow_dir(LEGACY_WORKFLOW_DIR):
         return LEGACY_WORKFLOW_DIR.resolve()
 
     # Nothing found: return a clearly non-existent sentinel so callers take
@@ -147,7 +173,12 @@ def workflow_dir() -> Path:
 
 
 def state_file() -> Path:
-    return workflow_dir() / "state" / "workflow.json"
+    directory = workflow_dir()
+    legacy = directory / "state" / "workflow.json"
+    if legacy.is_file():
+        return legacy
+    canonical = _canonical_workflow_files(directory)
+    return canonical[0] if canonical else legacy
 
 
 def driver_file() -> Path:
@@ -156,12 +187,81 @@ def driver_file() -> Path:
 
 def marker(name: str) -> Path:
     """Path to a hook execution marker inside the workflow state dir."""
-    path = workflow_dir() / "state" / name
+    directory = workflow_dir()
+    if directory.name == ".pfc_no_workflow_state":
+        path = Path(tempfile.gettempdir()) / "pfc-expert-hooks" / name
+    elif _canonical_workflow_files(directory):
+        path = directory / ".hook_markers" / name
+    else:
+        path = directory / "state" / name
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
     except OSError:
         pass
     return path
+
+
+def project_roots() -> list[Path]:
+    """Return explicitly configured project roots, never the plugin cache."""
+    value = os.environ.get("PFC_PROJECT_ROOTS", "")
+    roots: list[Path] = []
+    for item in value.split(os.pathsep):
+        item = item.strip()
+        if not item:
+            continue
+        roots.append(Path(item).expanduser().resolve())
+    if not roots:
+        workflow = os.environ.get("PFC_WORKFLOW_DIR", "").strip()
+        if workflow:
+            roots.append(Path(workflow).expanduser().resolve().parent)
+    return roots
+
+
+def load_workflow_payload() -> dict[str, object] | None:
+    """Return a legacy-compatible task view for current or legacy state."""
+    path = state_file()
+    if not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if path.parent.name == "workflows":
+        sys.path.insert(0, str(plugin_root() / "scripts"))
+        from pfc_plugin.workflow_integrity import verify_record  # noqa: PLC0415
+
+        verify_record(payload)
+    if isinstance(payload.get("task"), dict):
+        return payload
+    state = str(payload.get("state") or "PROJECT_READY")
+    stage = {
+        "PROJECT_READY": "P1",
+        "RESEARCH_PLANNING": "P1",
+        "CALIBRATION_READY": "P2",
+        "SIMULATION_READY": "P3",
+        "DATA_READY": "P3",
+        "ANALYSIS_READY": "P4",
+        "EVIDENCE_REVIEW": "P4",
+        "REPORT_READY": "P4",
+        "BLOCKED": "P4",
+        "FAILED": "P4",
+        "INTERRUPTED": "P3",
+        "RECOVERY_REQUIRED": "P3",
+        "SAFETY_STOPPED": "P3",
+        "CANCELLED": "P4",
+    }.get(state, "P1")
+    return {
+        "task": {
+            "research_task_id": str(payload.get("project_id") or "?"),
+            "current_stage": stage,
+            "stage_status": {
+                stage: "COMPLETED" if state in {"REPORT_READY", "CANCELLED"} else state
+            },
+            "decisions": [],
+            "canonical_state": state,
+        },
+        "canonical": payload,
+    }
 
 
 def write_ref(target_dir: Path) -> None:

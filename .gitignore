@@ -8,6 +8,7 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.uv-cache/
 
 # Build artifacts
 dist/
@@ -27,6 +28,9 @@ state/ledger_cleanup.jsonl
 state/*_marker.json
 *.log
 *.tmp
+
+# Machine-specific launcher pointer (generated per installation)
+/runtime/
 
 # Local workflow workspace is outside this repo by default; guard common copies
 pfc_workflow/

@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0.0",
+  "default_profile": "local-plugin",
+  "profiles": {
+    "local-plugin": {
+      "status": "SUPPORTED",
+      "purpose": "Full local plugin with controlled PFC execution.",
+      "package_unit": "plugin",
+      "execution": {
+        "pfc": true,
+        "requires_local_license": true,
+        "requires_local_mcp_gateway": true,
+        "requires_project_boundary": true
+      },
+      "required_entrypoints": [
+        "plugin.json",
+        "manifest.yaml",
+        "mcp.json",
+        "capabilities.json",
+        "context/fact_sources.json",
+        "workflow/state_machine.json",
+        "scripts/pfc_gateway.py"
+      ],
+      "forbidden_claims": [
+        "hosted_container_can_start_local_pfc",
+        "skill_authorization_equals_execution_authorization"
+      ]
+    },
+    "portable-host-skill": {
+      "status": "SUPPORTED",
+      "purpose": "Single skill loaded by a host; knowledge and pure computation only.",
+      "package_unit": "single-skill",
+      "execution": {
+        "pfc": false,
+        "requires_local_license": false,
+        "requires_local_mcp_gateway": false,
+        "requires_project_boundary": false
+      },
+      "package_rules": {
+        "exactly_one_skill_md": true
+      },
+      "forbidden_claims": [
+        "pfc_execution",
+        "gateway_authorization",
+        "scientific_validation"
+      ]
+    },
+    "hosted-api-skill": {
+      "status": "LIMITED",
+      "purpose": "Optional API-hosted skill package for references and non-PFC helpers.",
+      "package_unit": "single-skill",
+      "execution": {
+        "pfc": false,
+        "requires_local_license": false,
+        "requires_local_mcp_gateway": false,
+        "requires_project_boundary": false
+      },
+      "package_rules": {
+        "exactly_one_skill_md": true,
+        "exclude_paths": ["examples"],
+        "max_files": 500,
+        "max_zip_bytes": 52428800,
+        "max_file_bytes": 26214400
+      },
+      "forbidden_claims": [
+        "pfc_execution",
+        "gateway_authorization",
+        "scientific_validation"
+      ]
+    }
+  }
+}

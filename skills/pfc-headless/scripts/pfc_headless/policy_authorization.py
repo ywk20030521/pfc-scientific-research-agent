@@ -28,9 +28,6 @@ except ImportError:  # pragma: no cover - reported as an explicit policy denial
 
 
 def _plugin_root() -> Path:
-    override = os.environ.get("PFC_EXPERT_PLUGIN_ROOT")
-    if override:
-        return Path(override).resolve()
     return Path(__file__).resolve().parents[4]
 
 
@@ -96,6 +93,23 @@ def _resolve_root(value: str) -> Path:
     return Path(expanded).resolve()
 
 
+def _configured_project_roots(policy: Dict[str, Any]) -> list[Path]:
+    """Resolve explicitly registered project roots from the policy environment."""
+    env_name = str(policy.get("project_root_env") or "PFC_PROJECT_ROOTS")
+    value = os.environ.get(env_name, "")
+    roots: list[Path] = []
+    for item in value.split(os.pathsep):
+        item = item.strip()
+        if not item:
+            continue
+        roots.append(Path(item).expanduser().resolve())
+    if not roots:
+        workflow = os.environ.get("PFC_WORKFLOW_DIR", "").strip()
+        if workflow:
+            roots.append(Path(workflow).expanduser().resolve().parent)
+    return roots
+
+
 def _within(path: Path, root: Path) -> bool:
     try:
         path.relative_to(root)
@@ -141,9 +155,19 @@ def authorize(args: Any) -> Dict[str, Any]:
 
     project_path = _project_path(args)
     roots = [_resolve_root(str(item)) for item in policy.get("project_roots", [])]
-    if not roots or not any(_within(project_path, root) for root in roots):
+    roots.extend(_configured_project_roots(policy))
+    plugin_root = _plugin_root()
+    if _within(project_path, plugin_root) and not _within(
+        project_path, plugin_root / "acceptance"
+    ):
         raise HeadlessError(
-            f"POLICY_DENIED: project path is outside configured roots: {project_path}"
+            "POLICY_DENIED: experiment projects must live outside the plugin root"
+        )
+    if not roots or not any(_within(project_path, root) for root in roots):
+        env_name = str(policy.get("project_root_env") or "PFC_PROJECT_ROOTS")
+        raise HeadlessError(
+            "POLICY_DENIED: project path is outside configured roots: "
+            f"{project_path}; configure an explicit root via {env_name}"
         )
 
     instance_id = getattr(args, "instance_id", None)

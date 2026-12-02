@@ -1,6 +1,6 @@
 ---
 name: pfc-calibration-validation
-description: This skill should be used as the sole professional computation engine for meso-parameter identification, macro-response reproduction, numerical calibration and independent validation in PFC2D/PFC3D studies. It owns exactly one function — establishing a physically grounded, identifiable, reproducible set of meso parameters that reproduces target macro mechanical responses and survives independent working conditions — implemented as six capability modules (mapping / identifiability / sensitivity / negotiation / calibration / validation) plus a shared surrogate-model asset. It is NOT a parameter optimizer. Use for 细观参数标定、参数识别、宏细观关系、可辨识性、参数协商、标定方案、独立验证、参数冻结、代理模型训练; requires itasca-mcp and a licensed PFC engine for real runs. Formal CalibrationRecord registration belongs to pfc-research-evidence; orchestration belongs to pfc-interaction.
+description: Identifies, calibrates, and independently validates PFC2D/PFC3D meso-parameters using physical mapping, sensitivity, identifiability, negotiation, calibration, and validation diagnostics. Use for calibration plans, parameter tradeoffs, surrogate-assisted trials, freeze recommendations, or independent-condition validation.
 metadata:
   short-description: Sole meso-parameter identification, calibration and independent-validation engine for PFC research
   agent_created: true
@@ -47,27 +47,30 @@ Never start PFC, control a Run, clean data, render charts, keep a second researc
 
 ## Load the authoritative rules before acting
 
-The nine mandatory specs in `references/specs/` are binding. **Read `00_PFC-CV强制技术规范总索引.md` first, then the relevant专项 spec for the task.** Resolve conflicts in this order:
+The nine mandatory specs in `references/specs/` are binding. Read the one
+specialist reference needed for the current task. Read the `00` index first only
+when changing architecture or resolving a conflict.
 
-| Spec | Governs |
+| Current task | Read |
 |---|---|
-| `00_PFC-CV强制技术规范总索引.md` | Spec hierarchy, version, priority, six modules, seven最高原则, status/evidence labels, delivery standard |
-| `01_CV总体架构与标定验证工作流强制规范.md` | Architecture, lifecycle, C1–C8, state machine, three key boundaries |
-| `02_CV标定数据与模型条件契约强制规范.md` | Four data classes, five parameter classes, target-purpose isolation, condition fingerprint |
-| `03_CV宏观细观关系与机制知识强制规范.md` | Five-layer relations, evidence grades E0–E5, contact-model-specific rule library, static-mapping rejection |
-| `04_CV参数敏感性可辨识性与耦合分析强制规范.md` | Local/global sensitivity, interaction, compensation, identifiability ("sensitive ≠ identifiable") |
-| `05_CV参数协商与最优试算强制规范.md` | Seven-step negotiation, B scheme, ten mandatory rules, Next-Best Experiment |
-| `06_CV数值标定与代理模型强制规范.md` | Four computation layers L1–L4, objective function, real-PFC loop, surrogate **use**, trust boundary |
-| `07_CV独立工况验证与参数冻结强制规范.md` | Calibration/validation separation, four-dimension validation, five validation states, freeze responsibility chain |
-| `08_CV参数知识沉淀与质量验收强制规范.md` | Traceability, failed trials, four-layer testing, scientific-validity acceptance |
-| `09_CV训练数据与智能标定模型生命周期强制规范.md` | Training-data assets, bidirectional model, five grouped splits, model register/update, continual-learning loop |
-| `CV_BOUNDARIES.md` | Five-skill ownership matrix, forbidden behaviors, four-layer responsibility split |
+| Lifecycle, C1–C8 or module boundaries | [01_CV总体架构与标定验证工作流强制规范.md](references/specs/01_CV总体架构与标定验证工作流强制规范.md) |
+| Data classes, parameter classes or condition fingerprints | [02_CV标定数据与模型条件契约强制规范.md](references/specs/02_CV标定数据与模型条件契约强制规范.md) |
+| Macro–micro relations or contact-model knowledge | [03_CV宏观细观关系与机制知识强制规范.md](references/specs/03_CV宏观细观关系与机制知识强制规范.md) |
+| Sensitivity, coupling or identifiability | [04_CV参数敏感性可辨识性与耦合分析强制规范.md](references/specs/04_CV参数敏感性可辨识性与耦合分析强制规范.md) |
+| Parameter negotiation or next-best experiment | [05_CV参数协商与最优试算强制规范.md](references/specs/05_CV参数协商与最优试算强制规范.md) |
+| Calibration search or surrogate-model use | [06_CV数值标定与代理模型强制规范.md](references/specs/06_CV数值标定与代理模型强制规范.md) |
+| Independent validation or freeze recommendation | [07_CV独立工况验证与参数冻结强制规范.md](references/specs/07_CV独立工况验证与参数冻结强制规范.md) |
+| Traceability, failed trials or acceptance | [08_CV参数知识沉淀与质量验收强制规范.md](references/specs/08_CV参数知识沉淀与质量验收强制规范.md) |
+| Training data, grouped splits or model lifecycle | [09_CV训练数据与智能标定模型生命周期强制规范.md](references/specs/09_CV训练数据与智能标定模型生命周期强制规范.md) |
+| Responsibility boundary or full hierarchy | [CV_BOUNDARIES.md](references/specs/CV_BOUNDARIES.md) or [00_PFC-CV强制技术规范总索引.md](references/specs/00_PFC-CV强制技术规范总索引.md) |
 
 For a large spec, grep for the relevant section instead of loading it whole. `references/s4_calibration_spec.md` (S4 V2.0) and `references/skill_boundaries.md` are **historical baselines** — their content migrated into the 6.0 spec system; if they conflict, the 6.0 specs win. Never claim a designed capability is implemented without evidence (see status table below).
 
 ## Working procedure
 
-1. Read `references/specs/00_PFC-CV强制技术规范总索引.md`, then the relevant专项 spec. Obey the seven最高原则: 科学关系先于调参；每参数独立论证但不孤立确定（B 方案）；真实 PFC 结果为计算依据；独立验证为标定成功必要条件；参数冻结由科研判断决定；训练-物理-试算-验证闭环；模型输出带可信边界。
+1. Read the direct specialist route for the current task; use
+   `references/specs/00_PFC-CV强制技术规范总索引.md` only for architecture
+   changes or conflict resolution. Obey the seven最高原则: 科学关系先于调参；每参数独立论证但不孤立确定（B 方案）；真实 PFC 结果为计算依据；独立验证为标定成功必要条件；参数冻结由科研判断决定；训练-物理-试算-验证闭环；模型输出带可信边界。
 2. Read `references/specs/CV_BOUNDARIES.md` to classify each action. This skill does not execute PFC, orchestrate skills, or keep a research ledger.
 3. Create the engine with the unified facade: `ParameterCalibrationEngine(project)`; all six modules share one project and workflow state.
 4. Advance modules 1→6: mapping builds relations → identifiability/sensitivity diagnose → negotiation produces per-parameter and group decisions → calibration searches and picks the next trial → validation runs independent conditions and proposes freeze.

@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0.0",
+  "plugin_id": "pfc-scientific-research-agent",
+  "launcher": "hooks/hook_launcher.py",
+  "events": {
+    "SessionStart": {
+      "script": "hooks/session_start.py",
+      "matcher": "startup|resume",
+      "description": "PFC workflow ignition"
+    },
+    "UserPromptSubmit": {
+      "script": "hooks/prompt_gate.py",
+      "description": "PFC research prompt gate"
+    },
+    "Stop": {
+      "script": "hooks/stop_guard.py",
+      "description": "PFC mandatory decision gate"
+    },
+    "BeforeAgent": {
+      "script": "hooks/gemini/before_agent.py",
+      "matcher": "*",
+      "description": "PFC research prompt gate (Gemini)"
+    },
+    "AfterAgent": {
+      "script": "hooks/gemini/after_agent.py",
+      "matcher": "*",
+      "description": "PFC mandatory decision gate (Gemini)"
+    }
+  },
+  "hosts": {
+    "codex": {
+      "schema": "nested",
+      "config": "hooks/hooks.json",
+      "events": ["SessionStart", "Stop", "UserPromptSubmit"]
+    },
+    "claude": {
+      "schema": "nested",
+      "config": "hooks/hooks.json",
+      "events": ["SessionStart", "Stop", "UserPromptSubmit"]
+    },
+    "workbuddy": {
+      "schema": "nested",
+      "config": "hooks/hooks.json",
+      "events": ["SessionStart", "Stop", "UserPromptSubmit"]
+    },
+    "zcode": {
+      "schema": "nested",
+      "config": "hooks/hooks.json",
+      "events": ["SessionStart", "Stop", "UserPromptSubmit"]
+    },
+    "cursor": {
+      "schema": "cursor",
+      "config": "hooks.json",
+      "events": ["SessionStart", "Stop", "UserPromptSubmit"]
+    },
+    "gemini": {
+      "schema": "nested",
+      "config": "settings.json",
+      "events": ["SessionStart", "BeforeAgent", "AfterAgent"]
+    }
+  },
+  "timeout_seconds": 15
+}

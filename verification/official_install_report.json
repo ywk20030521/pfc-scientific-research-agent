@@ -1,5 +1,7 @@
 {
-    "status":  "PASS",
+    "status":  "NOT_VERIFIED",
+    "historical_status":  "PASS",
+    "current":  false,
     "install_mode":  "official_agent_plugin",
     "plugin_id":  "pfc-scientific-research-agent@pfc-local",
     "installed_utc":  "2026-11-29T11:19:43.7623070Z",

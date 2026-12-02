@@ -5,10 +5,9 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 from typing import Any
 
-from pfc_plugin.runtime import WorkflowStore
+from pfc_plugin.runtime import TRUSTED_ASSERTIONS, WorkflowStore
 
 
 def _store(args: argparse.Namespace) -> WorkflowStore:
@@ -40,8 +39,6 @@ def main() -> int:
     assertion = commands.add_parser("assert")
     assertion.add_argument("--name", required=True)
     assertion.add_argument("--value", required=True)
-    assertion.add_argument("--evidence", help="JSON file: {report_ref, sha256}")
-    assertion.add_argument("--issued-by", default="cli")
     advance = commands.add_parser("advance")
     advance.add_argument("--target", required=True)
     args = parser.parse_args()
@@ -61,16 +58,11 @@ def main() -> int:
                 status=args.status,
             )
         elif args.command == "assert":
-            if getattr(args, "evidence", None):
-                evidence = json.loads(Path(args.evidence).read_text(encoding="utf-8"))
-                result = store.set_verified_assertion(
-                    args.name,
-                    args.value,
-                    evidence=evidence,
-                    issued_by=args.issued_by,
+            if args.name in TRUSTED_ASSERTIONS:
+                raise ValueError(
+                    "TRUSTED_ASSERTION_REQUIRES_VERIFICATION_SERVICE"
                 )
-            else:
-                result = store.set_assertion(args.name, args.value)
+            result = store.set_assertion(args.name, args.value)
         elif args.command == "advance":
             result = store.advance(args.target)
         else:  # pragma: no cover

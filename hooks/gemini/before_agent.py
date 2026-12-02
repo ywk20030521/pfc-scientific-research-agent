@@ -36,7 +36,7 @@ def main() -> int:
             "additionalContext": msg,
         },
         "systemMessage": msg,
-    }, ensure_ascii=False))
+    }, ensure_ascii=True))
     return 0
 
 

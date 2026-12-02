@@ -3,21 +3,7 @@
 <a name="at-a-glance"></a>
 ### At a glance
 
-**How the workflow runs** — four stages, each gated by your confirmation:
-
-<img src="docs/images/01-workflow-simple.png" alt="Workflow: Plan, Parameters, Run, Report" width="900">
-
-**Getting started** — set up once, then answer / approve / authorize in your session:
-
-<img src="docs/images/02-quickstart-simple.png" alt="Quick start: setup and session flow" width="900">
-
-<details>
-<summary>Editable SVG sources</summary>
-
-- [01-workflow-simple.svg](docs/images/01-workflow-simple.svg)
-- [02-quickstart-simple.svg](docs/images/02-quickstart-simple.svg)
-
-</details>
+<img src="docs/images/pfc-workflow-overview.png" alt="PFC workflow from research idea to scientific insight, followed by the four installation and usage steps" width="100%">
 
 Portable Agent Plugin 1.0 package for PFC scientific research. The Agent remains
 the research reasoning and collaboration subject; this package supplies the saddle:
@@ -86,6 +72,10 @@ An explicit `MCPStdioTransport(command=...)` still takes precedence.
 that has them (e.g. `.venv/Scripts/python.exe` on Windows or `.venv/bin/python`
 on Unix). A `package_install.installed=false` result is expected when running
 from source — it only turns true after the optional Codex plugin install.
+The `doctor` status and exit code reflect `installation_ready`; scientific
+acceptance is reported separately and may remain `NOT_VERIFIED` without
+blocking installation. Use `plugin_status.py status` for the overall
+scientific/technical status.
 
 The human-in-the-loop workflow is enforced by protocol-level hooks. Install the
 hook config for your agent host (9 hosts supported), then start a session.
@@ -98,18 +88,18 @@ drop the same file into the plugin folder:
 | Host | Official target |
 |---|---|
 | `codex` | plugin manager (`codex plugin add`); `hooks/hooks.json` + `extensions.com.openai.hooks` |
-| `claude` | `.claude-plugin/plugin.json` + `hooks/hooks.json` (`CLAUDE_PLUGIN_ROOT`) |
-| `workbuddy` | `.workbuddy-plugin/plugin.json` + `hooks/hooks.json` (`CODEBUDDY_PLUGIN_ROOT`) |
+| `claude` | `.claude-plugin/plugin.json` + absolute, verified `hooks/hooks.json` |
+| `workbuddy` | `.workbuddy-plugin/plugin.json` + absolute, verified `hooks/hooks.json` |
 | `zcode` | `hooks/hooks.json` with an absolute plugin root |
-| `cursor` | project `.cursor/hooks.json` — native schema (`version:1`, camelCase, flat commands) + self-contained scripts in `.cursor/hooks/`, invoked with project-relative paths |
-| `gemini` | project `.gemini/settings.json` — native lifecycle events + self-contained scripts in `.gemini/hooks/`, invoked with `$GEMINI_PROJECT_DIR` |
+| `cursor` | project `.cursor/hooks.json` — native schema plus absolute verified scripts in `.cursor/hooks/` |
+| `gemini` | project `.gemini/settings.json` — native lifecycle events plus absolute verified scripts in `.gemini/hooks/` |
+| `kimi` / `trae` / `deepseek-harness` | project `AGENTS.md` rules layer (soft gate) |
 
 Project-scoped installs (cursor/gemini/rules) are **self-contained and portable**:
 the hook scripts are copied into the host's native directory inside the project,
-and commands use relative paths or host-provided project variables — never the
-path where the source repo was cloned. Moving the project to another machine or
-directory keeps the hooks working.
-| `kimi` / `trae` / `deepseek-harness` | project `AGENTS.md` rules layer (soft gate) |
+then rebound to the copied location. Commands never depend on host-provided
+plugin-root variables or PATH lookup. Moving an installed project requires
+rerunning the installer or finalizer so the absolute binding is regenerated.
 
 Unix/macOS:
 
@@ -140,36 +130,49 @@ python hooks/deploy_host.py --host workbuddy
 python hooks/deploy_host.py --host claude
 python hooks/deploy_host.py --host cursor
 
-# verify every host variant is well-formed
+# verify every host binding executes through the trusted launcher
 python hooks/deploy_host.py --verify
 ```
 
-`deploy_host.py` deploys the hook config to the host's documented location.
-For Gemini (which needs a literal plugin path) pass `--plugin-root <abs path>`.
+`deploy_host.py` is the only supported hook deployment path. It reads the
+canonical manifest, materializes an absolute binding to the selected layout,
+and runs every registered hook before reporting success. Static hook configs
+are intentionally excluded so copying a stale template cannot reintroduce a
+PATH or root-variable attack.
+For project-scoped hooks pass `--plugin-root <abs project path>`.
 For rule-only hosts (TRAE / Kimi / DeepSeek Harness) it deploys an `AGENTS.md`
 style rule file. Re-running with a differing existing target is BLOCKED unless
 you pass `--force` (safety: never silently overwrite your config).
 
+After an official host manager copies the plugin, run
+`scripts/finalize_host_hooks.py --host <host> --config-root <root>` to rebind
+both hooks and `mcp.json`. Materialized MCP startup uses an absolute UTF-8
+interpreter, launcher and cwd; the gateway rejects mismatched plugin-root
+overrides.
+
 ### Host adapters & MCP
 
-The root `mcp.json` registers only `pfc-expert`. The gateway starts upstream
+The generated `mcp.json` registers only `pfc-expert`. The gateway starts upstream
 `itasca-mcp` internally after project-boundary verification; raw
 `itasca_execute_task` / `itasca_execute_code` are never exposed to the Agent.
-`adapt_host.py --show/--host/--var/--path` retargets hook command variables if
-your host uses a different plugin-root token.
+`adapt_host.py --show/--host/--path` regenerates an absolute binding for a moved
+installation. Root-variable rewriting is rejected.
 
 ### Configuration (portable, no hardcoded paths)
 
 | Env var | Purpose | Default |
 |---|---|---|
-| `PFC_WORKFLOW_DIR` | dir with `state/workflow.json` + `driver.py` | pointer file / workspace search |
+| `PFC_WORKFLOW_DIR` | dir with signed canonical `workflows/*.json` | pointer file / bounded discovery |
 | `PFC_LEGACY_WORKFLOW_DIR` | optional legacy fallback | unset |
+| `PFC_WORKFLOW_INTEGRITY_KEY_FILE` | workflow-state HMAC key file | `~/.pfc/workflow-state.key` |
+| `PFC_PROJECT_ROOTS` | explicit project roots allowed by the execution boundary; use the host path separator | unset |
 | `PFC_INSTALL_ROOT` | Itasca install root (Console discovery) | common install locations auto-detected |
-| `PFC_PLUGIN_PYTHON` | Python used by install scripts | `python` on PATH |
+| `PFC_PLUGIN_PYTHON` | Python used by install scripts and pinned into hook commands | `python` on PATH at install time |
 
 `policies/execution_boundary.json` is the standing authorization boundary.
-Its `project_roots` default to `${PLUGIN_ROOT}` (and `${PLUGIN_ROOT}/acceptance`);
-edit only if you keep projects elsewhere. Authorized runtime ids default to
+Project roots are denied by default; add each external workspace root to
+`PFC_PROJECT_ROOTS` before formal execution. Packaged acceptance fixtures are
+not implicitly authorized. Authorized runtime ids default to
 `pfc3d_9001` / `pfc2d_9001`; add your own instance ids there if needed.
 
 ### Codex / Agent Plugins 1.0 install (optional)
@@ -184,14 +187,15 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 The installer builds `dist/pfc-expert-plugin`, adds the repository-local
 marketplace, uses `codex plugin add`, then runs the installed package doctor.
 `-LegacySkillInstall` copies to `.codex/skills` with identity check when you
-prefer standalone skills.
+prefer standalone skills; it writes `$TargetSkillsRoot\pfc-expert-plugin` and
+exits after identity verification.
 
 ## Version namespaces
 
 This repository intentionally carries two version namespaces:
 
 - **Agent Plugin package version** — `plugin.json` and
-  `.workbuddy-plugin/plugin.json` (`1.1.2`). This is the version shown by the
+  `.workbuddy-plugin/plugin.json` (`1.1.4`). This is the version shown by the
   host plugin manager.
 - **Portable tooling / build-schema version** — `pyproject.toml`,
   `manifest.yaml`, `build_manifest.json` and `CHANGELOG.md` (`1.0.0`). These
@@ -251,8 +255,11 @@ python scripts/plugin_status.py doctor
 python scripts/plugin_status.py list
 python scripts/plugin_workflow.py --help
 python scripts/mcp_host_smoke.py
+python scripts/behavior_eval.py validate-suite
+python scripts/deployment_audit.py
+python scripts/final_audit.py --installed <installed-plugin-root>
 
-# hook protocol: all 9 host variants well-formed
+# hook protocol: all host bindings execute through the trusted launcher
 python hooks/deploy_host.py --verify
 
 # headless CLI: engine discovery, delivery, connection lifecycle
@@ -260,10 +267,57 @@ python skills/pfc-headless/scripts/headless.py environment check --dimension 2
 python skills/pfc-headless/scripts/headless.py delivery cleanup-plan --project <your-project>
 ```
 
-The same-source technical acceptance record is included in the lean package.
-Runtime installation state is reported by `scripts/plugin_status.py`; the static
-Manifest does not claim to be installed. The generic stdio MCP host is a second
-adapter/consistency harness at C1.
+A historical same-source technical acceptance record may be included in the
+lean package. It is treated as `NOT_VERIFIED` when its referenced artifacts are
+absent or stale. Runtime installation state is reported by
+`scripts/plugin_status.py`; the static Manifest does not claim to be installed.
+The generic stdio MCP host is a second adapter/consistency harness at C1.
+
+The lean package intentionally excludes development-only `tests/` trees. A
+`TESTED` label in a skill README is historical source-tree evidence unless the
+corresponding test command is runnable in the installed package.
+
+## Behavior evaluation
+
+`evaluation/scenarios.json` defines three positive and three negative behavior
+scenarios for each of the five skills. The suite checks skill selection,
+reference loading, required and forbidden logical actions, final-state
+vocabulary, and state laundering.
+
+```bash
+python scripts/behavior_eval.py validate-suite
+python scripts/behavior_eval.py coverage
+python scripts/behavior_eval.py evaluate \
+  --trace path/to/trace.json --output path/to/report.json
+```
+
+The scenario contract can be `TESTED` without running a model. Model behavior
+remains `NOT_RUN` until real traces are collected. A simulated trace is useful
+for evaluator regression tests but is reported as `SIMULATED_TEST_ONLY`.
+
+`context/fact_sources.json` is the single machine-readable authority map for
+run state, data integrity, calibration, validation, scientific conclusions, user
+decisions, and workflow transitions.
+
+## Deployment profiles
+
+`deployment_profiles.json` separates three targets:
+
+| Profile | PFC execution | Purpose |
+|---|---|---|
+| `local-plugin` | Yes, through the gateway and confirmed project boundary | Full installed plugin |
+| `portable-host-skill` | No | One host-discovered skill with knowledge and pure computation |
+| `hosted-api-skill` | No | Optional single-skill API package under host size limits |
+
+```bash
+python scripts/deployment_audit.py
+python scripts/deployment_audit.py --measure-packages
+```
+
+The structural audit does not measure ZIP sizes by default. Use
+`--measure-packages` before claiming API-hosted package readiness. Neither
+portable profile implies PFC execution, execution authorization, or scientific
+validation.
 
 ## Workflow at a glance
 
@@ -271,6 +325,10 @@ P1 planning (RE review) → P2 parameter design/calibration approval (CV) →
 P3 simulation & anomaly intervention (HL + RE) → P4 analysis & report (SV + RE).
 User decisions are required at each gate; **approving parameters is not
 approving a run**, and execution authorization is a separate bound permit.
+The generic `workflow_assert` tool and `plugin_workflow.py assert` command can
+write informational assertions only. Trusted run/data/evidence assertions must
+be produced inside a verification service and are not accepted from caller-
+supplied report paths.
 
 Two end-of-session behaviors are protocol-enforced:
 - **Ask slow, model fast**: P1/P2 have a modelling-readiness checklist

@@ -1,3 +1,6 @@
 # Verification summary
 
-The packaged JSON records a technical same-source chain only. Raw acceptance runs and development reports are intentionally excluded. Scientific validation remains `NOT_VERIFIED`.
+Historical packaged JSON is not current evidence when its referenced artifacts
+are absent from the workspace. Re-run the same-source chain before treating it
+as verified. Any technical chain remains scoped to provenance/integrity, and
+scientific validation remains `NOT_VERIFIED`.

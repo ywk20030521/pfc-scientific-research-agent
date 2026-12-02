@@ -88,14 +88,14 @@ The render:chart split is the golden ratio (1.618:1). Export backgrounds
 remain white or transparent.
 
 The split was reaccepted on 2026-11-16 against a pfc-headless standardized
-contract: the unit/contract suite reports 61 PASS and real PFC2D/PFC3D browser
-regressions passed. Genuinely open items are listed in
-[tests/UNVERIFIED_ITEMS.md](tests/UNVERIFIED_ITEMS.md) and the updated
-[CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md): hardware performance is still
-unmeasured, real endpoint-array network rendering and clump membership have no
-captured evidence, and PDF output needs a local vector converter. The
-[IMPLEMENTATION_REPORT.md](IMPLEMENTATION_REPORT.md) describes the earlier
-integrated build and is not the current acceptance record.
+contract: the historical unit/contract suite reported 61 PASS and real
+PFC2D/PFC3D browser regressions passed. The development-only `tests/` tree is
+not guaranteed to be present in an installation package. Open capability
+limits remain in [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md): hardware
+performance is still unmeasured, real endpoint-array network rendering and clump
+membership have no captured evidence, and PDF output needs a local vector
+converter. The [IMPLEMENTATION_REPORT.md](IMPLEMENTATION_REPORT.md) describes
+the earlier integrated build and is not the current acceptance record.
 
 ## Observability, packaging and feedback verification (2026-11-24)
 

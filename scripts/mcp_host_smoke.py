@@ -16,14 +16,14 @@ ROOT = Path(__file__).resolve().parents[1]
 class HostClient:
     def __init__(self) -> None:
         self.process = subprocess.Popen(
-            [sys.executable, str(ROOT / "scripts" / "pfc_gateway.py")],
+            [sys.executable, str(ROOT / "scripts" / "start_gateway.py")],
             cwd=str(ROOT),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
-            errors="replace",
+            errors="strict",
             bufsize=1,
         )
         self.request_id = 0
@@ -154,7 +154,7 @@ def main() -> int:
         "it_route_status": route_structured.get("status"),
         "it_stage_owner": route_result.get("stage_owner"),
     }
-    output = ROOT / "acceptance" / "generic_host_smoke.json"
+    output = ROOT / "verification" / "generic_host_smoke.json"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",

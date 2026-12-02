@@ -13,8 +13,11 @@ if ($configuredPython -and (Test-Path -LiteralPath $configuredPython)) {
 if (Test-Path -LiteralPath $runtimePathFile) {
   $runtimePython = (Get-Content -Raw -LiteralPath $runtimePathFile).Trim()
   if ($runtimePython -and (Test-Path -LiteralPath $runtimePython)) {
-    & $runtimePython $gateway
-    exit $LASTEXITCODE
+    & $runtimePython -c "import sys" 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+      & $runtimePython $gateway
+      exit $LASTEXITCODE
+    }
   }
 }
 

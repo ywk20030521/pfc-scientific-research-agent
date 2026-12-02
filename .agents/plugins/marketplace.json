@@ -1,0 +1,20 @@
+{
+  "name": "pfc-local",
+  "interface": {
+    "displayName": "PFC Local"
+  },
+  "plugins": [
+    {
+      "name": "pfc-scientific-research-agent",
+      "source": {
+        "source": "local",
+        "path": "."
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Science"
+    }
+  ]
+}

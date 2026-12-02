@@ -1,5 +1,66 @@
 # Changelog
 
+## 1.1.4 - 2026-12-02
+
+- Closed the workflow evidence and state trust boundaries: state files are
+  HMAC-authenticated, unsigned or modified state fails closed, and the generic
+  MCP assertion tool can no longer submit caller-authored trusted evidence.
+- Routed `bridge_session` connect/status/watch operations through the standing
+  project-boundary authorization service and added action-specific schema
+  requirements.
+- Materialized MCP startup to an absolute UTF-8 interpreter, launcher and cwd;
+  runtime plugin-root overrides must match the loaded package.
+- Made Hook and MCP control-plane JSON ASCII-escaped and made preflight/smoke
+  checks decode strictly as UTF-8.
+- Fixed final-audit evidence lookup and separated installation readiness from
+  historical technical/scientific verification status.
+- Excluded development-only examples from hosted single-skill size accounting,
+  leaving explicit hosted-package headroom instead of a near-limit warning.
+- Added a machine-readable fact-source authority map and task-direct reference
+  routes for IT, CV, and RE; the root and skill metadata were shortened without
+  removing execution, authorization, or evidence constraints.
+- Added 30 positive/negative behavior scenarios covering all five skills, a
+  versioned trace contract, and an evaluator for reads, tools, final states and
+  forbidden state promotion. The scenario contract is tested; model execution
+  remains `NOT_RUN` until real traces are collected.
+- Added explicit `local-plugin`, `portable-host-skill`, and `hosted-api-skill`
+  deployment profiles plus a deployment audit. Only `local-plugin` may execute
+  PFC; portable profiles cannot claim local execution, authorization, or
+  scientific validation.
+- Integrated evaluation-contract, deployment-boundary, and fact-source checks
+  into `plugin_status.py doctor`, and included the new assets in the lean build.
+  The measured visualization skill ZIP is 48,806,120 bytes, leaving about
+  3.45 MiB below the hosted 50 MiB limit.
+- Closed the multi-host hook deployment boundary: installed hooks now bind to
+  the absolute trusted Python interpreter, run isolated from `PYTHONPATH` and
+  user site injection, and fail closed on interpreter/root/hash mismatch.
+  Official host installs prefer the installed plugin's own absolute runtime.
+- Removed directly deployable static host variants and made the source hook
+  slot inert. Every host config is generated from `hook_manifest.json`, then
+  preflighted before success; Codex/Claude official installs are rebound after
+  the host manager copies the plugin.
+- Separated `doctor` installation readiness from scientific acceptance so a
+  fresh install can succeed while the same-source scientific chain remains
+  explicitly `NOT_VERIFIED`; `status` still reports the overall verification
+  state.
+- Installers now require the `pfc-local` marketplace root to equal the current
+  repository and replace a stale root before installing, preventing upgrades
+  from silently reading a different checkout.
+- Made project execution roots explicitly configured through `PFC_PROJECT_ROOTS`;
+  plugin directories are never accepted as research project roots.
+- Added verified object binding for workflow transitions and removed implicit
+  PASS defaults from trusted assertions.
+- Rejected stale/failed MCP evidence and made hook state discovery compatible
+  with the canonical `workflows/*.json` store.
+- Added install overwrite protection, doctor exit-code enforcement, and a
+  cross-platform MCP gateway launch command.
+- Fixed the PowerShell `Host` automatic-variable collision and replaced the
+  unavailable `Get-FileHash` dependency with a .NET SHA-256 comparison.
+- Added a cross-platform gateway launcher that validates stale runtime Python
+  pointers before executing them.
+- Exported `CalibrationRecord`, fixed chart-variant serialization, preserved
+  historical acceptance truthfulness, and prevented stale browser PASS reuse.
+
 ## 1.0.0 - 2026-11-29
 
 - Added Agent Plugins 1.0 `plugin.json`, root `mcp.json`, and V1.0

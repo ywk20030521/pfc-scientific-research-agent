@@ -3,8 +3,8 @@
 
 The Stop gate must decide whether a modelling session left a PFC bridge
 connection behind. It must NOT import pfc-headless (bare interpreter), so this
-module reads instance.json files directly from every project under the plugin
-root and classifies them.
+module reads instance.json files directly from explicitly configured external
+project roots and classifies them.
 
 Classification per instance:
   LIVE      : state in {ATTACHED, READY, RUNNING}            -> must ask
@@ -31,8 +31,9 @@ RESIDUAL_NAMES = (
 )
 
 
-def projects_root() -> Path:
-    return _host.plugin_root() / "projects"
+def project_roots() -> list[Path]:
+    """Return explicitly configured external project roots."""
+    return _host.project_roots()
 
 
 def _classify(instance_dir: Path) -> dict[str, Any]:
@@ -60,21 +61,29 @@ def _classify(instance_dir: Path) -> dict[str, Any]:
 
 
 def scan_connections() -> list[dict[str, Any]]:
-    """Scan all projects under the plugin root for bridge connection states."""
-    root = projects_root()
+    """Scan configured project roots for bridge connection states."""
     found: list[dict[str, Any]] = []
-    if not root.is_dir():
-        return found
-    try:
-        for project in sorted(root.iterdir()):
-            inst_root = project / "instances"
-            if not inst_root.is_dir():
-                continue
+    projects: set[Path] = set()
+    for root in project_roots():
+        if not root.is_dir():
+            continue
+        if (root / "instances").is_dir():
+            projects.add(root)
+            continue
+        try:
+            for child in root.iterdir():
+                if child.is_dir() and (child / "instances").is_dir():
+                    projects.add(child)
+        except OSError:
+            pass
+    for project in sorted(projects):
+        inst_root = project / "instances"
+        try:
             for d in sorted(inst_root.iterdir()):
                 if d.is_dir():
                     found.append(_classify(d))
-    except OSError:
-        pass
+        except OSError:
+            pass
     return found
 
 

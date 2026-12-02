@@ -18,17 +18,21 @@ TOP_LEVEL_FILES = {
     "mcp.json",
     "plugin.yaml",
     "capabilities.json",
+    "deployment_profiles.json",
     "CHANGELOG.md",
     "LICENSE",
     "README.md",
     "pyproject.toml",
     "install.ps1",
+    "install.sh",
     "uninstall.ps1",
+    "uv.lock",
 }
 TOP_LEVEL_DIRS = {
     "agents",
     "assets",
     "context",
+    "evaluation",
     "hooks",
     "host_adapters",
     "knowledge",
@@ -36,6 +40,7 @@ TOP_LEVEL_DIRS = {
     "profile",
     "scripts",
     "tools",
+    "verification",
     "workflow",
 }
 SKILL_FILES = {"SKILL.md", "README.md", "LICENSE", "CHANGELOG.md", "CAPABILITY_MATRIX.md"}
@@ -70,6 +75,7 @@ def _copy_tree(source: Path, target: Path) -> None:
             "acceptance",
             "reports",
             "archive",
+            "final_audit.json",
             "tests",
             "dist",
             ".venv",
@@ -132,7 +138,6 @@ def build(output: Path) -> dict:
         "generic_host_smoke.json",
         "official_install_report.json",
         "it_layer_verification.json",
-        "final_audit.json",
     ):
         evidence = ROOT / "acceptance" / name
         if evidence.is_file():
@@ -169,11 +174,18 @@ def build(output: Path) -> dict:
         "sha256": "sha256:" + digest.hexdigest(),
         "files": files,
     }
+    manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
     (output / "build_manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        manifest_text,
         encoding="utf-8",
         newline="\n",
     )
+    if output == (ROOT / "dist" / "pfc-expert-plugin").resolve():
+        (ROOT / "build_manifest.json").write_text(
+            manifest_text,
+            encoding="utf-8",
+            newline="\n",
+        )
     return manifest
 
 

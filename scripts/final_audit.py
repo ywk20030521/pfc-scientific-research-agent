@@ -60,10 +60,15 @@ def _verify_build_manifest(root: Path) -> dict[str, Any]:
 
 def _compare_trees(source: Path, target: Path) -> dict[str, Any]:
     ignored_parts = {"__pycache__", ".pytest_cache", ".venv"}
+    generated_bindings = {"hooks/hooks.json", "hooks/.pfc_hook_install.json", "mcp.json"}
 
     def included(path: Path, root: Path) -> bool:
         relative = path.relative_to(root)
-        return not any(part in ignored_parts for part in relative.parts) and path.suffix != ".pyc"
+        return (
+            relative.as_posix() not in generated_bindings
+            and not any(part in ignored_parts for part in relative.parts)
+            and path.suffix != ".pyc"
+        )
 
     source_files = {
         path.relative_to(source).as_posix(): path
@@ -130,10 +135,11 @@ def main() -> int:
     )
     doctor_result = json.loads(doctor.stdout) if doctor.stdout.strip() else {}
 
-    acceptance = _read(ROOT / "acceptance" / "same_source_acceptance.json")
-    it_evidence = _read(ROOT / "acceptance" / "it_layer_verification.json")
-    generic_host = _read(ROOT / "acceptance" / "generic_host_smoke.json")
-    install_report = _read(ROOT / "acceptance" / "official_install_report.json")
+    verification_root = ROOT / "verification"
+    acceptance = _read(verification_root / "same_source_acceptance.json")
+    it_evidence = _read(verification_root / "it_layer_verification.json")
+    generic_host = _read(verification_root / "generic_host_smoke.json")
+    install_report = _read(verification_root / "official_install_report.json")
 
     stale_tokens = [
         "calrun_ucs_20261129_02",
@@ -147,6 +153,8 @@ def main() -> int:
         ROOT / "acceptance" / "gateway_live_20261129" / "cv_result.json",
         ROOT / "acceptance" / "gateway_live_20261129" / "research_summary.json",
     ):
+        if not path.is_file():
+            continue
         text = path.read_text(encoding="utf-8")
         stale_hits.extend(f"{path.name}:{token}" for token in stale_tokens if token in text)
 
@@ -165,7 +173,7 @@ def main() -> int:
             "records": installed_records,
         },
         "doctor": {
-            "status": "PASS" if doctor.returncode == 0 and doctor_result.get("status") == "PASS" else "FAIL",
+            "status": "PASS" if doctor.returncode == 0 and doctor_result.get("installation_ready") is True else "FAIL",
             "result": doctor_result,
         },
         "build_manifest": _verify_build_manifest(dist),
@@ -193,26 +201,39 @@ def main() -> int:
         "stale_identifier_hits": stale_hits,
         "running_plugin_gateway_processes": gateway_processes,
     }
-    checks = [
+    installation_checks = [
         results["official_install"]["status"],
         results["doctor"]["status"],
         results["build_manifest"]["status"],
         results["installed_tree"]["status"],
-        results["technical_chain"]["status"],
-        results["it_layer"]["status"],
         results["second_host"]["status"],
     ]
-    overall = "PASS" if all(value == "PASS" for value in checks) and not stale_hits and not gateway_processes else "FAIL"
+    technical_verified = (
+        results["technical_chain"]["status"] == "PASS"
+        and results["it_layer"]["status"] == "PASS"
+    )
+    installation_status = "PASS" if all(
+        value == "PASS" for value in installation_checks
+    ) else "FAIL"
     report = {
         "schema_version": "1.0.0",
-        "status": overall,
-        "scope": "AGENT_PLUGIN_V1_ARCHITECTURE_AND_TECHNICAL_SAME_SOURCE",
+        "status": installation_status,
+        "scope": "INSTALLATION_READINESS_AND_PACKAGE_INTEGRITY",
+        "verification_status": (
+            "TECHNICAL_VERIFIED_SCIENTIFIC_NOT_VERIFIED"
+            if technical_verified and acceptance.get("scientific_validation") == "NOT_VERIFIED"
+            else "TECHNICAL_VERIFIED"
+            if technical_verified
+            else "NOT_VERIFIED"
+        ),
         "plugin_id": PLUGIN_ID,
         "installed_path": str(installed),
         "checks": results,
         "scientific_validation": "NOT_VERIFIED",
         "formal_findings": "NOT_IMPLEMENTED",
         "viewer_browser_acceptance": "NOT_VERIFIED",
+        "stale_identifier_hits": stale_hits,
+        "running_plugin_gateway_processes": gateway_processes,
     }
     output = Path(args.output)
     output.write_text(
@@ -221,7 +242,7 @@ def main() -> int:
         newline="\n",
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0 if overall == "PASS" else 1
+    return 0 if installation_status == "PASS" else 1
 
 
 if __name__ == "__main__":

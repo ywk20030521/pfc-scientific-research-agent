@@ -54,6 +54,10 @@ training/
 tests/                         Protocol and regression tests (13 cases)
 ```
 
+> 发布包中的 `tests/` 属于开发期资产，当前安装树不一定包含。训练数据
+> 结构门禁可由 `python scripts/evaluate_training.py --strict` 重新执行；
+> 不要把 README 中的历史测试数量等同于安装版测试结果。
+
 ## Quick start
 
 - Read `SKILL.md` first; load only the relevant numbered spec in

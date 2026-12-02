@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -39,7 +39,7 @@ from pfc_headless.simulation import (  # noqa: E402
 
 
 def _json(value: Any) -> None:
-    print(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False))
+    print(json.dumps(value, ensure_ascii=True, indent=2, allow_nan=False))
 
 
 def _find_key(value: Any, names: set[str]) -> Any:
@@ -102,6 +102,7 @@ def _evidence(
     response: dict[str, Any],
     task_id: str | None,
 ) -> dict[str, Any]:
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     return {
         "schema_version": EVIDENCE_SCHEMA_VERSION,
         "status": "PASS",
@@ -112,7 +113,10 @@ def _evidence(
         "connection_id": str(run["mcp_connection_id"]),
         "mcp_connection_id": str(run["mcp_connection_id"]),
         "identity_fingerprint": str(run["instance_identity_fingerprint"]),
-        "observed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "observed_utc": now,
+        "expires_utc": (
+            datetime.now(timezone.utc) + timedelta(seconds=600)
+        ).isoformat(timespec="seconds"),
         "request": request,
         "response": response,
     }

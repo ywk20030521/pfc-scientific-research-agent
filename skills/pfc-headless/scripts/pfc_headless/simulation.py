@@ -218,6 +218,7 @@ def attach_task(
         task_id=task_id,
         connection_id=route["mcp_connection_id"],
         identity_fingerprint=route["identity_fingerprint"],
+        max_age_seconds=600,
     )
     request = validated.get("request") or {}
     expected_script = str(Path(str(record["entry_script"])).resolve())
@@ -363,6 +364,7 @@ def record_status(
         task_id=str(task_id),
         connection_id=route["mcp_connection_id"],
         identity_fingerprint=route["identity_fingerprint"],
+        max_age_seconds=600,
     )
     if str(validated["tool"]) not in STATUS_TOOLS:
         raise HeadlessError("Status evidence must use an official MCP status tool")
@@ -497,6 +499,7 @@ def record_interrupt(
         task_id=str(task_id),
         connection_id=route["mcp_connection_id"],
         identity_fingerprint=route["identity_fingerprint"],
+        max_age_seconds=600,
     )
     if validated["tool"] not in INTERRUPT_TOOLS:
         raise HeadlessError("Interrupt evidence must use itasca_interrupt_task")
