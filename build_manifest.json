@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 677,
-  "sha256": "sha256:24ed9b7e9947d0eb72965ea0730683ea599dcb4c33e33d5b0502cabebcfd9770",
+  "sha256": "sha256:4e485668ff5e0f35c7ebc20fd72490762ca72bc57da0eacccd51b9f57e396b08",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -1348,8 +1348,8 @@
     },
     {
       "path": "skills/pfc-interaction/training/evaluation_report.json",
-      "size_bytes": 1659,
-      "sha256": "4e0c5444ad7073037cfa49ea5f93bbc0ae3cf907318bfe48bd77a14f0c3a2a95"
+      "size_bytes": 1605,
+      "sha256": "b977c69c05d3b1587aadad6a92f3792833f15fb4aa64c97bfbb4b2ba0eec7d2e"
     },
     {
       "path": "skills/pfc-interaction/training/questions.jsonl",

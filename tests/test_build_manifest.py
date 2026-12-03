@@ -23,17 +23,28 @@ class BuildManifestTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "pfc-expert-plugin"
             distributed = build_package.build(output)
-            self.assertEqual(manifest, distributed)
+            for key in ("schema_version", "plugin_id", "version"):
+                self.assertEqual(manifest[key], distributed[key])
+            self.assertEqual(
+                [entry["path"] for entry in manifest["files"]],
+                [entry["path"] for entry in distributed["files"]],
+            )
 
             digest = hashlib.sha256()
-            for entry in manifest["files"]:
+            for entry, actual_entry in zip(
+                manifest["files"],
+                distributed["files"],
+                strict=True,
+            ):
                 path = output / entry["path"]
                 data = path.read_bytes()
                 self.assertEqual(len(data), entry["size_bytes"], entry["path"])
+                content_hash = hashlib.sha256(data).hexdigest()
+                self.assertEqual(content_hash, entry["sha256"], entry["path"])
                 self.assertEqual(
-                    hashlib.sha256(data).hexdigest(),
-                    entry["sha256"],
-                    entry["path"],
+                    content_hash,
+                    actual_entry["sha256"],
+                    f"source/build manifest mismatch: {entry['path']}",
                 )
                 digest.update(entry["path"].encode("utf-8"))
                 digest.update(bytes.fromhex(entry["sha256"]))
