@@ -7,7 +7,7 @@
   "properties": {
     "schema_version": {"const": "1.0.0"},
     "instance_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"},
-    "engine_type": {"enum": ["PFC2D_CONSOLE", "PFC3D_CONSOLE"]},
+    "engine_type": {"enum": ["PFC2D_CONSOLE", "PFC3D_CONSOLE", "PFC2D_GUI", "PFC3D_GUI"]},
     "executable_path": {"type": "string", "minLength": 1},
     "pid": {"type": ["integer", "null"], "minimum": 1},
     "bridge_port": {"type": "integer", "minimum": 1024, "maximum": 65535},

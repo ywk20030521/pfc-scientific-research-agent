@@ -379,7 +379,7 @@ class ControlledExecutionService:
             return result
 
         # Formal operation: verify BEFORE any raw call.
-        self._verify_or_raise(request, ctx)
+        self._verify_or_raise(request, ctx, rhash)
         credential = request.credential or {}
         nonce = credential.get("nonce")
         if not nonce:
@@ -408,7 +408,12 @@ class ControlledExecutionService:
         }
         return result
 
-    def _verify_or_raise(self, request: ExecutionRequest, context: Dict[str, Any]) -> None:
+    def _verify_or_raise(
+        self,
+        request: ExecutionRequest,
+        context: Dict[str, Any],
+        request_digest: str,
+    ) -> None:
         cred = request.credential
         if not isinstance(cred, dict):
             raise ExecutionAuthorizationDenied(["EXECUTION_CREDENTIAL_MISSING"])
@@ -426,6 +431,7 @@ class ControlledExecutionService:
                 target_object_version=request.model_version or "",
                 target_object_hash=request.model_hash or "",
                 run_config=request.run_config,
+                request_hash=request_digest,
                 actor_context={
                     "actor": request.actor,
                     "actor_type": request.actor_type,
@@ -434,6 +440,8 @@ class ControlledExecutionService:
                     "operation": request.operation,
                     "operation_type": request.operation_type,
                     "workflow_state": request.workflow_state,
+                    "parameter_set_ref": request.parameter_set_ref,
+                    "parameter_set_version": request.parameter_set_version,
                     **context,
                 },
                 execution_mode=request.execution_mode,

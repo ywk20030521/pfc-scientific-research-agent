@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import os
 import runpy
-import subprocess
 import sys
 from pathlib import Path
+
+from runtime_python import select_runtime_python
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,29 +16,8 @@ GATEWAY = Path(__file__).with_name("pfc_gateway.py")
 
 
 def _runtime_python() -> Path | None:
-    configured = os.environ.get("PFC_PLUGIN_PYTHON", "").strip()
-    if configured:
-        candidate = Path(configured).expanduser()
-        if candidate.is_file() and _can_run(candidate):
-            return candidate.resolve()
-    pointer = ROOT / "runtime" / "python-path.txt"
-    if pointer.is_file():
-        candidate = Path(pointer.read_text(encoding="utf-8").strip()).expanduser()
-        if candidate.is_file() and _can_run(candidate):
-            return candidate.resolve()
-    return None
-
-
-def _can_run(candidate: Path) -> bool:
-    try:
-        process = subprocess.run(
-            [str(candidate), "-c", "import sys"],
-            capture_output=True,
-            timeout=5,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return process.returncode == 0
+    selected = select_runtime_python(ROOT)
+    return selected if selected.resolve() != Path(sys.executable).resolve() else None
 
 
 def main() -> None:

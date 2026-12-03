@@ -11,9 +11,12 @@ Resuming a paused run requires a NEW authorization bound to the resumed version.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import secrets
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from .v50_context import (
@@ -35,6 +38,11 @@ HIGH_IMPACT_OPERATIONS = (
 # Only an operation permit may produce an execution authorization.
 DECISION_KIND_SCIENTIFIC = "scientific_decision"
 DECISION_KIND_OPERATION = "operation_permit"
+FORMAL_EXECUTION_OPERATIONS = {
+    "pilot_run", "run.prepare", "run.start", "run.execute", "run.retry",
+    "run.recover", "run.interrupt", "run.brake", "run.finalize",
+    "instance.start", "instance.stop",
+}
 
 
 def is_high_impact(operation: str) -> bool:
@@ -58,6 +66,16 @@ class AuthorizationRecord:
     context_version: str
     decision_kind: str = DECISION_KIND_OPERATION
     checkpoint_ref: str = ""        # for resume_run: bound checkpoint / resume point
+    project_id: str = ""
+    project_path: str = ""
+    experiment_id: str = ""
+    model_ref: str = ""
+    model_hash: str = ""
+    parameter_set_ref: str = ""
+    parameter_set_hash: str = ""
+    run_config_hash: str = ""
+    nonce: str = ""
+    expires_utc: str = ""
     created_at: str = field(default_factory=_now)
     revoked: bool = False
 
@@ -72,6 +90,13 @@ class AuthorizationRecord:
             "assumption_version": self.assumption_version,
             "context_version": self.context_version, "decision_kind": self.decision_kind,
             "checkpoint_ref": self.checkpoint_ref,
+            "project_id": self.project_id, "project_path": self.project_path,
+            "experiment_id": self.experiment_id,
+            "model_ref": self.model_ref, "model_hash": self.model_hash,
+            "parameter_set_ref": self.parameter_set_ref,
+            "parameter_set_hash": self.parameter_set_hash,
+            "run_config_hash": self.run_config_hash, "nonce": self.nonce,
+            "expires_utc": self.expires_utc,
             "created_at": self.created_at, "revoked": self.revoked,
         }
 
@@ -173,7 +198,12 @@ class DecisionManager:
                   model_version: str, parameter_version: str,
                   matrix_version: str, assumption_version: str = "v1",
                   checkpoint_ref: str = "",
-                  decision_kind: str = DECISION_KIND_OPERATION) -> AuthorizationRecord:
+                  decision_kind: str = DECISION_KIND_OPERATION,
+                  project_id: str = "", project_path: str = "",
+                  experiment_id: str = "", model_ref: str = "",
+                  model_hash: str = "", parameter_set_ref: str = "",
+                  parameter_set_hash: str = "", run_config: Optional[Dict[str, Any]] = None,
+                  expires_in_seconds: int = 900) -> AuthorizationRecord:
         rec = self._get(decision_id)
         if rec.status != DecisionStatus.CONFIRMED:
             raise ValueError("只有已确认决策才能产生执行授权；当前状态 %s" % rec.status.value)
@@ -189,6 +219,36 @@ class DecisionManager:
                 "(decision_kind=%s)" % DECISION_KIND_OPERATION)
         if operation == "resume_run" and not checkpoint_ref:
             raise ValueError("恢复运行授权必须绑定检查点/恢复起点")
+        if operation in FORMAL_EXECUTION_OPERATIONS:
+            required_bindings = {
+                "project_id": project_id,
+                "project_path": project_path,
+                "experiment_id": experiment_id,
+                "model_ref": model_ref,
+                "model_hash": model_hash,
+                "parameter_set_ref": parameter_set_ref,
+                "parameter_set_hash": parameter_set_hash,
+                "model_version": model_version,
+                "parameter_version": parameter_version,
+            }
+            missing = [name for name, value in required_bindings.items() if not value]
+            if missing:
+                raise ValueError(
+                    "正式执行授权缺少版本/对象绑定: " + ", ".join(missing)
+                )
+        run_config = run_config or {}
+        run_config_hash = "sha256:" + hashlib.sha256(
+            json.dumps(
+                run_config,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode("utf-8")
+        ).hexdigest()
+        expires_utc = (
+            datetime.now(timezone.utc) + timedelta(seconds=max(60, int(expires_in_seconds)))
+        ).isoformat(timespec="seconds")
         auth = AuthorizationRecord(
             authorization_id="auth-" + uuid.uuid4().hex[:8],
             decision_id=decision_id, research_task_id=self.task.research_task_id,
@@ -197,7 +257,13 @@ class DecisionManager:
             parameter_version=parameter_version, matrix_version=matrix_version,
             assumption_version=assumption_version,
             context_version=self.task.context_version, decision_kind=decision_kind,
-            checkpoint_ref=checkpoint_ref,
+            checkpoint_ref=checkpoint_ref, project_id=project_id,
+            project_path=project_path, experiment_id=experiment_id,
+            model_ref=model_ref, model_hash=model_hash,
+            parameter_set_ref=parameter_set_ref,
+            parameter_set_hash=parameter_set_hash,
+            run_config_hash=run_config_hash,
+            nonce=secrets.token_hex(16), expires_utc=expires_utc,
         )
         self.authorizations[auth.authorization_id] = auth
         self.task.authorizations.append(auth.authorization_id)
@@ -211,7 +277,12 @@ class DecisionManager:
                                target: str, scope: str, model_version: str,
                                parameter_version: str, matrix_version: str,
                                assumption_version: str = "v1",
-                               checkpoint_ref: str = "") -> Tuple[bool, List[str]]:
+                               checkpoint_ref: str = "",
+                               project_id: str = "", experiment_id: str = "",
+                               model_ref: str = "", model_hash: str = "",
+                               parameter_set_ref: str = "",
+                               parameter_set_hash: str = "",
+                               run_config_hash: str = "") -> Tuple[bool, List[str]]:
         auth = self.authorizations.get(authorization_id)
         if auth is None:
             return False, ["授权记录不存在"]
@@ -222,6 +293,28 @@ class DecisionManager:
             issues.append("授权来源不是操作许可，科研决策不能替代执行授权")
         if auth.context_version != self.task.context_version:
             issues.append("科研上下文版本变化，旧授权失效")
+        if auth.expires_utc:
+            try:
+                expires = datetime.fromisoformat(auth.expires_utc.replace("Z", "+00:00"))
+                if expires <= datetime.now(timezone.utc):
+                    issues.append("执行授权已过期")
+            except ValueError:
+                issues.append("执行授权过期时间无效")
+        else:
+            issues.append("执行授权缺少过期时间")
+        if not auth.nonce:
+            issues.append("执行授权缺少 nonce")
+        for name, expected, actual in (
+            ("project_id", auth.project_id, project_id),
+            ("experiment_id", auth.experiment_id, experiment_id),
+            ("model_ref", auth.model_ref, model_ref),
+            ("model_hash", auth.model_hash, model_hash),
+            ("parameter_set_ref", auth.parameter_set_ref, parameter_set_ref),
+            ("parameter_set_hash", auth.parameter_set_hash, parameter_set_hash),
+            ("run_config_hash", auth.run_config_hash, run_config_hash),
+        ):
+            if actual and expected != actual:
+                issues.append("%s 与授权绑定不一致: %s != %s" % (name, actual, expected))
         if operation == "resume_run":
             if not auth.checkpoint_ref:
                 issues.append("恢复授权缺少检查点绑定")

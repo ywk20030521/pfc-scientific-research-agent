@@ -37,6 +37,14 @@ REF_FILENAME = ".pfc_workflow_ref.json"
 # Directory name we look for during bounded discovery.
 _WORKFLOW_DIRNAME = "pfc_workflow"
 _SEARCH_DEPTH = 4
+_DECISION_LEDGER_NAMES = ("p1_decisions.json", "decisions.json")
+_NON_GATE_STATES = {
+    "BLOCKED",
+    "FAILED",
+    "INTERRUPTED",
+    "SAFETY_STOPPED",
+    "CANCELLED",
+}
 
 
 def plugin_root() -> Path:
@@ -172,22 +180,69 @@ def workflow_dir() -> Path:
     return plugin_root() / ".pfc_no_workflow_state"
 
 
-def state_file() -> Path:
-    directory = workflow_dir()
-    legacy = directory / "state" / "workflow.json"
-    if legacy.is_file():
-        return legacy
+def state_file(directory: Path | None = None) -> Path:
+    directory = directory or workflow_dir()
     canonical = _canonical_workflow_files(directory)
-    return canonical[0] if canonical else legacy
+    if canonical:
+        return canonical[0]
+    return directory / "state" / "workflow.json"
 
 
-def driver_file() -> Path:
-    return workflow_dir() / "driver.py"
+def _decision_ledger_task(
+    directory: Path,
+    canonical: dict[str, object],
+) -> tuple[list[dict[str, object]], str | None]:
+    """Load the mutable IT decision ledger referenced by a signed workflow.
+
+    The canonical workflow record is the authority for the lifecycle state, but
+    it does not duplicate the interaction-layer decision ledger. Prefer an
+    explicit bound reference, then the conventional ledger location, and only
+    then inspect bound object filenames for backwards compatibility.
+    """
+    candidates: list[Path] = []
+    objects = canonical.get("objects")
+    if isinstance(objects, dict):
+        explicit = objects.get("decision_ledger")
+        if isinstance(explicit, dict):
+            value = explicit.get("resolved_path") or explicit.get("object_ref")
+            if value:
+                candidates.append(Path(str(value)).expanduser())
+        for value in objects.values():
+            if not isinstance(value, dict):
+                continue
+            ref = value.get("resolved_path") or value.get("object_ref")
+            if ref and Path(str(ref)).name in _DECISION_LEDGER_NAMES:
+                candidates.append(Path(str(ref)).expanduser())
+    candidates.extend(directory / name for name in _DECISION_LEDGER_NAMES)
+
+    seen: set[str] = set()
+    for path in candidates:
+        try:
+            resolved = path.resolve()
+        except OSError:
+            continue
+        key = str(resolved)
+        if key in seen or not resolved.is_file():
+            continue
+        seen.add(key)
+        try:
+            payload = json.loads(resolved.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        task = payload.get("research_task") if isinstance(payload, dict) else None
+        decisions = task.get("decisions") if isinstance(task, dict) else None
+        if isinstance(decisions, list):
+            return [item for item in decisions if isinstance(item, dict)], key
+    return [], None
 
 
-def marker(name: str) -> Path:
+def driver_file(directory: Path | None = None) -> Path:
+    return (directory or workflow_dir()) / "driver.py"
+
+
+def marker(name: str, *, directory: Path | None = None) -> Path:
     """Path to a hook execution marker inside the workflow state dir."""
-    directory = workflow_dir()
+    directory = directory or workflow_dir()
     if directory.name == ".pfc_no_workflow_state":
         path = Path(tempfile.gettempdir()) / "pfc-expert-hooks" / name
     elif _canonical_workflow_files(directory):
@@ -217,9 +272,9 @@ def project_roots() -> list[Path]:
     return roots
 
 
-def load_workflow_payload() -> dict[str, object] | None:
+def load_workflow_payload(directory: Path | None = None) -> dict[str, object] | None:
     """Return a legacy-compatible task view for current or legacy state."""
-    path = state_file()
+    path = state_file(directory)
     if not path.is_file():
         return None
     try:
@@ -243,22 +298,32 @@ def load_workflow_payload() -> dict[str, object] | None:
         "ANALYSIS_READY": "P4",
         "EVIDENCE_REVIEW": "P4",
         "REPORT_READY": "P4",
-        "BLOCKED": "P4",
-        "FAILED": "P4",
-        "INTERRUPTED": "P3",
+        "BLOCKED": "HOLD",
+        "FAILED": "HOLD",
+        "INTERRUPTED": "HOLD",
         "RECOVERY_REQUIRED": "P3",
-        "SAFETY_STOPPED": "P3",
-        "CANCELLED": "P4",
+        "SAFETY_STOPPED": "HOLD",
+        "CANCELLED": "HOLD",
     }.get(state, "P1")
+    decisions, ledger_path = _decision_ledger_task(
+        path.parent.parent if path.parent.name == "workflows" else path.parent,
+        payload,
+    )
     return {
         "task": {
             "research_task_id": str(payload.get("project_id") or "?"),
             "current_stage": stage,
             "stage_status": {
-                stage: "COMPLETED" if state in {"REPORT_READY", "CANCELLED"} else state
+                stage: (
+                    "COMPLETED"
+                    if state in {"REPORT_READY", "CANCELLED"}
+                    else state
+                )
             },
-            "decisions": [],
+            "decisions": decisions,
             "canonical_state": state,
+            "gate_eligible": state not in _NON_GATE_STATES,
+            "decision_ledger": ledger_path,
         },
         "canonical": payload,
     }

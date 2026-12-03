@@ -123,7 +123,13 @@ class InteractionCoordinator:
     def authorize_execution(self, interaction_id: str, operation: str,
                             target: str, model_version: str,
                             parameter_version: str, matrix_version: str,
-                            assumption_version: str = "v1") -> AuthorizationRecord:
+                            assumption_version: str = "v1",
+                            project_id: str = "", project_path: str = "",
+                            experiment_id: str = "", model_ref: str = "",
+                            model_hash: str = "", parameter_set_ref: str = "",
+                            parameter_set_hash: str = "",
+                            run_config: dict | None = None,
+                            expires_in_seconds: int = 900) -> AuthorizationRecord:
         """Only an explicit execution card with a clear answer grants authority."""
         question = self._cards.get(interaction_id)
         if question is None or question.card_type != CardType.EXECUTION:
@@ -138,6 +144,11 @@ class InteractionCoordinator:
             scope="execute:%s" % question.id, model_version=model_version,
             parameter_version=parameter_version, matrix_version=matrix_version,
             assumption_version=assumption_version,
+            project_id=project_id, project_path=project_path,
+            experiment_id=experiment_id, model_ref=model_ref,
+            model_hash=model_hash, parameter_set_ref=parameter_set_ref,
+            parameter_set_hash=parameter_set_hash, run_config=run_config,
+            expires_in_seconds=expires_in_seconds,
         )
 
     def snapshot(self) -> Dict[str, Any]:

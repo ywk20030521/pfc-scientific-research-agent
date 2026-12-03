@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 try:
@@ -39,6 +40,77 @@ from .common import utc_now
 
 TERMINAL = {"COMPLETED", "FAILED", "TIMEOUT_UNKNOWN", "INTERRUPTED", "INVALID"}
 ACTIVE = {"SUBMITTED", "RUNNING"}
+_FRAME_COUNTERS: dict[str, dict[str, Any]] = {}
+_FRAME_COUNTER_LOCK = Lock()
+_ANCHOR_BYTES = 64
+
+
+def _scan_frame_file(path: Path) -> tuple[int, bytes]:
+    """Count physical lines and retain the final byte."""
+    newlines = 0
+    last_byte = b""
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            newlines += chunk.count(b"\n")
+            last_byte = chunk[-1:]
+    return newlines, last_byte
+
+
+def _frame_rows(path: Path) -> int:
+    """Count data rows, reading only appended bytes after the first sample."""
+    key = str(path.resolve())
+    try:
+        stat = path.stat()
+    except OSError:
+        with _FRAME_COUNTER_LOCK:
+            _FRAME_COUNTERS.pop(key, None)
+        return 0
+    identity = (stat.st_dev, stat.st_ino)
+    with _FRAME_COUNTER_LOCK:
+        cached = _FRAME_COUNTERS.get(key)
+        append_only = bool(
+            cached
+            and cached["identity"] == identity
+            and stat.st_size >= cached["size"]
+        )
+        if append_only and stat.st_size > 0 and cached["size"] > 0:
+            with path.open("rb") as handle:
+                anchor_start = max(0, cached["size"] - _ANCHOR_BYTES)
+                handle.seek(anchor_start)
+                append_only = (
+                    handle.read(cached["size"] - anchor_start) == cached["anchor"]
+                )
+        if append_only:
+            newlines = int(cached["newlines"])
+            last_byte = cached["last_byte"]
+            if stat.st_size > cached["size"]:
+                with path.open("rb") as handle:
+                    handle.seek(cached["size"])
+                    for chunk in iter(
+                        lambda: handle.read(1 << 20),
+                        b"",
+                    ):
+                        newlines += chunk.count(b"\n")
+                        last_byte = chunk[-1:]
+        else:
+            newlines, last_byte = _scan_frame_file(path)
+        anchor = b""
+        if stat.st_size > 0:
+            with path.open("rb") as handle:
+                handle.seek(max(0, stat.st_size - _ANCHOR_BYTES))
+                anchor = handle.read()
+        _FRAME_COUNTERS[key] = {
+            "identity": identity,
+            "size": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns,
+            "newlines": newlines,
+            "last_byte": last_byte,
+            "anchor": anchor,
+        }
+        total_lines = newlines
+        if stat.st_size > 0 and last_byte != b"\n":
+            total_lines += 1
+        return max(0, total_lines - 1)
 
 
 def _run_record(run_dir: Path) -> dict[str, Any]:
@@ -68,11 +140,7 @@ def _raw_snapshot(run_dir: Path) -> dict[str, float]:
             total_bytes += stat.st_size
             newest_mtime = max(newest_mtime, stat.st_mtime)
             if path.name == "frame_index.csv":
-                try:
-                    with path.open("r", encoding="utf-8", errors="ignore") as fh:
-                        frame_rows = max(0, sum(1 for _ in fh) - 1)
-                except OSError:
-                    frame_rows = 0
+                frame_rows = _frame_rows(path)
     return {
         "total_bytes": float(total_bytes),
         "newest_mtime": float(newest_mtime),

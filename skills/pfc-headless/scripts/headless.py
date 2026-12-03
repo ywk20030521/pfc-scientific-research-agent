@@ -26,6 +26,7 @@ from pfc_headless.feedback import (
     prepare_feedback_run,
 )
 from pfc_headless.instance import (
+    attach_gui_instance,
     list_instances,
     load_instance,
     runtime_for,
@@ -68,6 +69,10 @@ def _project(value: str) -> Project:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--authorization-credential",
+        help="Signed IT execution credential required by every formal operation",
+    )
     domains = parser.add_subparsers(dest="domain", required=True)
 
     environment = domains.add_parser("environment")
@@ -110,6 +115,13 @@ def build_parser() -> argparse.ArgumentParser:
     instance_start.add_argument("--engine")
     instance_start.add_argument("--instance-id")
     instance_start.add_argument("--mcp-connection-id")
+    instance_attach = instance_sub.add_parser("attach")
+    instance_attach.add_argument("--project", required=True)
+    instance_attach.add_argument("--dimension", type=int, choices=[2, 3], required=True)
+    instance_attach.add_argument("--port", type=int, required=True)
+    instance_attach.add_argument("--probe-file", required=True)
+    instance_attach.add_argument("--instance-id", required=True)
+    instance_attach.add_argument("--mcp-connection-id")
     instance_list = instance_sub.add_parser("list")
     instance_list.add_argument("--project", required=True)
     instance_health = instance_sub.add_parser("health")
@@ -373,6 +385,18 @@ def _dispatch(args: argparse.Namespace) -> int:
                     port=args.port,
                     engine=args.engine,
                     instance_id=args.instance_id,
+                    mcp_connection_id=args.mcp_connection_id,
+                )
+            )
+            return 0
+        if args.command == "attach":
+            _print(
+                attach_gui_instance(
+                    project,
+                    instance_id=args.instance_id,
+                    dimension=args.dimension,
+                    port=args.port,
+                    probe_file=args.probe_file,
                     mcp_connection_id=args.mcp_connection_id,
                 )
             )
@@ -722,9 +746,9 @@ def main() -> int:
     operation = f"{getattr(args, 'domain', '')}.{getattr(args, 'command', '')}"
     operation = operation.replace("-", "_")
     if operation in _formal_operations():
-        from pfc_headless.policy_authorization import policy_dispatch
+        from pfc_headless.execution_authorization import execution_dispatch
 
-        return policy_dispatch(args, lambda: _dispatch(args))
+        return execution_dispatch(args, lambda: _dispatch(args))
     return _dispatch(args)  # read-only / non-formal commands are unchanged
 
 

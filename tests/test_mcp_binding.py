@@ -7,12 +7,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import mcp_config  # noqa: E402
 from pfc_plugin.runtime import plugin_root  # noqa: E402
+from runtime_python import select_runtime_python  # noqa: E402
 
 
 class McpBindingTests(unittest.TestCase):
@@ -47,6 +49,19 @@ class McpBindingTests(unittest.TestCase):
                 os.environ.pop("PFC_EXPERT_PLUGIN_ROOT", None)
             else:
                 os.environ["PFC_EXPERT_PLUGIN_ROOT"] = original
+
+    def test_runtime_python_uses_selected_runtime_pointer(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("PFC_PLUGIN_PYTHON", None)
+            selected = select_runtime_python(ROOT)
+            pointer = ROOT / "runtime" / "python-path.txt"
+            expected = (
+                Path(pointer.read_text(encoding="utf-8").strip())
+                if pointer.is_file()
+                else ROOT / ".venv" / "Scripts" / "python.exe"
+            )
+            if expected.is_file():
+                self.assertEqual(selected.resolve(), expected.resolve())
 
     def test_start_gateway_pins_loaded_root(self) -> None:
         env = os.environ.copy()

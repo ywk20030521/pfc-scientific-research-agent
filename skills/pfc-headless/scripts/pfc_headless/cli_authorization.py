@@ -77,13 +77,16 @@ def build_request_from_cli(args: Any, credential: Dict[str, Any]) -> ExecutionRe
     command = getattr(args, "command", "")
     operation = normalize_operation(f"{domain}.{command}")
     binding = credential.get("binding") or {}
+    project_value = getattr(args, "project", None) or getattr(args, "root", None)
+    project_id = (
+        str(Path(str(project_value)).expanduser().resolve())
+        if project_value
+        else binding.get("project_id")
+    )
     return ExecutionRequest(
         operation=operation,
-        credential={
-            "decision_id": credential.get("decision_id"),
-            "nonce": credential.get("nonce"),
-        },
-        project_id=binding.get("project_id") or getattr(args, "project", None),
+        credential=dict(credential),
+        project_id=project_id,
         experiment_id=binding.get("experiment_id"),
         model_ref=binding.get("model_ref"),
         model_version=binding.get("model_version"),
@@ -122,4 +125,8 @@ def cli_dispatch(
         )
     credential = load_credential_file(credential_file)
     request = build_request_from_cli(args, credential)
-    return get_service().dispatch(request, executor)
+    return get_service().dispatch(
+        request,
+        executor,
+        context={"project_path": request.project_id},
+    )

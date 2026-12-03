@@ -154,13 +154,13 @@ def main() -> int:
         "it_route_status": route_structured.get("status"),
         "it_stage_owner": route_result.get("stage_owner"),
     }
-    output = ROOT / "verification" / "generic_host_smoke.json"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
+    report_text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    for output in (
+        ROOT / "verification" / "generic_host_smoke.json",
+        ROOT / "acceptance" / "generic_host_smoke.json",
+    ):
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(report_text, encoding="utf-8", newline="\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if status == "PASS" else 1
 

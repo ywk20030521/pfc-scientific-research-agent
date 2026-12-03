@@ -25,10 +25,6 @@ import bridge_probe  # noqa: E402  pure-stdlib bridge connection probe
 import readiness  # noqa: E402  modelling-readiness checklist ("ask slow, model fast")
 from pfc_plugin.workflow_integrity import WorkflowIntegrityError  # noqa: E402
 
-LOG = _host.marker("stop_guard.log")
-EOF_MARKER = _host.marker("bridge_eof_marker.json")
-LAUNCH_MARKER = _host.marker("gui_connection_marker.json")
-
 # P3 decision topics introduced by the two-path HL launch gate.
 LAUNCH_PATH_TOPIC = "P3.HL启动路径"
 GUI_CONFIRM_TOPIC = "P3.GUI连接确认"
@@ -60,10 +56,11 @@ def _missing_stage_topics(stage: str, confirmed_topics: set[str]) -> list[str]:
     return [t for t in required if not any(t in ct for ct in confirmed_topics)]
 
 
-def _log(msg: str) -> None:
+def _log(msg: str, *, workflow_directory: Path | None = None) -> None:
     try:
-        LOG.parent.mkdir(parents=True, exist_ok=True)
-        with LOG.open("a", encoding="utf-8", newline="\n") as fh:
+        log = _host.marker("stop_guard.log", directory=workflow_directory)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8", newline="\n") as fh:
             fh.write(msg + "\n")
     except OSError:
         pass
@@ -76,14 +73,18 @@ def read_hook_input() -> dict:
         return {}
 
 
-def _read_eof_marker() -> dict:
+def _read_eof_marker(workflow_directory: Path | None = None) -> dict:
     try:
-        return json.loads(EOF_MARKER.read_text(encoding="utf-8"))
+        marker = _host.marker(
+            "bridge_eof_marker.json",
+            directory=workflow_directory,
+        )
+        return json.loads(marker.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
 
 
-def _bridge_gate() -> str | None:
+def _bridge_gate(workflow_directory: Path | None = None) -> str | None:
     """End-of-session bridge connection gate.
 
     Fires when a modelling session left a LIVE or RESIDUAL bridge connection,
@@ -91,17 +92,21 @@ def _bridge_gate() -> str | None:
     shows the user already answered this exact question. The marker is NOT a
     scientific decision record: it is a transient 'already asked' receipt.
     """
+    eof_marker = _host.marker(
+        "bridge_eof_marker.json",
+        directory=workflow_directory,
+    )
     pending = bridge_probe.pending_connections()
     if not pending:
         # Nothing to ask; drop a stale marker so a future connection re-asks.
-        if EOF_MARKER.is_file():
+        if eof_marker.is_file():
             try:
-                EOF_MARKER.unlink()
+                eof_marker.unlink()
             except OSError:
                 pass
         return None
     fp = bridge_probe.connection_fingerprint(pending)
-    marker = _read_eof_marker()
+    marker = _read_eof_marker(workflow_directory)
     if marker.get("fingerprint") == fp and marker.get("answered"):
         return None
     ids = "、".join(c["instance_id"] for c in pending)
@@ -120,7 +125,7 @@ def _bridge_gate() -> str | None:
         "- 用户答「保留」：直接写同一 marker 文件，"
         "内容 {\"fingerprint\":\"%s\",\"answered\":true,\"choice\":\"keep\"}。\n"
         "marker 仅为会话级「已询问」回执，不进科研账本；连接变化会自动使其失效。"
-        % (ids, EOF_MARKER, fp, fp)
+        % (ids, eof_marker, fp, fp)
     )
 
 
@@ -150,7 +155,11 @@ def _engine_dimension(content: str) -> str | None:
     return None
 
 
-def _launch_path_gate(task: dict, stage: str) -> str | None:
+def _launch_path_gate(
+    task: dict,
+    stage: str,
+    workflow_directory: Path | None = None,
+) -> str | None:
     """Force the HL launch-path decision before any P3 execution.
 
     Three-stage conditional gate:
@@ -190,10 +199,14 @@ def _launch_path_gate(task: dict, stage: str) -> str | None:
 
     # GUI path: two-line bootstrap + explicit connection confirmation + real
     # bridge listener. Marker alone must never open the gate.
+    launch_marker = _host.marker(
+        "gui_connection_marker.json",
+        directory=workflow_directory,
+    )
     marker = {}
-    if LAUNCH_MARKER.is_file():
+    if launch_marker.is_file():
         try:
-            marker = json.loads(LAUNCH_MARKER.read_text(encoding="utf-8"))
+            marker = json.loads(launch_marker.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             marker = {}
     marker_dim = marker.get("engine_dimension")
@@ -220,7 +233,7 @@ def _launch_path_gate(task: dict, stage: str) -> str | None:
         "{\"answered\":true,\"choice\":\"connected\",\"engine_dimension\":\"%s\","
         "\"port\":%d}。marker 仅为会话级已询问回执，不进科研账本。"
         % (dimension.upper(), GUI_BRIDGE_LINES.replace("\n", "；"),
-           port, LAUNCH_MARKER, port, dimension, port)
+           port, launch_marker, port, dimension, port)
     )
     choice = marker.get("choice")
     if marker.get("answered") is not True or choice not in {"connected", "not_ready", "deferred"}:
@@ -238,15 +251,16 @@ def _launch_path_gate(task: dict, stage: str) -> str | None:
     return None
 
 
-def compute_block() -> str | None:
+def compute_block(workflow_directory: Path | None = None) -> str | None:
     """Pure gate evaluation. Returns the blocking question, or None to allow.
 
     Host-specific wrappers import this function and only translate the output
     token (e.g. Gemini's 'deny'), so the gating logic has a single source of
     truth across every hardcoded host variant.
     """
+    directory = workflow_directory or _host.workflow_dir()
     try:
-        payload = _host.load_workflow_payload()
+        payload = _host.load_workflow_payload(directory)
     except WorkflowIntegrityError as exc:
         return (
             "[PFC 工作流闸门] 工作流状态完整性校验失败，禁止结束本轮。\n"
@@ -256,15 +270,21 @@ def compute_block() -> str | None:
         )
     if payload is None:
         # No workflow state: still enforce the bridge end-of-session gate.
-        return _bridge_gate()
+        return _bridge_gate(directory)
     data = payload
     task = data.get("task", {})
+    if task.get("gate_eligible") is False:
+        # BLOCKED/FAILED/INTERRUPTED/SAFETY_STOPPED/CANCELLED are exception
+        # states, not evidence that the research has reached P4. The next turn
+        # should report the exception and wait for a recovery decision; asking
+        # for a P4 plotting decision here is both misleading and unbounded.
+        return _bridge_gate(directory)
     stage = str(task.get("current_stage", "P1"))
     status_map = task.get("stage_status", {})
     if status_map.get(stage) == "COMPLETED":
-        return _bridge_gate()
+        return _bridge_gate(directory)
 
-    launch_question = _launch_path_gate(task, stage)
+    launch_question = _launch_path_gate(task, stage, directory)
     if launch_question is not None:
         return launch_question
 
@@ -277,7 +297,7 @@ def compute_block() -> str | None:
     if not missing:
         # Scientific decisions satisfied; fall through to the end-of-session
         # bridge-connection gate (the last question of a modelling flow).
-        return _bridge_gate()
+        return _bridge_gate(directory)
 
     slow_note = (
         "\n【慢提问·快建模】这些是建模就绪清单项：现在多问一轮、把矛盾在讨论阶段解决，"
@@ -295,11 +315,15 @@ def compute_block() -> str | None:
 
 def main() -> int:
     read_hook_input()  # drain stdin; kept for protocol parity across hosts
-    question = compute_block()
+    workflow_directory = _host.workflow_dir()
+    question = compute_block(workflow_directory)
     if question is None:
         print(json.dumps({"decision": "allow"}))
         return 0
-    _log("BLOCK stage missing=%s" % question[:60])
+    _log(
+        "BLOCK stage missing=%s" % question[:60],
+        workflow_directory=workflow_directory,
+    )
     print(json.dumps({
         "decision": "block",
         "reason": question,

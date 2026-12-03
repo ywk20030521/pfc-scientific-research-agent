@@ -221,6 +221,24 @@ TOOLS: list[dict[str, Any]] = [
         ),
     },
     {
+        "name": "execution_credential_issue",
+        "description": "Issue a short-lived signed execution credential from one confirmed IT operation permit.",
+        "inputSchema": _object_schema(
+            {
+                "ledger": {"type": "string"},
+                "authorization_id": {"type": "string"},
+                "operation": {"type": "string"},
+                "project": {"type": "string"},
+                "run_config": {"type": "object"},
+                "output": {"type": "string"},
+            },
+            [
+                "ledger", "authorization_id", "operation",
+                "project", "output",
+            ],
+        ),
+    },
+    {
         "name": "hl_prepare_run",
         "description": "Prepare an immutable PFC Run inside the confirmed project boundary.",
         "inputSchema": _object_schema(
@@ -230,16 +248,24 @@ TOOLS: list[dict[str, Any]] = [
                 "run_id": {"type": "string"},
                 "instance_id": {"type": "string"},
                 "parameters": {"type": "object"},
+                "authorization_credential": {"type": "string"},
             },
-            ["project", "case_id", "run_id", "instance_id"],
+            [
+                "project", "case_id", "run_id", "instance_id",
+                "authorization_credential",
+            ],
         ),
     },
     {
         "name": "hl_execute_run",
         "description": "Submit a prepared Run through the internal itasca-mcp broker.",
         "inputSchema": _object_schema(
-            {"project": {"type": "string"}, "run_id": {"type": "string"}},
-            ["project", "run_id"],
+            {
+                "project": {"type": "string"},
+                "run_id": {"type": "string"},
+                "authorization_credential": {"type": "string"},
+            },
+            ["project", "run_id", "authorization_credential"],
         ),
     },
     {
@@ -254,16 +280,24 @@ TOOLS: list[dict[str, Any]] = [
         "name": "hl_finalize_run",
         "description": "Verify capture and build the immutable standardized delivery.",
         "inputSchema": _object_schema(
-            {"project": {"type": "string"}, "run_id": {"type": "string"}},
-            ["project", "run_id"],
+            {
+                "project": {"type": "string"},
+                "run_id": {"type": "string"},
+                "authorization_credential": {"type": "string"},
+            },
+            ["project", "run_id", "authorization_credential"],
         ),
     },
     {
         "name": "hl_interrupt_run",
         "description": "Request interruption of an owned PFC task.",
         "inputSchema": _object_schema(
-            {"project": {"type": "string"}, "run_id": {"type": "string"}},
-            ["project", "run_id"],
+            {
+                "project": {"type": "string"},
+                "run_id": {"type": "string"},
+                "authorization_credential": {"type": "string"},
+            },
+            ["project", "run_id", "authorization_credential"],
         ),
     },
     {
@@ -425,6 +459,7 @@ class Gateway:
             "workflow_bind": self.workflow_bind,
             "workflow_assert": self.workflow_assert,
             "workflow_advance": self.workflow_advance,
+            "execution_credential_issue": self.execution_credential_issue,
             "hl_prepare_run": self.hl_prepare_run,
             "hl_execute_run": self.hl_execute_run,
             "hl_run_status": self.hl_run_status,
@@ -541,9 +576,10 @@ class Gateway:
         )
 
     def research_route(self, args: dict[str, Any]) -> dict[str, Any]:
-        workflow = self._store(args).status()
+        store = self._store(args)
+        workflow = store.status()
         stage = str(workflow["state"])
-        transitions = (self._store(args).definition.get("transitions") or {}).get(
+        transitions = (store.definition.get("transitions") or {}).get(
             stage,
             {},
         )
@@ -651,6 +687,24 @@ class Gateway:
             "workflow": self._store(args).advance(str(args["target_state"])),
         }
 
+    def execution_credential_issue(self, args: dict[str, Any]) -> dict[str, Any]:
+        run_config = args.get("run_config") or {}
+        return _run_script(
+            SCRIPTS / "issue_execution_credential.py",
+            [
+                "--ledger", str(args["ledger"]),
+                "--authorization-id", str(args["authorization_id"]),
+                "--operation", str(args["operation"]),
+                "--project", str(args["project"]),
+                "--run-config", json.dumps(
+                    run_config,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                ),
+                "--output", str(args["output"]),
+            ],
+        )
+
     def _hl(self, command: str, args: dict[str, Any], mapping: dict[str, str]) -> dict[str, Any]:
         cli: list[str] = [command]
         for key, flag in mapping.items():
@@ -669,12 +723,14 @@ class Gateway:
             "run_id": "--run-id",
             "instance_id": "--instance-id",
             "parameters": "--parameters",
+            "authorization_credential": "--authorization-credential",
         })
 
     def hl_execute_run(self, args: dict[str, Any]) -> dict[str, Any]:
         return self._hl("execute", args, {
             "project": "--project",
             "run_id": "--run-id",
+            "authorization_credential": "--authorization-credential",
         })
 
     def hl_run_status(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -687,12 +743,14 @@ class Gateway:
         return self._hl("finalize", args, {
             "project": "--project",
             "run_id": "--run-id",
+            "authorization_credential": "--authorization-credential",
         })
 
     def hl_interrupt_run(self, args: dict[str, Any]) -> dict[str, Any]:
         return self._hl("interrupt", args, {
             "project": "--project",
             "run_id": "--run-id",
+            "authorization_credential": "--authorization-credential",
         })
 
     def hl_verify_data(self, args: dict[str, Any]) -> dict[str, Any]:

@@ -22,6 +22,7 @@ sys.path.insert(0, str(HEADLESS_SCRIPTS))
 
 from pfc_headless.common import read_json  # noqa: E402
 from pfc_headless.mcp_evidence import EVIDENCE_SCHEMA_VERSION  # noqa: E402
+from pfc_headless.execution_authorization import execution_dispatch  # noqa: E402
 from pfc_headless.policy_authorization import policy_dispatch  # noqa: E402
 from pfc_headless.project import Project  # noqa: E402
 from pfc_headless.runtime.itasca_mcp_execution import (  # noqa: E402
@@ -144,7 +145,7 @@ def prepare_run(args: argparse.Namespace) -> dict[str, Any]:
             instance_id=args.instance_id,
         )
 
-    return policy_dispatch(operation, execute)
+    return execution_dispatch(args, execute)
 
 
 def execute_run(args: argparse.Namespace) -> dict[str, Any]:
@@ -229,7 +230,7 @@ def execute_run(args: argparse.Namespace) -> dict[str, Any]:
             "mcp_evidence": attached["mcp_evidence"],
         }
 
-    return policy_dispatch(operation, execute)
+    return execution_dispatch(args, execute)
 
 
 def run_status(args: argparse.Namespace) -> dict[str, Any]:
@@ -284,8 +285,8 @@ def finalize(args: argparse.Namespace) -> dict[str, Any]:
         run_id=args.run_id,
         instance_id=str(run.get("instance_id") or ""),
     )
-    return policy_dispatch(
-        operation,
+    return execution_dispatch(
+        args,
         lambda: {"status": "PASS", **finalize_run(project, args.run_id)},
     )
 
@@ -301,7 +302,7 @@ def interrupt(args: argparse.Namespace) -> dict[str, Any]:
         run_id=args.run_id,
         instance_id=str(run.get("instance_id") or ""),
     )
-    return policy_dispatch(operation, lambda: interrupt_operation(project, args.run_id))
+    return execution_dispatch(args, lambda: interrupt_operation(project, args.run_id))
 
 
 def main() -> int:
@@ -314,10 +315,12 @@ def main() -> int:
     prepare.add_argument("--run-id", required=True)
     prepare.add_argument("--instance-id", required=True)
     prepare.add_argument("--parameters", default="{}")
+    prepare.add_argument("--authorization-credential", required=True)
 
     execute = commands.add_parser("execute")
     execute.add_argument("--project", required=True)
     execute.add_argument("--run-id", required=True)
+    execute.add_argument("--authorization-credential", required=True)
 
     status = commands.add_parser("status")
     status.add_argument("--project", required=True)
@@ -326,12 +329,15 @@ def main() -> int:
     done = commands.add_parser("finalize")
     done.add_argument("--project", required=True)
     done.add_argument("--run-id", required=True)
+    done.add_argument("--authorization-credential", required=True)
 
     stop = commands.add_parser("interrupt")
     stop.add_argument("--project", required=True)
     stop.add_argument("--run-id", required=True)
+    stop.add_argument("--authorization-credential", required=True)
 
     args = parser.parse_args()
+    args.domain = "run"
     handlers = {
         "prepare": prepare_run,
         "execute": execute_run,

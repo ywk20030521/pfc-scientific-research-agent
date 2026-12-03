@@ -1,0 +1,63 @@
+name: Bug report
+description: Report a reproducible plugin, workflow, or host-integration defect.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include credentials, proprietary project data, or local absolute
+        paths that you do not want published. Report security issues privately
+        according to SECURITY.md.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What failed, and what did you expect instead?
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Plugin version
+      placeholder: "1.2.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      options:
+        - Codex
+        - WorkBuddy
+        - Claude
+        - Cursor
+        - Gemini
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      description: Provide the smallest reproducible sequence.
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized evidence
+      description: Include relevant JSON status, test output, or logs with secrets and private data removed.
+
+  - type: checkboxes
+    id: boundaries
+    attributes:
+      label: Verification boundaries
+      options:
+        - label: I understand that a technical PASS does not imply scientific validation.
+          required: true

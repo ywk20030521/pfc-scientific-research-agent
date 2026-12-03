@@ -1,5 +1,60 @@
 # Changelog
 
+## 1.2.0 - 2026-12-03
+
+- Made the installer's final doctor check reuse the installed plugin's absolute
+  Python runtime when present, matching the interpreter bound to Hooks and MCP
+  and avoiding false dependency failures from an unrelated PATH interpreter.
+- Fixed Stop-hook state semantics: signed canonical workflows now take priority
+  over legacy task views, `BLOCKED/FAILED/INTERRUPTED` no longer map to P4 plot
+  authorization, and CONFIRMED IT decisions are read from the actual decision
+  ledger instead of a hardcoded empty list.
+- Routed every formal HL operation through a signed, short-lived execution
+  credential bound to the decision, operation permit, project, operation,
+  model/parameter hashes, run configuration, context version and one-time nonce.
+  Model or parameter file changes now invalidate execution.
+- Added `instance attach` for user-managed GUI runtimes, with broker-probe
+  identity, port/dimension checks and detach-only shutdown that never closes the
+  GUI.
+- WorkBuddy installation now merges `pfc-expert` into the global strict MCP
+  configuration while preserving host-owned servers; doctor reports the actual
+  WorkBuddy install and selected plugin interpreter.
+- Added GitHub repository governance files, issue/PR templates, Dependabot, and
+  a cross-platform CI matrix for Python 3.11 and 3.12.
+
+## 1.1.8 - 2026-12-03
+
+- Extended the installer doctor retry window to ten seconds and print the
+  captured failure summary if the host plugin index still has not refreshed.
+
+## 1.1.7 - 2026-12-03
+
+- Retried the installer's final doctor check up to three times to tolerate the
+  host plugin index refresh that occurs immediately after plugin installation.
+
+## 1.1.6 - 2026-12-03
+
+- Fixed the installer's final doctor check to validate the materialized host
+  package when available, instead of reporting a false failure from the
+  intentionally unmaterialized source hook/MCP slot.
+
+## 1.1.5 - 2026-12-03
+
+- Added a lazy Hook fast path so non-research prompts skip workflow directory
+  discovery and log-marker creation. In the local baseline, a benign prompt
+  fell from roughly 468-556 ms to 132-161 ms.
+- Reused the resolved workflow directory within each Hook event. SessionStart,
+  research prompts, and Stop now avoid repeated workspace scans while retaining
+  signed workflow validation and fail-closed behavior.
+- Added incremental `frame_index.csv` row counting to the task watchdog. The
+  first sample still performs a full scan; later samples read appended bytes and
+  verify a tail anchor, falling back to a full scan on truncation or rewrite.
+  An 11.74 MiB fixture measured about 11.1 ms initially and 0.99 ms on the
+  cached second sample.
+- Removed duplicate WorkflowStore construction from `research_route`.
+- Added regression tests for lazy prompt gating, single directory resolution,
+  incremental frame counting, cache invalidation, and single-store routing.
+
 ## 1.1.4 - 2026-12-02
 
 - Closed the workflow evidence and state trust boundaries: state files are

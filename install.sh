@@ -202,7 +202,21 @@ if [[ -n "$HOOK_LAYOUT_ROOT" ]]; then
   export PFC_HOOK_LAYOUT_ROOT="$HOOK_LAYOUT_ROOT"
   export PFC_HOOK_HOST="$HOOK_HOST"
 fi
-if ! "$PYTHON" "$PLUGIN_ROOT/scripts/plugin_status.py" doctor; then
+DOCTOR_SCRIPT="$PLUGIN_ROOT/scripts/plugin_status.py"
+if [[ -n "$HOOK_LAYOUT_ROOT" && -f "$HOOK_LAYOUT_ROOT/scripts/plugin_status.py" ]]; then
+  DOCTOR_SCRIPT="$HOOK_LAYOUT_ROOT/scripts/plugin_status.py"
+  if [[ -x "$HOOK_LAYOUT_ROOT/.venv/bin/python" ]]; then
+    PYTHON="$HOOK_LAYOUT_ROOT/.venv/bin/python"
+  fi
+fi
+DOCTOR_EXIT=1
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  "$PYTHON" "$DOCTOR_SCRIPT" doctor
+  DOCTOR_EXIT=$?
+  if [[ "$DOCTOR_EXIT" -eq 0 ]]; then break; fi
+  if [[ "$attempt" -lt 10 ]]; then sleep 1; fi
+done
+if [[ "$DOCTOR_EXIT" -ne 0 ]]; then
   echo "ERROR: doctor failed; installation is not verified." >&2
   exit 1
 fi

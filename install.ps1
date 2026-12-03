@@ -243,12 +243,27 @@ if ($hookLayoutRoot) {
   $env:PFC_HOOK_LAYOUT_ROOT = $hookLayoutRoot
   $env:PFC_HOOK_HOST = $hookHost
 }
-$status = & $pythonPath (Join-Path $pluginRoot "scripts\plugin_status.py") doctor
-$doctorExit = $LASTEXITCODE
+$doctorScript = Join-Path $pluginRoot "scripts\plugin_status.py"
+if ($hookLayoutRoot -and
+    (Test-Path -LiteralPath (Join-Path $hookLayoutRoot "scripts\plugin_status.py"))) {
+  $doctorScript = Join-Path $hookLayoutRoot "scripts\plugin_status.py"
+  $installedPython = Join-Path $hookLayoutRoot ".venv\Scripts\python.exe"
+  if (Test-Path -LiteralPath $installedPython) {
+    $pythonPath = $installedPython
+  }
+}
+$doctorExit = 1
+for ($attempt = 1; $attempt -le 10; $attempt++) {
+  $status = & $pythonPath $doctorScript doctor
+  $doctorExit = $LASTEXITCODE
+  if ($doctorExit -eq 0) { break }
+  if ($attempt -lt 10) { Start-Sleep -Seconds 1 }
+}
 Remove-Item Env:\PFC_PLUGIN_PYTHON -ErrorAction SilentlyContinue
 Remove-Item Env:\PFC_HOOK_LAYOUT_ROOT -ErrorAction SilentlyContinue
 Remove-Item Env:\PFC_HOOK_HOST -ErrorAction SilentlyContinue
 if ($doctorExit -ne 0) {
+  $status | Select-Object -First 20 | Write-Output
   throw "Doctor failed; installation is not verified."
 }
 $status | Select-Object -First 20 | Write-Output

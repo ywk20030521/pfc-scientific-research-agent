@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Issue a short-lived, signed execution credential from the IT decision ledger."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+
+from pfc_plugin.runtime import read_json  # noqa: E402
+from pfc_plugin.workflow_integrity import sign_record  # noqa: E402
+
+
+def _sha256(path: Path) -> str:
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _project_file(project_path: Path, reference: Any) -> Path:
+    candidate = Path(str(reference or "")).expanduser()
+    if not candidate.is_absolute():
+        candidate = project_path / candidate
+    resolved = candidate.resolve()
+    resolved.relative_to(project_path.resolve())
+    return resolved
+
+
+def _canonical_hash(value: Any) -> str:
+    raw = json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def _request_hash(
+    *,
+    operation: str,
+    project_path: str,
+    experiment_id: str,
+    model_ref: str,
+    model_version: str,
+    model_hash: str,
+    parameter_set_ref: str,
+    parameter_version: str,
+    run_config: dict[str, Any],
+) -> str:
+    payload = {
+        "operation": operation,
+        "project_id": project_path,
+        "experiment_id": experiment_id,
+        "model_ref": model_ref,
+        "model_version": model_version,
+        "model_hash": model_hash,
+        "parameter_set_ref": parameter_set_ref,
+        "parameter_set_version": parameter_version,
+        "run_config": run_config,
+        "target_object_ref": model_ref,
+        "target_object_version": model_version,
+        "target_object_hash": model_hash,
+    }
+    return _canonical_hash(payload)
+
+
+def issue(
+    *,
+    ledger_path: Path,
+    authorization_id: str,
+    operation: str,
+    project_path: Path,
+    run_config: dict[str, Any],
+    output: Path,
+) -> dict[str, Any]:
+    ledger_path = ledger_path.resolve()
+    project_path = project_path.resolve()
+    ledger = read_json(ledger_path)
+    task = ledger.get("research_task")
+    if not isinstance(task, dict):
+        raise ValueError("DECISION_LEDGER_TASK_MISSING")
+    decisions = {
+        str(item.get("decision_id")): item
+        for item in task.get("decisions", [])
+        if isinstance(item, dict)
+    }
+    authorizations = {
+        str(item.get("authorization_id")): item
+        for item in task.get("authorizations", [])
+        if isinstance(item, dict)
+    }
+    auth = authorizations.get(authorization_id)
+    if auth is None:
+        raise ValueError("EXECUTION_AUTHORIZATION_NOT_FOUND")
+    decision = decisions.get(str(auth.get("decision_id") or ""))
+    if decision is None or decision.get("status") != "CONFIRMED":
+        raise ValueError("EXECUTION_DECISION_NOT_CONFIRMED")
+    if not isinstance(decision.get("user_response"), dict) or decision["user_response"].get("confirmed") is not True:
+        raise ValueError("EXECUTION_USER_RESPONSE_NOT_CONFIRMED")
+    required = (
+        "project_id", "project_path", "experiment_id", "model_ref",
+        "model_hash", "parameter_set_ref", "parameter_set_hash",
+        "run_config_hash", "nonce", "expires_utc",
+    )
+    missing = [name for name in required if not auth.get(name)]
+    if missing:
+        raise ValueError("EXECUTION_AUTHORIZATION_BINDING_INCOMPLETE:" + ",".join(missing))
+    if auth.get("revoked") is True or auth.get("decision_kind") != "operation_permit":
+        raise ValueError("EXECUTION_AUTHORIZATION_INVALID")
+    if str(auth.get("context_version") or "") != str(task.get("context_version") or ""):
+        raise ValueError("EXECUTION_CONTEXT_VERSION_STALE")
+    try:
+        expires = datetime.fromisoformat(str(auth["expires_utc"]).replace("Z", "+00:00"))
+        if expires <= datetime.now(timezone.utc):
+            raise ValueError("EXECUTION_AUTHORIZATION_EXPIRED")
+    except ValueError as exc:
+        if "EXECUTION_AUTHORIZATION_EXPIRED" in str(exc):
+            raise
+        raise ValueError("EXECUTION_AUTHORIZATION_EXPIRY_INVALID") from exc
+    if Path(str(auth["project_path"])).resolve() != project_path:
+        raise ValueError("EXECUTION_PROJECT_MISMATCH")
+    for label, ref_key, hash_key in (
+        ("MODEL", "model_ref", "model_hash"),
+        ("PARAMETER_SET", "parameter_set_ref", "parameter_set_hash"),
+    ):
+        try:
+            bound_file = _project_file(project_path, auth.get(ref_key))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"EXECUTION_{label}_PATH_OUTSIDE_PROJECT") from exc
+        if not bound_file.is_file():
+            raise ValueError(f"EXECUTION_{label}_FILE_NOT_FOUND")
+        if _sha256(bound_file) != str(auth.get(hash_key) or ""):
+            raise ValueError(f"EXECUTION_{label}_FILE_HASH_STALE")
+    if _canonical_hash(run_config) != str(auth.get("run_config_hash") or ""):
+        raise ValueError("EXECUTION_RUN_CONFIG_MISMATCH")
+
+    binding = {
+        "operation": operation,
+        "project_id": str(auth["project_id"]),
+        "project_path": str(project_path),
+        "experiment_id": str(auth["experiment_id"]),
+        "target": str(auth.get("target") or ""),
+        "scope": str(auth.get("scope") or ""),
+        "model_ref": str(auth["model_ref"]),
+        "model_version": str(auth.get("model_version") or ""),
+        "model_hash": str(auth["model_hash"]),
+        "parameter_set_ref": str(auth["parameter_set_ref"]),
+        "parameter_set_version": str(auth.get("parameter_version") or ""),
+        "parameter_version": str(auth.get("parameter_version") or ""),
+        "parameter_set_hash": str(auth["parameter_set_hash"]),
+        "matrix_version": str(auth.get("matrix_version") or ""),
+        "assumption_version": str(auth.get("assumption_version") or ""),
+        "context_version": str(auth.get("context_version") or ""),
+        "run_config": run_config,
+        "run_config_hash": str(auth["run_config_hash"]),
+        "expires_utc": str(auth["expires_utc"]),
+    }
+    binding["request_hash"] = _request_hash(
+        operation=operation,
+        project_path=str(project_path),
+        experiment_id=str(auth["experiment_id"]),
+        model_ref=str(auth["model_ref"]),
+        model_version=str(auth.get("model_version") or ""),
+        model_hash=str(auth["model_hash"]),
+        parameter_set_ref=str(auth["parameter_set_ref"]),
+        parameter_version=str(auth.get("parameter_version") or ""),
+        run_config=run_config,
+    )
+    credential = sign_record({
+        "schema_version": "1.0.0",
+        "authorization_id": authorization_id,
+        "decision_id": str(auth["decision_id"]),
+        "nonce": str(auth["nonce"]),
+        "expires_utc": str(auth["expires_utc"]),
+        "decision_ledger": {
+            "path": str(ledger_path),
+            "snapshot_sha256": _sha256(ledger_path),
+        },
+        "authorization": dict(auth),
+        "decision": dict(decision),
+        "binding": binding,
+    })
+    output = output.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output.with_suffix(output.suffix + ".tmp")
+    temporary.write_text(
+        json.dumps(credential, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    os.replace(temporary, output)
+    return credential
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ledger", required=True)
+    parser.add_argument("--authorization-id", required=True)
+    parser.add_argument("--operation", required=True)
+    parser.add_argument("--project", required=True)
+    parser.add_argument(
+        "--run-config",
+        default="{}",
+        help="Run configuration as a JSON object or path to a JSON file",
+    )
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    try:
+        value = args.run_config
+        candidate = Path(value).expanduser()
+        if candidate.is_file():
+            run_config = read_json(candidate)
+        else:
+            run_config = json.loads(value)
+        if not isinstance(run_config, dict):
+            raise ValueError("run-config must be a JSON object")
+        result = issue(
+            ledger_path=Path(args.ledger),
+            authorization_id=args.authorization_id,
+            operation=args.operation.replace("-", "_"),
+            project_path=Path(args.project),
+            run_config=run_config,
+            output=Path(args.output),
+        )
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(json.dumps({"status": "FAIL", "error": str(exc)}, ensure_ascii=False))
+        return 1
+    print(json.dumps({
+        "status": "PASS",
+        "authorization_id": result["authorization_id"],
+        "decision_id": result["decision_id"],
+        "output": str(Path(args.output).resolve()),
+        "expires_utc": result["expires_utc"],
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

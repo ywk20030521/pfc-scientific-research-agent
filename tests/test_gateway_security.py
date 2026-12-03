@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -15,6 +16,27 @@ import pfc_gateway  # noqa: E402
 
 
 class GatewaySecurityTests(unittest.TestCase):
+    def test_research_route_constructs_workflow_store_once(self) -> None:
+        gateway = pfc_gateway.Gateway()
+        store = mock.Mock()
+        store.status.return_value = {
+            "state": "PROJECT_READY",
+            "stage_owner": "research.interaction",
+            "record_path": "workflow.json",
+        }
+        store.definition = {"transitions": {}}
+        with mock.patch.object(
+            gateway,
+            "_store",
+            return_value=store,
+        ) as factory:
+            result = gateway.research_route({
+                "state_dir": tempfile.gettempdir(),
+                "project_id": "p1",
+            })
+        factory.assert_called_once()
+        self.assertEqual(result["stage"], "PROJECT_READY")
+
     def test_generic_assertion_tool_rejects_caller_evidence(self) -> None:
         error = pfc_gateway.validate_tool_arguments(
             "workflow_assert",
@@ -60,6 +82,28 @@ class GatewaySecurityTests(unittest.TestCase):
                 "bridge_session",
                 {**base, "evidence": "e.json", "output": "o.json"},
             ),
+            None,
+        )
+
+    def test_formal_hl_tools_require_authorization_credential(self) -> None:
+        base = {
+            "task_id": "test",
+            "project": tempfile.gettempdir(),
+            "run_id": "r1",
+        }
+        self.assertEqual(
+            pfc_gateway.validate_tool_arguments("hl_execute_run", base),
+            "MISSING_REQUIRED_ARGUMENT:authorization_credential",
+        )
+        self.assertEqual(
+            pfc_gateway.validate_tool_arguments(
+                "hl_execute_run",
+                {**base, "authorization_credential": "credential.json"},
+            ),
+            None,
+        )
+        self.assertEqual(
+            pfc_gateway.validate_tool_arguments("hl_run_status", base),
             None,
         )
 

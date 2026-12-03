@@ -66,6 +66,12 @@ override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
      --instance-id pfc3d_9001
    ```
 
+   Formal operations require `--authorization-credential <file>` issued by IT
+   through `execution_credential_issue`. The signed credential binds the
+   decision/operation permit, project, model and parameter hashes, run config,
+   context version and a one-time nonce. Missing, stale, revoked, replayed or
+   version-drifted credentials are denied before any PFC call.
+
    Never reuse a Bridge from a different working directory, product or
    dimension.
 
@@ -195,6 +201,9 @@ The `gui` domain provides read-only helpers for a user-managed PFC GUI with a
 running Bridge. It never launches, drives or closes a GUI, and issues no
 authorization token because it performs no formal execution:
 
+- `headless.py instance attach --project <proj> --dimension <2|3> --port <port>
+  --probe-file <json> --instance-id <id>` — register the GUI after a real broker
+  probe and `/health` check. `instance stop` only detaches HL references.
 - `headless.py gui bootstrap [--host --port]` — print the exact snippet the
   USER pastes into the GUI IPython console (`itasca_mcp_bridge.start(...)`).
   HL never executes it. `start()` auto-detects the GUI and installs the Qt

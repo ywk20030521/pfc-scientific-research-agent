@@ -39,6 +39,8 @@ final_delivery/
 # Live test projects belong in the workspace, never inside the plugin repo
 /acceptance/*_test_*/
 /acceptance/test_*/
+/acceptance/final_audit.json
+/verification/final_audit.json
 
 # OS / editor
 .DS_Store

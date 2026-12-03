@@ -21,6 +21,7 @@ from .common import (
 )
 from .contracts import make_instance, validate_document
 from .project import INSTANCES_DIR, Project
+from .runtime.gui_runtime_adapter import identity_from_probe, probe_bridge_health
 
 
 def instance_dir(project: Project, instance_id: str) -> Path:
@@ -125,6 +126,126 @@ def start_instance(
     return record
 
 
+class RegisteredGuiRuntime:
+    """Read-only runtime view for a user-managed GUI registered by probe."""
+
+    def __init__(self, record: dict[str, Any]) -> None:
+        self.record = record
+        self.port = int(record["bridge_port"])
+
+    def state(self) -> dict[str, Any]:
+        return {
+            "state": self.record.get("state"),
+            "pid": self.record.get("pid"),
+            "bridge_port": self.port,
+            "mode": "gui",
+            "ownership": "user_managed",
+        }
+
+    def process_identity(self, _state: dict[str, Any] | None = None) -> dict[str, Any]:
+        identity = self.record.get("identity") or {}
+        if not identity:
+            raise HeadlessError("GUI instance has no registered probe identity")
+        return dict(identity)
+
+    def preflight(self) -> dict[str, Any]:
+        return {
+            "health": dict(self.record.get("health") or {}),
+            "probe": dict(self.record.get("probe") or {}),
+            "mode": "gui",
+            "ownership": "user_managed",
+        }
+
+    def stop(self, **_: Any) -> dict[str, Any]:
+        return {
+            "status": "DETACHED",
+            "gui_closed": False,
+            "action": "detached_hl_references_only",
+            "note": "The user owns the GUI process; HL cannot close it.",
+        }
+
+
+def attach_gui_instance(
+    project: Project,
+    *,
+    instance_id: str,
+    dimension: int,
+    port: int,
+    probe_file: str | Path,
+    mcp_connection_id: str | None = None,
+) -> dict[str, Any]:
+    """Register a user-managed GUI only after a real broker probe and health check."""
+    instance_id = validate_id(instance_id, "instance_id")
+    root = instance_dir(project, instance_id)
+    if root.exists():
+        raise FileExistsError(f"Instance already exists: {root}")
+    probe_path = Path(probe_file).expanduser().resolve()
+    probe = read_json(probe_path)
+    if not isinstance(probe, dict):
+        raise HeadlessError("GUI probe must be a JSON object")
+    identity = identity_from_probe(probe)
+    if identity["pid"] == "NOT_CAPTURED" or identity["executable"] == "NOT_CAPTURED":
+        raise HeadlessError("GUI_PROBE_IDENTITY_INCOMPLETE")
+    if identity["dimension"] == "NOT_CAPTURED" or int(identity["dimension"]) != int(dimension):
+        raise HeadlessError("GUI_PROBE_DIMENSION_MISMATCH")
+    health = probe_bridge_health("127.0.0.1", port)
+    if health.get("status") != "REACHABLE":
+        raise HeadlessError("GUI_BRIDGE_UNREACHABLE:" + str(health.get("error", "")))
+    mode = str((health.get("health") or {}).get("runtime_mode") or "").lower()
+    if mode and mode not in {"gui", "auto"}:
+        raise HeadlessError("GUI_RUNTIME_MODE_MISMATCH:" + mode)
+
+    root.mkdir(parents=True)
+    engine_type = f"PFC{int(dimension)}D_GUI"
+    nonce = secrets.token_hex(16)
+    nonce_path = root / "readiness_nonce.txt"
+    nonce_path.write_text(nonce + "\n", encoding="utf-8", newline="\n")
+    connection_id = mcp_connection_id or f"mcp_{instance_id}_{port}"
+    record = make_instance(
+        instance_id=instance_id,
+        engine_type=engine_type,
+        executable_path=str(identity["executable"]),
+        pid=int(identity["pid"]),
+        bridge_port=port,
+        bootstrap_path=str(probe_path),
+        state="ATTACHED",
+    )
+    record.update({
+        "mode": "gui",
+        "ownership": "user_managed",
+        "engine_version": identity.get("product_version"),
+        "workdir": identity.get("cwd"),
+        "identity": identity,
+        "health": health,
+        "probe": probe,
+        "identity_verified": True,
+        "health_verified": True,
+        "execution_verified": True,
+        "identity_fingerprint": identity_fingerprint(
+            identity,
+            instance_id=instance_id,
+            engine_type=engine_type,
+            bridge_port=port,
+        ),
+        "mcp_connection_id": connection_id,
+        "readiness_nonce": nonce,
+        "readiness_nonce_path": str(nonce_path),
+        "evidence_status": "ATTACHED; MCP round trip still required",
+        "started_utc": utc_now(),
+    })
+    validate_document("instance", record)
+    atomic_write_json(root / "instance.json", record)
+    append_audit(
+        project.audit_path,
+        "GUI_INSTANCE_ATTACHED",
+        instance_id=instance_id,
+        pid=int(identity["pid"]),
+        port=port,
+        probe=str(probe_path),
+    )
+    return record
+
+
 def verified_instance_identity(
     project: Project,
     instance_id: str,
@@ -169,8 +290,13 @@ def load_instance(project: Project, instance_id: str) -> dict[str, Any]:
     return record
 
 
-def runtime_for(project: Project, instance_id: str) -> tuple[ConsoleRuntime, dict[str, Any]]:
+def runtime_for(
+    project: Project,
+    instance_id: str,
+) -> tuple[ConsoleRuntime | RegisteredGuiRuntime, dict[str, Any]]:
     record = load_instance(project, instance_id)
+    if str(record["engine_type"]).endswith("_GUI"):
+        return RegisteredGuiRuntime(record), record
     runtime = ConsoleRuntime(
         Path(record["workdir"]),
         dimension=2 if record["engine_type"] == "PFC2D_CONSOLE" else 3,
@@ -204,6 +330,24 @@ def stop_instance(
 ) -> dict[str, Any]:
     require_any_token()  # PR3: process stop may only occur via controlled service
     runtime, record = runtime_for(project, instance_id)
+    if str(record["engine_type"]).endswith("_GUI"):
+        result = runtime.stop(save_model=False, save_name=None, allow_unsaved=True)
+        record.update({
+            "state": "STOPPED",
+            "stopped_utc": utc_now(),
+            "stop_result": result,
+            "evidence_status": "DETACHED; GUI remains user-managed",
+        })
+        validate_document("instance", record)
+        atomic_write_json(instance_dir(project, instance_id) / "instance.json", record)
+        append_audit(
+            project.audit_path,
+            "GUI_INSTANCE_DETACHED",
+            instance_id=instance_id,
+            pid=record.get("pid"),
+            gui_closed=False,
+        )
+        return result
     result = runtime.stop(
         save_model=save_model,
         save_name=save_name,

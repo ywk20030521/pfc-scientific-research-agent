@@ -15,6 +15,7 @@ from typing import Any
 
 from pfc_plugin.runtime import validate_capability_registry
 import mcp_config
+from runtime_python import select_runtime_python
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_CAPABILITY_FIELDS = {
@@ -167,8 +168,9 @@ def _second_host_status() -> dict[str, Any]:
         if not isinstance(report, dict):
             return {"status": "FAIL", "path": str(path), "error": "REPORT_NOT_OBJECT"}
         live_tool_count = None
+        runtime_python = select_runtime_python(ROOT)
         live_tools = subprocess.run(
-            [sys.executable, str(ROOT / "scripts" / "pfc_gateway.py"), "--list-tools"],
+            [str(runtime_python), str(ROOT / "scripts" / "pfc_gateway.py"), "--list-tools"],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -231,6 +233,44 @@ def _installation_status() -> dict[str, Any]:
             "status": "PASS" if installed and identity_match else "NOT_VERIFIED",
         }
 
+    workbuddy_registry = Path.home() / ".workbuddy" / "plugins" / "installed_plugins.json"
+    if workbuddy_registry.is_file():
+        try:
+            registry = _read(workbuddy_registry)
+            plugin_key = "pfc-scientific-research-agent@workbuddy-plugins-local"
+            entries = (registry.get("plugins") or {}).get(plugin_key) or []
+            settings_path = Path.home() / ".workbuddy" / "settings.json"
+            enabled_plugins = (
+                _read(settings_path).get("enabledPlugins", {})
+                if settings_path.is_file()
+                else {}
+            )
+            matches = []
+            for item in entries:
+                install_path = Path(str(item.get("installPath") or ""))
+                manifest_path = install_path / ".workbuddy-plugin" / "plugin.json"
+                if not manifest_path.is_file():
+                    continue
+                manifest = _read(manifest_path)
+                if manifest.get("name") != "pfc-scientific-research-agent":
+                    continue
+                matches.append({
+                    **item,
+                    "enabled": enabled_plugins.get(plugin_key) is True,
+                    "manifest_version": manifest.get("version"),
+                })
+            if matches:
+                enabled = any(item.get("enabled") for item in matches)
+                return {
+                    "mode": "workbuddy_plugin",
+                    "installed": True,
+                    "enabled": enabled,
+                    "matches": matches,
+                    "status": "PASS" if enabled else "NOT_VERIFIED",
+                }
+        except (OSError, ValueError):
+            pass
+
     codex = shutil.which("codex")
     if not codex:
         return {
@@ -276,16 +316,35 @@ def _installation_status() -> dict[str, Any]:
 
 
 def _dependency_status() -> dict[str, Any]:
+    runtime_python = select_runtime_python(ROOT)
     checks: dict[str, Any] = {
         "python": {
             "status": "PASS" if sys.version_info >= (3, 11) else "FAIL",
-            "executable": sys.executable,
-            "version": sys.version.split()[0],
+            "executable": str(runtime_python),
+            "selected_for_runtime": True,
+            "version": runtime_python.version if hasattr(runtime_python, "version") else "UNKNOWN",
         }
     }
+    version_probe = subprocess.run(
+        [str(runtime_python), "-c", "import sys; print(sys.version.split()[0])"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=10,
+    )
+    if version_probe.returncode == 0:
+        checks["python"]["version"] = version_probe.stdout.strip()
+        try:
+            checks["python"]["version_tuple"] = [int(item) for item in checks["python"]["version"].split(".")[:3]]
+            checks["python"]["status"] = "PASS" if tuple(checks["python"]["version_tuple"]) >= (3, 11) else "FAIL"
+        except ValueError:
+            checks["python"]["status"] = "FAIL"
+    else:
+        checks["python"]["status"] = "FAIL"
     module_probe = subprocess.run(
         [
-            sys.executable,
+            str(runtime_python),
             "-c",
             (
                 "import json\n"
@@ -324,7 +383,11 @@ def _dependency_status() -> dict[str, Any]:
         try:
             servers = (_read(mcp_path).get("mcpServers") or {})
             server_names = sorted(servers)
-            mcp_status = "PASS" if server_names == ["pfc-expert"] else "FAIL"
+            mcp_status = (
+                "PASS"
+                if server_names == ["pfc-expert"] and not mcp_errors
+                else "FAIL"
+            )
         except (OSError, ValueError):
             mcp_status = "FAIL"
     checks["mcp_gateway"] = {

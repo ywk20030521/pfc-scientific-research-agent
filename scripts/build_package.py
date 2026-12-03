@@ -29,6 +29,8 @@ TOP_LEVEL_FILES = {
     "uv.lock",
 }
 TOP_LEVEL_DIRS = {
+    ".workbuddy-plugin",
+    "ai.workbuddy",
     "agents",
     "assets",
     "context",

@@ -26,6 +26,10 @@ def _parse_utc(value: Any, name: str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
+def _engine_dimension(engine_type: str) -> int:
+    return 2 if str(engine_type).startswith("PFC2D") else 3
+
+
 def normalize_mcp_output(output: str) -> str:
     """Validate an MCP tool envelope and return the engine-side text.
 
@@ -85,7 +89,7 @@ def make_mcp_evidence(
         "bridge_port": int(runtime.port),
         "instance_id": str(instance["instance_id"]),
         "engine_type": str(instance["engine_type"]),
-        "dimension": 2 if instance["engine_type"] == "PFC2D_CONSOLE" else 3,
+        "dimension": _engine_dimension(str(instance["engine_type"])),
         "engine_version": instance.get("engine_version"),
         "pid": int(identity["pid"]),
         "executable_path": str(Path(identity["executable"]).resolve()),
@@ -170,7 +174,7 @@ def verify_connection(
         "identity_fingerprint": current_fingerprint,
         "mcp_connection_id": str(instance.get("mcp_connection_id") or ""),
         "readiness_nonce": str(instance.get("readiness_nonce") or ""),
-        "dimension": 2 if instance["engine_type"] == "PFC2D_CONSOLE" else 3,
+        "dimension": _engine_dimension(str(instance["engine_type"])),
     }
     for name, expected in comparisons.items():
         actual = evidence.get(name)

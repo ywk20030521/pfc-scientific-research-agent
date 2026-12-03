@@ -19,12 +19,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import _host  # noqa: E402  host-agnostic path discovery
 from pfc_plugin.workflow_integrity import WorkflowIntegrityError  # noqa: E402
 
-DRIVER = _host.driver_file()
-
-
-def build_context() -> str:
+def build_context(workflow_directory: Path | None = None) -> str:
+    directory = workflow_directory or _host.workflow_dir()
     try:
-        data = _host.load_workflow_payload()
+        data = _host.load_workflow_payload(directory)
     except WorkflowIntegrityError as exc:
         return (
             "<PFC_WORKFLOW_IGNITION>\n"
@@ -33,6 +31,7 @@ def build_context() -> str:
             "</PFC_WORKFLOW_IGNITION>" % exc
         )
     if data is not None:
+        driver = _host.driver_file(directory)
         task = data.get("task", {})
         stage = task.get("current_stage", "P1")
         status = task.get("stage_status", {})
@@ -51,7 +50,7 @@ def build_context() -> str:
                 "只有得到用户明确选择 (a) 后，才用 init 新建上下文并立即提出 P1 第一组问题；"
                 "驱动已会自动归档旧状态，但仍不得未经用户同意擅自新建。"
                 "绝不把旧决策当作新任务的决策。\n"
-                "</PFC_WORKFLOW_IGNITION>" % (task.get("research_task_id", "?"), DRIVER)
+                "</PFC_WORKFLOW_IGNITION>" % (task.get("research_task_id", "?"), driver)
             )
         return (
             "<PFC_WORKFLOW_IGNITION>\n"
@@ -62,7 +61,7 @@ def build_context() -> str:
             "阶段状态：%s\n"
             "</PFC_WORKFLOW_IGNITION>"
             % (task.get("research_task_id", "?"), stage, confirmed,
-               "workflow_status" if data.get("canonical") is not None else DRIVER,
+               "workflow_status" if data.get("canonical") is not None else driver,
                json.dumps(status, ensure_ascii=True))
         )
 
@@ -84,7 +83,8 @@ def build_context() -> str:
 
 def main() -> int:
     # Execution marker: proves the host actually ran this SessionStart hook.
-    marker = _host.marker("hook_fired.txt")
+    directory = _host.workflow_dir()
+    marker = _host.marker("hook_fired.txt", directory=directory)
     try:
         marker.write_text("fired\n", encoding="utf-8")
     except OSError:
@@ -92,7 +92,7 @@ def main() -> int:
     payload = {
         "hookSpecificOutput": {
             "hookEventName": "SessionStart",
-            "additionalContext": build_context(),
+            "additionalContext": build_context(directory),
         }
     }
     print(json.dumps(payload, ensure_ascii=True))

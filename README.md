@@ -155,6 +155,12 @@ overrides.
 The generated `mcp.json` registers only `pfc-expert`. The gateway starts upstream
 `itasca-mcp` internally after project-boundary verification; raw
 `itasca_execute_task` / `itasca_execute_code` are never exposed to the Agent.
+Formal HL operations additionally require a signed
+`authorization_credential`. Issue one from a confirmed IT operation permit with
+`execution_credential_issue`; the credential is short-lived and bound to the
+project, operation, model/parameter hashes, run configuration, context version
+and a one-time nonce. A missing, stale, revoked or replayed credential is denied
+before any raw PFC call.
 `adapt_host.py --show/--host/--path` regenerates an absolute binding for a moved
 installation. Root-variable rewriting is rejected.
 
@@ -168,6 +174,18 @@ installation. Root-variable rewriting is rejected.
 | `PFC_PROJECT_ROOTS` | explicit project roots allowed by the execution boundary; use the host path separator | unset |
 | `PFC_INSTALL_ROOT` | Itasca install root (Console discovery) | common install locations auto-detected |
 | `PFC_PLUGIN_PYTHON` | Python used by install scripts and pinned into hook commands | `python` on PATH at install time |
+
+For a user-managed GUI, run the bridge snippet in the PFC GUI, capture a real
+broker probe, and register it without launching a Console:
+
+```powershell
+& "<python>" "<skill>\scripts\headless.py" instance attach `
+  --project "<project>" --dimension 2 --port 9002 `
+  --probe-file "<probe>.json" --instance-id pfc2d_gui_9002
+```
+
+`instance stop` detaches HL references for a GUI instance; it never closes the
+user-owned GUI.
 
 `policies/execution_boundary.json` is the standing authorization boundary.
 Project roots are denied by default; add each external workspace root to
@@ -195,7 +213,7 @@ exits after identity verification.
 This repository intentionally carries two version namespaces:
 
 - **Agent Plugin package version** — `plugin.json` and
-  `.workbuddy-plugin/plugin.json` (`1.1.4`). This is the version shown by the
+  `.workbuddy-plugin/plugin.json` (`1.2.0`). This is the version shown by the
   host plugin manager.
 - **Portable tooling / build-schema version** — `pyproject.toml`,
   `manifest.yaml`, `build_manifest.json` and `CHANGELOG.md` (`1.0.0`). These
@@ -348,3 +366,10 @@ Scientific validation remains `NOT_VERIFIED`; RE M1-M6 formal review and Finding
 modules remain `NOT_IMPLEMENTED`; G1-G6 contract gaps are known and open. A
 generated package is not runtime success, and a fitted model is not a validated
 mechanism. All such statuses are preserved explicitly, never upgraded.
+
+## Community and security
+
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Code of conduct](CODE_OF_CONDUCT.md)
+- [Report a bug](https://github.com/ywk20030521/pfc-scientific-research-agent/issues/new?template=bug_report.yml)

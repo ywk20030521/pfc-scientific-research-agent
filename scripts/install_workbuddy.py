@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import mcp_config
+
 PLUGIN_NAME = "pfc-scientific-research-agent"
 MARKETPLACE_NAME = "workbuddy-plugins-local"
 PLUGIN_KEY = "%s@%s" % (PLUGIN_NAME, MARKETPLACE_NAME)
@@ -175,6 +177,17 @@ class Installer:
         settings.setdefault("enabledPlugins", {})[PLUGIN_KEY] = True
         self.write_json(settings_file, settings)
 
+    def update_mcp_registry(self, python_executable: Path) -> Path:
+        mcp_path = self.config_dir / "mcp.json"
+        config = read_json(mcp_path, {"mcpServers": {}})
+        servers = config.setdefault("mcpServers", {})
+        if not isinstance(servers, dict):
+            raise ValueError("mcpServers must be an object")
+        built = mcp_config.build(self.target, python_executable)
+        servers["pfc-expert"] = built["mcpServers"]["pfc-expert"]
+        self.write_json(mcp_path, config)
+        return mcp_path
+
     def run(self) -> dict[str, Any]:
         self.merge_tree()
         self.update_registries()
@@ -188,6 +201,7 @@ class Installer:
         installed_python = self.target / ".venv" / "Scripts" / "python.exe"
         mcp_python = installed_python if installed_python.is_file() else Path(sys.executable)
         mcp_config.materialize(self.target, mcp_python)
+        global_mcp_path = self.update_mcp_registry(mcp_python)
         binding = hook_config.materialize(self.target, "workbuddy")
         preflight = hook_preflight.preflight(
             self.target, "workbuddy", python_executable=sys.executable
@@ -199,6 +213,7 @@ class Installer:
             "plugin": PLUGIN_KEY,
             "target": str(self.target),
             "marketplace": str(self.marketplace_root),
+            "mcp_registry": str(global_mcp_path),
             "hook_binding": binding,
             "preflight": preflight,
             "changed_count": len(self.changed),

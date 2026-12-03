@@ -22,8 +22,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import _host  # noqa: E402  host-agnostic path discovery
 from pfc_plugin.workflow_integrity import WorkflowIntegrityError  # noqa: E402
 
-LOG = _host.marker("prompt_gate.log")
-
 # Intent markers that mean "this is a research task, not chit-chat".
 RESEARCH_MARKERS = (
     "pfc", "模拟", "仿真", "实验", "试验", "建模", "模型", "标定", "调参",
@@ -32,10 +30,11 @@ RESEARCH_MARKERS = (
 )
 
 
-def _log(line: str) -> None:
+def _log(line: str, *, workflow_directory: Path | None = None) -> None:
     try:
-        LOG.parent.mkdir(parents=True, exist_ok=True)
-        with LOG.open("a", encoding="utf-8", newline="\n") as fh:
+        log = _host.marker("prompt_gate.log", directory=workflow_directory)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8", newline="\n") as fh:
             fh.write(line + "\n")
     except OSError:
         pass
@@ -59,13 +58,18 @@ def extract_prompt(hook_input: dict) -> str:
     return ""
 
 
-def build_gate_message(prompt: str) -> str | None:
+def build_gate_message(
+    prompt: str,
+    *,
+    workflow_directory: Path | None = None,
+) -> str | None:
     """Pure builder. Returns the gate instruction, or None for non-research prompts."""
     if not _is_research(prompt):
         return None
     state = ""
+    directory = workflow_directory or _host.workflow_dir()
     try:
-        payload = _host.load_workflow_payload()
+        payload = _host.load_workflow_payload(directory)
     except WorkflowIntegrityError:
         return (
             "<PFC_PROMPT_GATE>\n"
@@ -96,11 +100,12 @@ def main() -> int:
     except json.JSONDecodeError:
         hook_input = {}
     prompt = extract_prompt(hook_input)
-    msg = build_gate_message(prompt)
-    if msg is None:
+    if not _is_research(prompt):
         print(json.dumps({"decision": "allow"}))
         return 0
-    _log("GATED prompt=%r" % prompt[:80])
+    workflow_directory = _host.workflow_dir()
+    msg = build_gate_message(prompt, workflow_directory=workflow_directory)
+    _log("GATED prompt=%r" % prompt[:80], workflow_directory=workflow_directory)
     print(json.dumps({
         "systemMessage": msg,
         "hookSpecificOutput": {
