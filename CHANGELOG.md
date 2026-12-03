@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.2 - 2026-12-03
+
+- Made the distribution-manifest test build into a temporary directory instead
+  of depending on the Git-ignored `dist/` tree, restoring clean-checkout CI.
+- Upgraded GitHub Actions checkout and setup-python to v7 to remove the
+  Node.js 20 deprecation warnings.
+
 ## 1.2.1 - 2026-12-03
 
 - Isolated workflow discovery to the current or explicitly configured

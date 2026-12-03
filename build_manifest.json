@@ -4,12 +4,12 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 677,
-  "sha256": "sha256:1f9f672b143083db04e13411a95f85e8370eab1322e24ab9586cb4c2db00dbd4",
+  "sha256": "sha256:8f139a463b84844f8599ada78716b0bbde31a94108660a365d5cb70f061ff86a",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
       "size_bytes": 1924,
-      "sha256": "0c5c34c30045c762f1d836e9df8eac4b56ef6e77dfeeb196a79255a5bc2bf5ca"
+      "sha256": "f982ca74acb2adbf0d52aa881dfd10fa2a6e8123224c0f6b7f1fea6171e8a009"
     },
     {
       "path": "agents/openai.yaml",
@@ -38,8 +38,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 8617,
-      "sha256": "21f3a69566d561d59a1beef11a857029072b94c90663682258a0f8b8c5ac2e54"
+      "size_bytes": 8904,
+      "sha256": "d3e44d536c126eca202f82da43d847e9db4d4b2f8bb8ec7a6d9261ec5958e0b6"
     },
     {
       "path": "context/contracts/invocation.schema.json",
@@ -229,7 +229,7 @@
     {
       "path": "plugin.json",
       "size_bytes": 2045,
-      "sha256": "65933d96fdf891c1660b11abee76d158bac744b58efafdf61f4861f946ff0426"
+      "sha256": "a54a905b4e1248cd2695479bdf35c749ccb1548269f686a6cbd5ccfacde0a274"
     },
     {
       "path": "plugin.yaml",
@@ -259,7 +259,7 @@
     {
       "path": "README.md",
       "size_bytes": 17197,
-      "sha256": "8457e8d6d4571f34ea70556b6679a39725d374bb309840b49b4763181d3177b9"
+      "sha256": "99dfe3a6f1b1203cb9781b358761812a2a9b7b0deba7e61e62d44ca48abdc182"
     },
     {
       "path": "scripts/behavior_eval.py",
