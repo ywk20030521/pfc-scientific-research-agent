@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.1 - 2026-12-03
+
+- Isolated workflow discovery to the current or explicitly configured
+  workspace. A legacy plugin-root pointer is now ignored when its target lies
+  outside that workspace.
+- Added `state/decision_ledger.json` as a standard decision-ledger location,
+  with explicit signed-workflow bindings taking priority over path conventions.
+- Split the SV analysis, RE evidence review and conclusion-scope Stop gates by
+  canonical workflow state, and removed instructions that referenced the
+  removed `driver.py`.
+- Exposed the RE technical chain and `NOT_IMPLEMENTED` M1-M6 scientific review
+  as separate machine-readable capability components.
+- Added mandatory `contact method bond` activation to the parallel-bond
+  specimen builder and corrected PFC9 API notes for wall velocity, facet
+  activity codes and geometry-dependent ball packing.
+
 ## 1.2.0 - 2026-12-03
 
 - Made the installer's final doctor check reuse the installed plugin's absolute

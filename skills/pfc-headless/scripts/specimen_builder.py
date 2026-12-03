@@ -107,6 +107,9 @@ def build(cfg: Dict[str, Any]) -> Dict[str, Any]:
     # Bond the settled contact network.
     if cm == "linearpbond":
         lines.append("contact cmat apply")  # install pb on existing contacts
+        lines.append(
+            "contact method bond gap 0.0 range contact type 'ball-ball'"
+        )
     lines.append("cycle 100")  # gentle settle, NO inflation -> contacts stay, bonds intact
     lines.append("# Servo-load: fix lateral+bottom vel=0 via wall.set_vel(); top wall vel_z=-%g" % top_vel)
     lines.append("# CORRECT bond-intact count: c.has_prop('pb_ten') and c.prop('pb_ten') > 0")

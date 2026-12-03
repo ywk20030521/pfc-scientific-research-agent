@@ -42,14 +42,29 @@ STAGE_GATE_TOPICS = {
     "P4": ["绘图授权"],
 }
 
+# Canonical workflow states carry more meaning than the display stage. Keep
+# SV analysis, RE review and conclusion scope as separate decision gates.
+STATE_GATE_TOPICS = {
+    "DATA_READY": ["分析问题", "绘图授权"],
+    "ANALYSIS_READY": ["证据审查"],
+    "EVIDENCE_REVIEW": ["结论范围"],
+}
 
-def _missing_stage_topics(stage: str, confirmed_topics: set[str]) -> list[str]:
+
+def _missing_stage_topics(
+    stage: str,
+    confirmed_topics: set[str],
+    canonical_state: str | None = None,
+) -> list[str]:
     """Compute missing required topics for a stage.
 
     P1/P2 delegate to the readiness checklist (multi-token match); P3/P4 use
     the simple substring match on STAGE_GATE_TOPICS. This keeps one source of
     truth for the 'ask slow' checklist while preserving existing behavior.
     """
+    if canonical_state in STATE_GATE_TOPICS:
+        required = STATE_GATE_TOPICS[canonical_state]
+        return [t for t in required if not any(t in ct for ct in confirmed_topics)]
     if stage in readiness.STAGE_READINESS:
         return readiness.missing_topics(stage, list(confirmed_topics))
     required = STAGE_GATE_TOPICS.get(stage, [])
@@ -179,8 +194,9 @@ def _launch_path_gate(
         "- Console 无头启动：插件自动拉起 console 并启动 bridge，选后立即启动；\n"
         "- GUI 手动启动：你在 2D/3D GUI 输入两行语句并确认连接后再启动；\n"
         "- 同时确认引擎维度 2D 或 3D（必须唯一，不得两者都写）。\n"
-        "用户真实回答后用 driver.py propose/answer 以 topic=%s 入账；"
-        "不得预置或代替用户作答。" % LAUNCH_PATH_TOPIC
+        "用户真实回答后将 topic=%s、status=CONFIRMED 和 user_response "
+        "写入当前项目的 IT 决策账本；不得预置或代替用户作答。"
+        % LAUNCH_PATH_TOPIC
     )
     launch = _decision_content(task, LAUNCH_PATH_TOPIC)
     if launch is None:
@@ -292,7 +308,11 @@ def compute_block(workflow_directory: Path | None = None) -> str | None:
         str(d.get("topic", "")) for d in task.get("decisions", [])
         if d.get("status") == "CONFIRMED"
     }
-    missing = _missing_stage_topics(stage, confirmed_topics)
+    missing = _missing_stage_topics(
+        stage,
+        confirmed_topics,
+        str(task.get("canonical_state") or "") or None,
+    )
 
     if not missing:
         # Scientific decisions satisfied; fall through to the end-of-session
@@ -307,7 +327,7 @@ def compute_block(workflow_directory: Path | None = None) -> str | None:
     return (
         "[PFC 工作流闸门 %s] 本阶段仍缺用户决策：%s。\n"
         "在结束本轮之前，必须用提问工具向用户提出这些问题并等待其真实回答；"
-        "不得预置、推断或代替用户作答。问题确认后用 driver.py propose/answer 入账。%s\n"
+        "不得预置、推断或代替用户作答。问题确认后写入当前项目的 IT 决策账本。%s\n"
         "注意：这是工作流枢纽，不是可选项。"
         % (stage, "、".join(missing), slow_note)
     )

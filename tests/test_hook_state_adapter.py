@@ -46,6 +46,57 @@ class HookStateAdapterTests(unittest.TestCase):
         self.assertEqual(payload["task"]["current_stage"], "P1")
         self.assertEqual(payload["task"]["canonical_state"], "PROJECT_READY")
 
+    def test_global_pointer_cannot_cross_workspace_boundary(self) -> None:
+        first = Path(tempfile.mkdtemp()) / "pfc_workflow"
+        second = Path(tempfile.mkdtemp()) / "pfc_workflow"
+        WorkflowStore(first, project_id="first", root=ROOT).create()
+        WorkflowStore(second, project_id="second", root=ROOT).create()
+        installed = Path(tempfile.mkdtemp())
+        (installed / _host.REF_FILENAME).write_text(
+            json.dumps({"workflow_dir": str(first)}),
+            encoding="utf-8",
+        )
+        previous = Path.cwd()
+        try:
+            os.chdir(second.parent)
+            with mock.patch.object(_host, "plugin_root", return_value=installed):
+                resolved = _host.workflow_dir()
+        finally:
+            os.chdir(previous)
+        self.assertEqual(resolved, second.resolve())
+
+    def test_workflow_pointer_is_written_inside_workspace(self) -> None:
+        workspace = Path(tempfile.mkdtemp())
+        workflow = workspace / "pfc_workflow"
+        WorkflowStore(workflow, project_id="p1", root=ROOT).create()
+        installed = Path(tempfile.mkdtemp())
+        with mock.patch.object(_host, "plugin_root", return_value=installed):
+            _host.write_ref(workflow)
+        pointer = workspace / _host.REF_FILENAME
+        self.assertTrue(pointer.is_file())
+        self.assertFalse((installed / _host.REF_FILENAME).exists())
+        payload = json.loads(pointer.read_text(encoding="utf-8"))
+        self.assertEqual(Path(payload["workflow_dir"]), workflow.resolve())
+        self.assertEqual(Path(payload["workspace_dir"]), workspace.resolve())
+
+    def test_legacy_global_pointer_works_inside_same_workspace(self) -> None:
+        workspace = Path(tempfile.mkdtemp())
+        workflow = workspace / "pfc_workflow"
+        WorkflowStore(workflow, project_id="p1", root=ROOT).create()
+        installed = Path(tempfile.mkdtemp())
+        (installed / _host.REF_FILENAME).write_text(
+            json.dumps({"workflow_dir": str(workflow)}),
+            encoding="utf-8",
+        )
+        previous = Path.cwd()
+        try:
+            os.chdir(workspace)
+            with mock.patch.object(_host, "plugin_root", return_value=installed):
+                resolved = _host.workflow_dir()
+        finally:
+            os.chdir(previous)
+        self.assertEqual(resolved, workflow.resolve())
+
     def test_legacy_task_view_cannot_shadow_signed_workflow(self) -> None:
         state_dir = Path(tempfile.mkdtemp())
         store = WorkflowStore(state_dir, project_id="p1", root=ROOT)
@@ -106,6 +157,199 @@ class HookStateAdapterTests(unittest.TestCase):
             Path(payload["task"]["decision_ledger"]).resolve(),
             ledger.resolve(),
         )
+
+    def test_canonical_state_merges_decisions_from_state_ledger(self) -> None:
+        state_dir = Path(tempfile.mkdtemp())
+        store = WorkflowStore(state_dir, project_id="p1", root=ROOT)
+        store.create()
+        ledger = state_dir / "state" / "decision_ledger.json"
+        ledger.parent.mkdir()
+        ledger.write_text(
+            json.dumps({
+                "research_task": {
+                    "decisions": [{
+                        "topic": "强度目标",
+                        "status": "CONFIRMED",
+                        "user_response": {
+                            "content": "nominal 冻结",
+                            "confirmed": True,
+                        },
+                    }]
+                }
+            }, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        payload = _host.load_workflow_payload(state_dir)
+        self.assertEqual(len(payload["task"]["decisions"]), 1)
+        self.assertEqual(
+            Path(payload["task"]["decision_ledger"]).resolve(),
+            ledger.resolve(),
+        )
+
+    def test_explicit_decision_ledger_binding_has_priority(self) -> None:
+        state_dir = Path(tempfile.mkdtemp())
+        store = WorkflowStore(state_dir, project_id="p1", root=ROOT)
+        store.create()
+        explicit = state_dir / "explicit_decisions.json"
+        explicit.write_text(
+            json.dumps({
+                "research_task": {
+                    "decisions": [{
+                        "topic": "显式账本",
+                        "status": "CONFIRMED",
+                        "user_response": {"content": "explicit"},
+                    }]
+                }
+            }),
+            encoding="utf-8",
+        )
+        default = state_dir / "state" / "decision_ledger.json"
+        default.parent.mkdir()
+        default.write_text(
+            json.dumps({
+                "research_task": {
+                    "decisions": [{
+                        "topic": "默认账本",
+                        "status": "CONFIRMED",
+                        "user_response": {"content": "default"},
+                    }]
+                }
+            }),
+            encoding="utf-8",
+        )
+        store.bind_object(
+            object_type="decision_ledger",
+            object_ref=str(explicit),
+        )
+        payload = _host.load_workflow_payload(state_dir)
+        self.assertEqual(payload["task"]["decisions"][0]["topic"], "显式账本")
+        self.assertEqual(
+            Path(payload["task"]["decision_ledger"]).resolve(),
+            explicit.resolve(),
+        )
+
+    def test_state_ledger_satisfies_confirmed_p2_topics(self) -> None:
+        state_dir = Path(tempfile.mkdtemp())
+        object_path = state_dir / "research_object.json"
+        object_path.write_text("{}", encoding="utf-8")
+        store = WorkflowStore(state_dir, project_id="p1", root=ROOT)
+        store.create()
+        for object_type in (
+            "research_question",
+            "hypothesis",
+            "evidence_requirements",
+            "calibration_plan",
+        ):
+            store.bind_object(
+                object_type=object_type,
+                object_ref=str(object_path),
+            )
+        store.advance("RESEARCH_PLANNING")
+        store.advance("CALIBRATION_READY")
+        decisions = [
+            {
+                "topic": topic,
+                "status": "CONFIRMED",
+                "user_response": {"content": "confirmed"},
+            }
+            for _, tokens in stop_guard.readiness.required_tokens("P2")
+            for topic in [tokens[0]]
+        ]
+        ledger = state_dir / "state" / "decision_ledger.json"
+        ledger.parent.mkdir()
+        ledger.write_text(
+            json.dumps({"research_task": {"decisions": decisions}}),
+            encoding="utf-8",
+        )
+        payload = _host.load_workflow_payload(state_dir)
+        confirmed = {
+            decision["topic"]
+            for decision in payload["task"]["decisions"]
+            if decision["status"] == "CONFIRMED"
+        }
+        self.assertEqual(
+            stop_guard._missing_stage_topics("P2", confirmed),
+            [],
+        )
+
+    def test_sv_and_re_states_have_distinct_decision_gates(self) -> None:
+        cases = (
+            ("DATA_READY", ("分析问题", "绘图授权")),
+            ("ANALYSIS_READY", ("证据审查",)),
+            ("EVIDENCE_REVIEW", ("结论范围",)),
+        )
+        for canonical_state, expected_topics in cases:
+            with self.subTest(canonical_state=canonical_state):
+                payload = {
+                    "task": {
+                        "current_stage": "P4",
+                        "stage_status": {"P4": "ACTIVE"},
+                        "canonical_state": canonical_state,
+                        "gate_eligible": True,
+                        "decisions": [],
+                    }
+                }
+                with mock.patch.object(
+                    _host,
+                    "load_workflow_payload",
+                    return_value=payload,
+                ), mock.patch.object(
+                    stop_guard,
+                    "_bridge_gate",
+                    return_value=None,
+                ):
+                    question = stop_guard.compute_block(Path(tempfile.mkdtemp()))
+                self.assertIsNotNone(question)
+                for topic in expected_topics:
+                    self.assertIn(topic, question)
+                confirmed_payload = {
+                    "task": {
+                        **payload["task"],
+                        "decisions": [
+                            {
+                                "topic": topic,
+                                "status": "CONFIRMED",
+                                "user_response": {"content": "confirmed"},
+                            }
+                            for topic in expected_topics
+                        ],
+                    }
+                }
+                with mock.patch.object(
+                    _host,
+                    "load_workflow_payload",
+                    return_value=confirmed_payload,
+                ), mock.patch.object(
+                    stop_guard,
+                    "_bridge_gate",
+                    return_value=None,
+                ):
+                    allowed = stop_guard.compute_block(Path(tempfile.mkdtemp()))
+                self.assertIsNone(allowed)
+
+    def test_gate_does_not_reference_removed_driver(self) -> None:
+        payload = {
+            "task": {
+                "current_stage": "P2",
+                "stage_status": {"P2": "ACTIVE"},
+                "canonical_state": "CALIBRATION_READY",
+                "gate_eligible": True,
+                "decisions": [],
+            }
+        }
+        with mock.patch.object(
+            _host,
+            "load_workflow_payload",
+            return_value=payload,
+        ), mock.patch.object(
+            stop_guard,
+            "_bridge_gate",
+            return_value=None,
+        ):
+            question = stop_guard.compute_block(Path(tempfile.mkdtemp()))
+        self.assertIsNotNone(question)
+        self.assertNotIn("driver.py", question)
+        self.assertIn("IT 决策账本", question)
 
     def test_bridge_probe_scans_configured_external_project(self) -> None:
         workspace = Path(tempfile.mkdtemp())

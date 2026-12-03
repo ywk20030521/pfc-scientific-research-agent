@@ -166,6 +166,50 @@ def validate_capability_registry(registry: dict[str, Any]) -> list[str]:
             issues.append(
                 f"{capability_id}: invalid real_environment_status {real_status!r}"
             )
+        components = item.get("components")
+        if components is not None:
+            if not isinstance(components, list) or not components:
+                issues.append(f"{capability_id}: components must be a non-empty list")
+            else:
+                component_ids: list[str] = []
+                for component in components:
+                    if not isinstance(component, dict):
+                        issues.append(
+                            f"{capability_id}: component entry is not an object"
+                        )
+                        continue
+                    component_id = str(component.get("id") or "")
+                    component_ids.append(component_id)
+                    if not component_id:
+                        issues.append(
+                            f"{capability_id}: component is missing id"
+                        )
+                    component_status = str(
+                        component.get("implementation_status") or ""
+                    )
+                    component_verification = str(
+                        component.get("verification_level") or ""
+                    )
+                    if component_status not in CAPABILITY_STATUSES:
+                        issues.append(
+                            f"{capability_id}/{component_id}: "
+                            f"invalid implementation_status {component_status!r}"
+                        )
+                    if component_verification not in CAPABILITY_STATUSES:
+                        issues.append(
+                            f"{capability_id}/{component_id}: "
+                            f"invalid verification_level "
+                            f"{component_verification!r}"
+                        )
+                if len(component_ids) != len(set(component_ids)):
+                    issues.append(
+                        f"{capability_id}: duplicate component ids"
+                    )
+        elif capability_id == "re.evidence":
+            issues.append(
+                "re.evidence: components are required to separate the "
+                "technical chain from NOT_IMPLEMENTED M1-M6 review"
+            )
         skill_ref = item.get("skill")
         if skill_ref:
             skill_path = root / str(skill_ref) / "SKILL.md"

@@ -132,6 +132,26 @@
         "re.provenance.link",
         "re.technical_validation"
       ],
+      "components": [
+        {
+          "id": "re.technical_chain",
+          "name": "Research protocol and technical evidence chain",
+          "implementation_status": "IMPLEMENTED",
+          "verification_level": "TESTED",
+          "supported_operations": [
+            "re.object.register",
+            "re.ledger.validate",
+            "re.provenance.link"
+          ]
+        },
+        {
+          "id": "re.m1_m6_review",
+          "name": "M1-M6 scientific review and Finding synthesis",
+          "implementation_status": "NOT_IMPLEMENTED",
+          "verification_level": "NOT_VERIFIED",
+          "supported_operations": []
+        }
+      ],
       "required_dependencies": [
         "python",
         "pfc-headless delivery",

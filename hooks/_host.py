@@ -7,8 +7,10 @@ specific host, a specific machine, or a specific session directory.
 Resolution order (first hit wins):
     1. Explicit override:  PFC_WORKFLOW_DIR
        (canonical workflows/*.json, or legacy state/ + driver.py)
-    2. Pointer file:       <plugin_root>/.pfc_workflow_ref.json  (written by driver.py)
-    3. Bounded search under a set of host/workspace roots
+    2. Current/host workspace roots, each checked for a workspace-local
+       .pfc_workflow_ref.json and a depth-limited pfc_workflow directory
+    3. Legacy plugin-root pointer, but only when it points inside one of those
+       workspace roots
     4. Legacy hard-coded path (kept solely for backwards compatibility)
 
 Additionally exposes plugin_root() so runtime state discovery never depends on
@@ -37,7 +39,11 @@ REF_FILENAME = ".pfc_workflow_ref.json"
 # Directory name we look for during bounded discovery.
 _WORKFLOW_DIRNAME = "pfc_workflow"
 _SEARCH_DEPTH = 4
-_DECISION_LEDGER_NAMES = ("p1_decisions.json", "decisions.json")
+_DECISION_LEDGER_NAMES = (
+    "decision_ledger.json",
+    "p1_decisions.json",
+    "decisions.json",
+)
 _NON_GATE_STATES = {
     "BLOCKED",
     "FAILED",
@@ -88,7 +94,6 @@ def _canonical_workflow_files(path: Path) -> list[Path]:
 def _env_roots() -> list[Path]:
     """Workspace/host roots supplied by the environment, if any."""
     names = (
-        "PFC_WORKFLOW_DIR",
         "CODEBUDDY_PROJECT_DIR",
         "CLAUDE_PROJECT_DIR",
         "CODEX_PROJECT_DIR",
@@ -103,10 +108,38 @@ def _env_roots() -> list[Path]:
                 roots.append(Path(value).expanduser())
             except (OSError, ValueError):
                 continue
+    for value in os.environ.get("PFC_PROJECT_ROOTS", "").split(os.pathsep):
+        value = value.strip()
+        if value:
+            try:
+                roots.append(Path(value).expanduser())
+            except (OSError, ValueError):
+                continue
     roots.append(Path.cwd())
-    roots.append(plugin_root())
-    roots.append(Path.home())
     return roots
+
+
+def _is_within(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _read_ref(ref_path: Path, *, workspace_root: Path | None = None) -> Path | None:
+    if not ref_path.is_file():
+        return None
+    try:
+        payload = json.loads(ref_path.read_text(encoding="utf-8"))
+        pointed = Path(str(payload.get("workflow_dir", ""))).expanduser()
+        if not pointed or not _valid_workflow_dir(pointed):
+            return None
+        if workspace_root is not None and not _is_within(pointed, workspace_root):
+            return None
+        return pointed.resolve()
+    except (OSError, json.JSONDecodeError, ValueError):
+        return None
 
 
 def _bounded_find(base: Path) -> Path | None:
@@ -146,20 +179,11 @@ def workflow_dir() -> Path:
         if _valid_workflow_dir(candidate):
             return candidate.resolve()
 
-    # 2. Pointer file written by driver.py on every save.
-    ref_path = plugin_root() / REF_FILENAME
-    if ref_path.is_file():
-        try:
-            payload = json.loads(ref_path.read_text(encoding="utf-8"))
-            pointed = Path(str(payload.get("workflow_dir", ""))).expanduser()
-            if pointed and _valid_workflow_dir(pointed):
-                return pointed.resolve()
-        except (OSError, json.JSONDecodeError, ValueError):
-            pass
-
-    # 3. Bounded discovery across all known roots (de-duplicated).
+    # 2. Resolve only inside current/host workspace roots. A plugin-root global
+    # pointer must never decide which conversation owns the workflow.
     seen: set[str] = set()
-    for root in _env_roots():
+    roots = _env_roots()
+    for root in roots:
         try:
             key = str(root.resolve())
         except OSError:
@@ -167,9 +191,24 @@ def workflow_dir() -> Path:
         if key in seen:
             continue
         seen.add(key)
+        pointed = _read_ref(
+            root / REF_FILENAME,
+            workspace_root=root,
+        )
+        if pointed is not None:
+            return pointed
         found = _bounded_find(root)
         if found:
             return found.resolve()
+
+    # 3. Legacy plugin-root pointer. Retain it only when its target is inside
+    # one of the explicitly configured/current workspace roots.
+    legacy_pointer = _read_ref(plugin_root() / REF_FILENAME)
+    if legacy_pointer is not None and any(
+        _is_within(legacy_pointer, root)
+        for root in roots
+    ):
+        return legacy_pointer
 
     # 4. Optional legacy fallback (backwards compatibility only).
     if LEGACY_WORKFLOW_DIR and _valid_legacy_workflow_dir(LEGACY_WORKFLOW_DIR):
@@ -213,6 +252,7 @@ def _decision_ledger_task(
             ref = value.get("resolved_path") or value.get("object_ref")
             if ref and Path(str(ref)).name in _DECISION_LEDGER_NAMES:
                 candidates.append(Path(str(ref)).expanduser())
+    candidates.append(directory / "state" / "decision_ledger.json")
     candidates.extend(directory / name for name in _DECISION_LEDGER_NAMES)
 
     seen: set[str] = set()
@@ -329,16 +369,29 @@ def load_workflow_payload(directory: Path | None = None) -> dict[str, object] | 
     }
 
 
-def write_ref(target_dir: Path) -> None:
-    """Persist the resolved workflow dir so future hooks skip discovery.
+def write_ref(target_dir: Path, *, workspace_dir: Path | None = None) -> None:
+    """Persist a workspace-scoped workflow pointer.
 
-    Called by driver.py after each save. Best-effort: a failed write only means
-    hooks fall back to bounded discovery, never a workflow failure.
+    The pointer lives beside the project workspace, never in the shared plugin
+    root. Best-effort: a failed write only means hooks fall back to bounded
+    discovery, never a workflow failure.
     """
-    ref_path = plugin_root() / REF_FILENAME
+    target = Path(target_dir).resolve()
+    workspace = (
+        Path(workspace_dir).resolve()
+        if workspace_dir is not None
+        else target.parent
+    )
+    ref_path = workspace / REF_FILENAME
     try:
         ref_path.write_text(
-            json.dumps({"workflow_dir": str(Path(target_dir).resolve())}, ensure_ascii=False),
+            json.dumps(
+                {
+                    "workflow_dir": str(target),
+                    "workspace_dir": str(workspace),
+                },
+                ensure_ascii=False,
+            ),
             encoding="utf-8",
             newline="\n",
         )
@@ -349,5 +402,6 @@ def write_ref(target_dir: Path) -> None:
 def iter_resolved() -> Iterable[tuple[str, Path]]:
     """Diagnostic helper: list every resolution source and its path."""
     yield ("env:PFC_WORKFLOW_DIR", Path(os.environ.get("PFC_WORKFLOW_DIR", "")));
-    yield ("pointer", plugin_root() / REF_FILENAME)
+    yield ("workspace-pointer", Path.cwd() / REF_FILENAME)
+    yield ("legacy-plugin-pointer", plugin_root() / REF_FILENAME)
     yield ("legacy", LEGACY_WORKFLOW_DIR)

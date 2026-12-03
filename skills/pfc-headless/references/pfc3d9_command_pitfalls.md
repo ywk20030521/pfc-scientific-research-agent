@@ -1,12 +1,9 @@
-# PFC3D 9.0 Command Pitfalls (verified live 2026-11-30)
+# PFC3D 9.0 Command and API Pitfalls
 
-This reference records command/API facts verified against a **real PFC3D 9.0 GUI
-engine** (`pfc3d9_gui.exe`, embedded Python 3.10.5, bridge 0.6.17) during the
-freeze-thaw DEM end-to-end test. They are the correct spellings/usages to use in
-HL modelling templates and in any agent-authored PFC3D command. Each entry
-records the WRONG form that was actually observed to fail, so it can be avoided.
-`NOT_VERIFIED` does not apply: these were reproduced live, but they are software
-command facts, not scientific validation.
+This reference combines live observations from a **real PFC3D 9.0 GUI engine**
+(`pfc3d9_gui.exe`, embedded Python 3.10.5, bridge 0.6.17) with checks against
+the PFC 9.0 command and Python API documentation. These are software usage
+facts, not scientific validation.
 
 ## 1. parallel-bond friction angle is `pb_fa`, not `pb_fric` (BUG-002)
 
@@ -68,7 +65,11 @@ CORRECT (verified to build a stable bonded specimen):
 4. Place walls matched to the ACTUAL specimen extents: top face at
    `z_max(ball centers) + r`, bottom at `z_min - r` (read via `ballarray.pos()`).
 5. `contact cmat default model linearpbond ...`; `contact cmat apply` on
-   existing contacts — bond the settled contact network.
+   existing contacts, then activate the bond:
+   ```
+   contact method bond gap 0.0 range contact type 'ball-ball'
+   ```
+   `contact cmat apply` alone assigns the model but does not create bonds.
 6. Gentle settle (`cycle ~100`) with NO inflation; contact count stays/grows,
    bonds stay intact.
 7. Only then servo-load: fix lateral + bottom wall velocities to 0
@@ -80,7 +81,8 @@ Key: the loading plate must touch the specimen top; a gap means zero load.
 
 - `model large-strain on|off` MUST be set explicitly before `cycle`; older
   builds defaulted it. Without it: `ValueError: Strain calculation mode is not specified`.
-- `wall fix` command does not exist. Use Python `wall.set_vel()`, `wall.set_spin()`.
+- `wall fix` command does not exist. Use Python `wall.set_vel()` and
+  `wall.set_spin()`.
 - `ballarray` has no `pos_x`/`pos_y`/`pos_z`; use `ballarray.pos()[:, i]`.
 - Wall names from `wall generate ... name 'X' box ...` are `XBottom`, `XTop`,
   `XLeft`, `XRight`, `XFront`, `XBack`; wall names must be quoted in the command.
@@ -92,3 +94,29 @@ A 0.5 m/s top-wall velocity produced a monotonically rising stress (242 MPa)
 with no bond failure — a rate effect, not a valid UCS. For quantitative UCS use
 a quasi-static rate and a proper failure criterion; do NOT report such peak
 stress as a material strength. This is a scientific-caveat note, not a pass.
+
+## 7. Bond activation and Python API signatures
+
+- `contact cmat apply` assigns the contact model. To activate a parallel bond,
+  follow it with:
+  ```
+  contact method bond gap 0.0 range contact type 'ball-ball'
+  ```
+- `wall.set_vel(value: vec)` accepts one vector. Use
+  `wall.set_vel((x, y))`; two separate scalar arguments are not part of the
+  PFC 9.0 Python API.
+- `Facet.active()` and `Facet.set_active()` use activity codes:
+  `0 = both sides active`, `1 = top side active`, `-1 = bottom side active`,
+  and `2 = neither side active`. Do not interpret `0` as inactive.
+- `wall generate` accepts `id` and `name` as keywords that must precede the
+  shape and its sub-keywords. They are not positional arguments to
+  `wall create ... vertices`.
+
+## 8. Ball generation capacity is geometry-dependent
+
+PFC has no fixed maximum ball count for `ball generate`. The feasible count
+depends on specimen volume, radius distribution, target porosity and packing
+geometry. A non-overlapping `ball generate` can fail for one dense
+configuration while `ball distribute` plus controlled overlap relaxation is
+appropriate for another. Treat any observed count as a scenario result, not an
+engine-wide limit.

@@ -213,7 +213,7 @@ exits after identity verification.
 This repository intentionally carries two version namespaces:
 
 - **Agent Plugin package version** — `plugin.json` and
-  `.workbuddy-plugin/plugin.json` (`1.2.0`). This is the version shown by the
+  `.workbuddy-plugin/plugin.json` (`1.2.1`). This is the version shown by the
   host plugin manager.
 - **Portable tooling / build-schema version** — `pyproject.toml`,
   `manifest.yaml`, `build_manifest.json` and `CHANGELOG.md` (`1.0.0`). These
