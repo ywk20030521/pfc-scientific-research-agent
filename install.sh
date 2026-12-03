@@ -184,7 +184,16 @@ case "$HOST" in
       WB_ARGS+=(--force)
     fi
     "$PYTHON" "$PLUGIN_ROOT/scripts/install_workbuddy.py" "${WB_ARGS[@]}"
-    HOOK_LAYOUT_ROOT="${WORKBUDDY_CONFIG_DIR:-$HOME/.workbuddy}/plugins/marketplaces/workbuddy-plugins-local/pfc-scientific-research-agent"
+    FINALIZE="$("$PYTHON" "$PLUGIN_ROOT/scripts/finalize_host_hooks.py" \
+      --host workbuddy \
+      --config-root "${WORKBUDDY_CONFIG_DIR:-$HOME/.workbuddy}")"
+    if ! printf '%s\n' "$FINALIZE" | grep -q "\"status\": \"PASS\""; then
+      echo "$FINALIZE" >&2
+      echo "ERROR: WorkBuddy hook finalization failed." >&2
+      exit 1
+    fi
+    HOOK_LAYOUT_ROOT="$(printf '%s\n' "$FINALIZE" | "$PYTHON" -c \
+      'import json,sys; print(json.load(sys.stdin)["layout_root"])')"
     HOOK_HOST="workbuddy"
     ;;
   zcode)
@@ -209,6 +218,7 @@ if [[ -n "$HOOK_LAYOUT_ROOT" && -f "$HOOK_LAYOUT_ROOT/scripts/plugin_status.py" 
     PYTHON="$HOOK_LAYOUT_ROOT/.venv/bin/python"
   fi
 fi
+export PFC_PLUGIN_PYTHON="$PYTHON"
 DOCTOR_EXIT=1
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
   "$PYTHON" "$DOCTOR_SCRIPT" doctor

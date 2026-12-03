@@ -1,15 +1,41 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 import tempfile
 import unittest
+import venv
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from install_workbuddy import Installer  # noqa: E402
+
+
+def make_stage(parent: Path) -> Path:
+    stage = parent / "stage"
+    stage.mkdir(parents=True)
+    shutil.copytree(
+        ROOT / "hooks",
+        stage / "hooks",
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
+    shutil.copytree(
+        ROOT / "scripts",
+        stage / "scripts",
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
+    shutil.copy2(ROOT / "plugin.json", stage / "plugin.json")
+    shutil.copy2(ROOT / "capabilities.json", stage / "capabilities.json")
+    manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    (stage / ".workbuddy-plugin").mkdir()
+    (stage / ".workbuddy-plugin" / "plugin.json").write_text(
+        json.dumps(manifest, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    return stage
 
 
 class WorkBuddyInstallTests(unittest.TestCase):
@@ -51,6 +77,49 @@ class WorkBuddyInstallTests(unittest.TestCase):
                 Path(gateway["cwd"]).resolve(),
                 installer.target.resolve(),
             )
+
+    def test_installer_binds_hooks_to_the_installed_plugin_runtime(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            stage = make_stage(base)
+            config_dir = base / "workbuddy-home"
+            target = (
+                config_dir
+                / "plugins"
+                / "marketplaces"
+                / "workbuddy-plugins-local"
+                / "pfc-scientific-research-agent"
+            )
+            target.mkdir(parents=True)
+            venv.EnvBuilder(with_pip=False).create(target / ".venv")
+            target_python = target / ".venv" / "Scripts" / "python.exe"
+            if not target_python.is_file():
+                target_python = target / ".venv" / "bin" / "python"
+
+            installer = Installer(stage, config_dir, force=True)
+            report = installer.run()
+
+            self.assertEqual(
+                Path(report["python_executable"]).resolve(),
+                target_python.resolve(),
+            )
+            hooks = (target / "hooks" / "hooks.json").read_text(encoding="utf-8")
+            record = (target / "hooks" / ".pfc_hook_install.json").read_text(
+                encoding="utf-8"
+            )
+            self.assertNotIn(str(ROOT.resolve()), hooks)
+            self.assertNotIn(str(ROOT.resolve()), record)
+            self.assertIn(target_python.resolve().as_posix(), hooks)
+            self.assertEqual(report["preflight"]["status"], "PASS")
+
+    def test_install_scripts_finalize_workbuddy_hooks(self) -> None:
+        powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
+        shell = (ROOT / "install.sh").read_text(encoding="utf-8")
+        self.assertIn("--host workbuddy --config-root $WorkbuddyConfigDir", powershell)
+        self.assertIn("--host workbuddy", shell)
+        self.assertIn("finalize_host_hooks.py", shell)
+        self.assertIn("$env:PFC_PLUGIN_PYTHON = $pythonPath", powershell)
+        self.assertIn('export PFC_PLUGIN_PYTHON="$PYTHON"', shell)
 
 
 if __name__ == "__main__":

@@ -4,17 +4,17 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 677,
-  "sha256": "sha256:d1d1cd6f6c24bb6cf7a4c6ea9c00c121f6577a6a5bc9eefe139b2f2651491560",
+  "sha256": "sha256:0a60694ddac3e21fb13b5bb6513fa07dc7f4df0533d52e7d08db2e96255b72bd",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
       "size_bytes": 1924,
-      "sha256": "f982ca74acb2adbf0d52aa881dfd10fa2a6e8123224c0f6b7f1fea6171e8a009"
+      "sha256": "34eab637ef3801fbeaa5efeb2f6446acaa12947fe5bfb0ae2c8c66af92217e63"
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 9038,
-      "sha256": "7aa83a90eeca71484369d83d6210704d8b9336997fd015c62fca03ea5f6a6a58"
+      "size_bytes": 9519,
+      "sha256": "7818f5a6e25919c81455eba7833cdcb90cb7dabb7b6f45084b499f6e94e09be1"
     },
     {
       "path": "LICENSE",
@@ -24,7 +24,7 @@
     {
       "path": "README.md",
       "size_bytes": 17494,
-      "sha256": "8e3264c29f40f644cbc4a2d1d283905852ab3dfa88b04192aa719f8010ab7a7e"
+      "sha256": "1de383be8e81bd556887ab859c672addae597eec389213b0b9259549af906c4e"
     },
     {
       "path": "SKILL.md",
@@ -208,13 +208,13 @@
     },
     {
       "path": "install.ps1",
-      "size_bytes": 11822,
-      "sha256": "77845ff9ca9882287659fb827167d231e1ae3579a22fca661a4c5b7c8e611e02"
+      "size_bytes": 12143,
+      "sha256": "602e8ef0574feffdb89e02b6b43e772897c9e033be8c75a3bc1fc9fe5002ffc7"
     },
     {
       "path": "install.sh",
-      "size_bytes": 8774,
-      "sha256": "b0644d6a839696d46e5d2a917676a7dbc31c4e038a4e74c01cd12c373c8cda78"
+      "size_bytes": 9152,
+      "sha256": "933ddc2d05d97dc441099ddf631f36e7d3b94cc49f7540b19f257805d314f73e"
     },
     {
       "path": "knowledge/README.md",
@@ -239,7 +239,7 @@
     {
       "path": "plugin.json",
       "size_bytes": 2045,
-      "sha256": "a54a905b4e1248cd2695479bdf35c749ccb1548269f686a6cbd5ccfacde0a274"
+      "sha256": "f3d715088b76c590eb7bd5544f7ceabfcb6678bcb579a9167e983701ab57a394"
     },
     {
       "path": "plugin.yaml",
@@ -318,8 +318,8 @@
     },
     {
       "path": "scripts/install_workbuddy.py",
-      "size_bytes": 9916,
-      "sha256": "4331baacc9b75d7c7bcbd891100cad083269050afea6f5dc3c078ee554e0f3fe"
+      "size_bytes": 10195,
+      "sha256": "11b4ca0455251ee0f7235be6b2cceabbe895ed7904ab92f3e8a186786393c808"
     },
     {
       "path": "scripts/issue_execution_credential.py",

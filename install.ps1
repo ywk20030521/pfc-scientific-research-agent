@@ -228,7 +228,12 @@ switch ($TargetHost) {
     if ($Force) { $workbuddyArgs += "--force" }
     & $pythonPath (Join-Path $pluginRoot "scripts\install_workbuddy.py") @workbuddyArgs
     if ($LASTEXITCODE -ne 0) { throw "WorkBuddy installation failed." }
-    $hookLayoutRoot = Join-Path $WorkbuddyConfigDir "plugins\marketplaces\workbuddy-plugins-local\$pluginName"
+    $finalizeJson = & $pythonPath (Join-Path $pluginRoot "scripts\finalize_host_hooks.py") `
+      --host workbuddy --config-root $WorkbuddyConfigDir
+    if ($LASTEXITCODE -ne 0) { throw "WorkBuddy hook finalization failed." }
+    $finalize = $finalizeJson | ConvertFrom-Json
+    Write-Output "  Verified hook binding -> $($finalize.layout_root)"
+    $hookLayoutRoot = $finalize.layout_root
     $hookHost = "workbuddy"
   }
   "zcode" {
@@ -250,6 +255,7 @@ if ($hookLayoutRoot -and
   $installedPython = Join-Path $hookLayoutRoot ".venv\Scripts\python.exe"
   if (Test-Path -LiteralPath $installedPython) {
     $pythonPath = $installedPython
+    $env:PFC_PLUGIN_PYTHON = $pythonPath
   }
 }
 $doctorExit = 1

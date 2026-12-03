@@ -197,14 +197,24 @@ class Installer:
         import hook_config  # type: ignore  # noqa: PLC0415
         import hook_preflight  # type: ignore  # noqa: PLC0415
         import mcp_config  # type: ignore  # noqa: PLC0415
+        import finalize_host_hooks  # type: ignore  # noqa: PLC0415
 
-        installed_python = self.target / ".venv" / "Scripts" / "python.exe"
-        mcp_python = installed_python if installed_python.is_file() else Path(sys.executable)
-        mcp_config.materialize(self.target, mcp_python)
-        global_mcp_path = self.update_mcp_registry(mcp_python)
-        binding = hook_config.materialize(self.target, "workbuddy")
+        installed_python = finalize_host_hooks.installed_python(self.target)
+        runtime_python = finalize_host_hooks.runtime_python(
+            self.target,
+            str(installed_python),
+        )
+        mcp_config.materialize(self.target, runtime_python)
+        global_mcp_path = self.update_mcp_registry(runtime_python)
+        binding = hook_config.materialize(
+            self.target,
+            "workbuddy",
+            python_executable=runtime_python,
+        )
         preflight = hook_preflight.preflight(
-            self.target, "workbuddy", python_executable=sys.executable
+            self.target,
+            "workbuddy",
+            python_executable=str(runtime_python),
         )
         if preflight.get("status") != "PASS":
             raise RuntimeError("WorkBuddy hook preflight failed")
@@ -214,6 +224,7 @@ class Installer:
             "target": str(self.target),
             "marketplace": str(self.marketplace_root),
             "mcp_registry": str(global_mcp_path),
+            "python_executable": str(runtime_python),
             "hook_binding": binding,
             "preflight": preflight,
             "changed_count": len(self.changed),

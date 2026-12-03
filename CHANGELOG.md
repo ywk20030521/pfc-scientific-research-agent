@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.3 - 2026-12-03
+
+- Bound WorkBuddy hooks, MCP startup and the install record to the runtime
+  inside the installed plugin rather than the source checkout used to run the
+  installer.
+- Added WorkBuddy post-install finalization on Windows and Unix so copied or
+  relocated plugin trees cannot retain stale source-interpreter bindings.
+- Added regression coverage for distinct source and installed interpreters and
+  for source-path leakage into installed Hook configuration.
+
 ## 1.2.2 - 2026-12-03
 
 - Made the distribution-manifest test build into a temporary directory instead
