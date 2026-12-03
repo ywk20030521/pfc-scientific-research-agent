@@ -4,12 +4,32 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 677,
-  "sha256": "sha256:8f139a463b84844f8599ada78716b0bbde31a94108660a365d5cb70f061ff86a",
+  "sha256": "sha256:24ed9b7e9947d0eb72965ea0730683ea599dcb4c33e33d5b0502cabebcfd9770",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
       "size_bytes": 1924,
       "sha256": "f982ca74acb2adbf0d52aa881dfd10fa2a6e8123224c0f6b7f1fea6171e8a009"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "size_bytes": 9038,
+      "sha256": "7aa83a90eeca71484369d83d6210704d8b9336997fd015c62fca03ea5f6a6a58"
+    },
+    {
+      "path": "LICENSE",
+      "size_bytes": 1099,
+      "sha256": "482e72840bd42486d78cd52756919783b426090a077f74d0bace4b903b3feb7b"
+    },
+    {
+      "path": "README.md",
+      "size_bytes": 17197,
+      "sha256": "99dfe3a6f1b1203cb9781b358761812a2a9b7b0deba7e61e62d44ca48abdc182"
+    },
+    {
+      "path": "SKILL.md",
+      "size_bytes": 4731,
+      "sha256": "1b4cf2ad7edda8dc0bfa7b79fa7bbf65b4de461552f083d21784eaf819073ce7"
     },
     {
       "path": "agents/openai.yaml",
@@ -35,11 +55,6 @@
       "path": "capabilities.json",
       "size_bytes": 6097,
       "sha256": "36b5e8d7bcc7f04c4cc338b71a4fe976f9a850a621bbd8f1b5b90dd16f5c04c6"
-    },
-    {
-      "path": "CHANGELOG.md",
-      "size_bytes": 8904,
-      "sha256": "d3e44d536c126eca202f82da43d847e9db4d4b2f8bb8ec7a6d9261ec5958e0b6"
     },
     {
       "path": "context/contracts/invocation.schema.json",
@@ -80,6 +95,11 @@
       "path": "evaluation/trace.schema.json",
       "size_bytes": 1814,
       "sha256": "708c13a2a4a6a32f8dba82ce2a99d9f7c6c1f1687290d1c5cae75d831b985d6d"
+    },
+    {
+      "path": "hooks/METHODOLOGY.md",
+      "size_bytes": 12285,
+      "sha256": "bec9e333b81cbf2e66daf1b8cb76d197f604aef2a072f4ca7c73f2631bffde4b"
     },
     {
       "path": "hooks/_host.py",
@@ -142,11 +162,6 @@
       "sha256": "ebe48c316b6644db11f31f12ad737dbb939396d3c8121633753db9c7f457b7da"
     },
     {
-      "path": "hooks/METHODOLOGY.md",
-      "size_bytes": 12285,
-      "sha256": "bec9e333b81cbf2e66daf1b8cb76d197f604aef2a072f4ca7c73f2631bffde4b"
-    },
-    {
       "path": "hooks/prompt_gate.py",
       "size_bytes": 4519,
       "sha256": "ae5b5638a0d281777dac4833544820cb885c04907cd12f29ca3ea8ded46ca758"
@@ -202,19 +217,14 @@
       "sha256": "b0644d6a839696d46e5d2a917676a7dbc31c4e038a4e74c01cd12c373c8cda78"
     },
     {
-      "path": "knowledge/index.yaml",
-      "size_bytes": 913,
-      "sha256": "549b212bf322275a06d995be3482f355790fb62e210601e0256fd83d693542f3"
-    },
-    {
       "path": "knowledge/README.md",
       "size_bytes": 1054,
       "sha256": "d5cfaed8d075a035b67f530e082d716e0172c04af1c9a6eefaaeb1777c6f34fa"
     },
     {
-      "path": "LICENSE",
-      "size_bytes": 1099,
-      "sha256": "482e72840bd42486d78cd52756919783b426090a077f74d0bace4b903b3feb7b"
+      "path": "knowledge/index.yaml",
+      "size_bytes": 913,
+      "sha256": "549b212bf322275a06d995be3482f355790fb62e210601e0256fd83d693542f3"
     },
     {
       "path": "manifest.yaml",
@@ -257,11 +267,6 @@
       "sha256": "4a105d17fa9fa71531345139857571214005f29282cbf5dd93fb5ec0cae2ac40"
     },
     {
-      "path": "README.md",
-      "size_bytes": 17197,
-      "sha256": "99dfe3a6f1b1203cb9781b358761812a2a9b7b0deba7e61e62d44ca48abdc182"
-    },
-    {
       "path": "scripts/behavior_eval.py",
       "size_bytes": 11402,
       "sha256": "130a7aaa06e5f64deb2d88792dafd35828b451e987ef9ae60b47a3425ef6a771"
@@ -273,8 +278,8 @@
     },
     {
       "path": "scripts/build_package.py",
-      "size_bytes": 6332,
-      "sha256": "cab4f2d4c308b328772dcb19bf46ca5ab6b2d9ea21f9ca24ff9fe23ffabe0495"
+      "size_bytes": 6409,
+      "sha256": "315520567eab913649888a98f509a60825560e4ff393eee18347a59a9a1b48c1"
     },
     {
       "path": "scripts/cv_calibrate.py",
@@ -382,9 +387,24 @@
       "sha256": "3a7bd4fc4f4af4a4c7abe7135b4252da6301968354181dd4740e65e9e5b72120"
     },
     {
-      "path": "SKILL.md",
-      "size_bytes": 4731,
-      "sha256": "1b4cf2ad7edda8dc0bfa7b79fa7bbf65b4de461552f083d21784eaf819073ce7"
+      "path": "skills/pfc-calibration-validation/CHANGELOG.md",
+      "size_bytes": 13615,
+      "sha256": "bf41099272958650773871b86bd4740e4e5bcc2867b67893ddfe073a92dc5f8c"
+    },
+    {
+      "path": "skills/pfc-calibration-validation/LICENSE",
+      "size_bytes": 1099,
+      "sha256": "482e72840bd42486d78cd52756919783b426090a077f74d0bace4b903b3feb7b"
+    },
+    {
+      "path": "skills/pfc-calibration-validation/README.md",
+      "size_bytes": 8593,
+      "sha256": "bc5c5da08624ed6b940b65f066697f94ae821572e59bdb225dfbbcb260b826d9"
+    },
+    {
+      "path": "skills/pfc-calibration-validation/SKILL.md",
+      "size_bytes": 15827,
+      "sha256": "3724ac3d0425c5d99c9121966e065e1cfb299b316839fcfcb891c4c472e97e0a"
     },
     {
       "path": "skills/pfc-calibration-validation/assets/README.md",
@@ -410,21 +430,6 @@
       "path": "skills/pfc-calibration-validation/assets/reports/surrogate_verification_2026-11-28.json",
       "size_bytes": 9488,
       "sha256": "f1bfe5d3bdebd43f7bb30c28b79b70edfc4cc56e22cb235d7f9fa719758c3c36"
-    },
-    {
-      "path": "skills/pfc-calibration-validation/CHANGELOG.md",
-      "size_bytes": 13615,
-      "sha256": "bf41099272958650773871b86bd4740e4e5bcc2867b67893ddfe073a92dc5f8c"
-    },
-    {
-      "path": "skills/pfc-calibration-validation/LICENSE",
-      "size_bytes": 1099,
-      "sha256": "482e72840bd42486d78cd52756919783b426090a077f74d0bace4b903b3feb7b"
-    },
-    {
-      "path": "skills/pfc-calibration-validation/README.md",
-      "size_bytes": 8593,
-      "sha256": "bc5c5da08624ed6b940b65f066697f94ae821572e59bdb225dfbbcb260b826d9"
     },
     {
       "path": "skills/pfc-calibration-validation/references/PFC-CV代理模型训练结果检验报告.md",
@@ -627,11 +632,6 @@
       "sha256": "db1e00f9e8e33e25c102325dcefa20f18738b6df7202469437b22a4220af2e1a"
     },
     {
-      "path": "skills/pfc-calibration-validation/SKILL.md",
-      "size_bytes": 15827,
-      "sha256": "3724ac3d0425c5d99c9121966e065e1cfb299b316839fcfcb891c4c472e97e0a"
-    },
-    {
       "path": "skills/pfc-calibration-validation/training/PFC300.csv",
       "size_bytes": 50229,
       "sha256": "dff8ed99d7da9fb3538f7948347fe707370aba467cdbdf1e077a355b5882147b"
@@ -647,14 +647,29 @@
       "sha256": "d059d6c2d7e6c09823c347fd9261f19fadbe0e6106f851cba4137eaa7a9ea491"
     },
     {
-      "path": "skills/pfc-headless/agents/openai.yaml",
-      "size_bytes": 385,
-      "sha256": "e78ad4dd4334fd3c457c0e62502e6ef00b59be452943a2fdeb1e88422d5d5317"
-    },
-    {
       "path": "skills/pfc-headless/CAPABILITY_MATRIX.md",
       "size_bytes": 905,
       "sha256": "3dedcd4227de4d86a2e12b58b81c9fe4e53339c0b00c75fa66fbb96ef2d74447"
+    },
+    {
+      "path": "skills/pfc-headless/LICENSE",
+      "size_bytes": 1068,
+      "sha256": "bf1a37655525a808dd33efdfb124174e8a5a6b58f215a40c3afd52837699f158"
+    },
+    {
+      "path": "skills/pfc-headless/README.md",
+      "size_bytes": 9833,
+      "sha256": "b4ef7fe3a9c1518fd82de12afa3bba7b8642d0d66e6aedecc7d6a2fb3e0bd968"
+    },
+    {
+      "path": "skills/pfc-headless/SKILL.md",
+      "size_bytes": 12959,
+      "sha256": "dcc234e58a215e2e185b28e64c86f8f06303f3e63fa22562cb3483bc434a03c1"
+    },
+    {
+      "path": "skills/pfc-headless/agents/openai.yaml",
+      "size_bytes": 385,
+      "sha256": "e78ad4dd4334fd3c457c0e62502e6ef00b59be452943a2fdeb1e88422d5d5317"
     },
     {
       "path": "skills/pfc-headless/examples/configs/capture_case.example.json",
@@ -715,16 +730,6 @@
       "path": "skills/pfc-headless/examples/sample_data/README.md",
       "size_bytes": 530,
       "sha256": "fb285c43c180275194f2e93ec7b68037d40d523cb162c3d72d72454955f7cbd6"
-    },
-    {
-      "path": "skills/pfc-headless/LICENSE",
-      "size_bytes": 1068,
-      "sha256": "bf1a37655525a808dd33efdfb124174e8a5a6b58f215a40c3afd52837699f158"
-    },
-    {
-      "path": "skills/pfc-headless/README.md",
-      "size_bytes": 9833,
-      "sha256": "b4ef7fe3a9c1518fd82de12afa3bba7b8642d0d66e6aedecc7d6a2fb3e0bd968"
     },
     {
       "path": "skills/pfc-headless/references/architecture.md",
@@ -1092,9 +1097,19 @@
       "sha256": "ea204eeb40a32e8c182d36c8a65ae70b54fcc88d33ee4340665b37784cbcea39"
     },
     {
-      "path": "skills/pfc-headless/SKILL.md",
-      "size_bytes": 12959,
-      "sha256": "dcc234e58a215e2e185b28e64c86f8f06303f3e63fa22562cb3483bc434a03c1"
+      "path": "skills/pfc-interaction/LICENSE",
+      "size_bytes": 1068,
+      "sha256": "bf1a37655525a808dd33efdfb124174e8a5a6b58f215a40c3afd52837699f158"
+    },
+    {
+      "path": "skills/pfc-interaction/README.md",
+      "size_bytes": 3661,
+      "sha256": "1b656209739a854e93814adc278af2b531cad39a0baaec52a98a061ba58ceefb"
+    },
+    {
+      "path": "skills/pfc-interaction/SKILL.md",
+      "size_bytes": 12461,
+      "sha256": "8d607615291d920abf323295f145c87c04ab39c1f0bf275150842a279af3d91b"
     },
     {
       "path": "skills/pfc-interaction/assets/card_standard_v1.html",
@@ -1120,16 +1135,6 @@
       "path": "skills/pfc-interaction/assets/v510_cards.html",
       "size_bytes": 7500,
       "sha256": "af815a3d457114a7f910d23f8cebcbcdb5add8bc6856f3304f51a91d116e6daf"
-    },
-    {
-      "path": "skills/pfc-interaction/LICENSE",
-      "size_bytes": 1068,
-      "sha256": "bf1a37655525a808dd33efdfb124174e8a5a6b58f215a40c3afd52837699f158"
-    },
-    {
-      "path": "skills/pfc-interaction/README.md",
-      "size_bytes": 3661,
-      "sha256": "1b656209739a854e93814adc278af2b531cad39a0baaec52a98a061ba58ceefb"
     },
     {
       "path": "skills/pfc-interaction/references/architecture.md",
@@ -1327,9 +1332,9 @@
       "sha256": "98d2cddbc0ab6e51dae9d366f2b57e0e23d9d7bd3448898a686f278c9862dc29"
     },
     {
-      "path": "skills/pfc-interaction/SKILL.md",
-      "size_bytes": 12461,
-      "sha256": "8d607615291d920abf323295f145c87c04ab39c1f0bf275150842a279af3d91b"
+      "path": "skills/pfc-interaction/training/README.md",
+      "size_bytes": 4021,
+      "sha256": "1732748617b6b3d61e7728d8f64d6b700240ca81f2d77ed796ff10f9b376f303"
     },
     {
       "path": "skills/pfc-interaction/training/case_library_section.md",
@@ -1352,19 +1357,9 @@
       "sha256": "05d2a240bdba92fc96516d1949d4cf9726df7d5004f369aaf8f5a75fea37d7d6"
     },
     {
-      "path": "skills/pfc-interaction/training/README.md",
-      "size_bytes": 4021,
-      "sha256": "1732748617b6b3d61e7728d8f64d6b700240ca81f2d77ed796ff10f9b376f303"
-    },
-    {
       "path": "skills/pfc-interaction/training/validation_report.json",
       "size_bytes": 1037,
       "sha256": "7417acc2a02c2fbfac985ff130bbf82cc0769602aa9d42ed0f4994bb5cdc05c5"
-    },
-    {
-      "path": "skills/pfc-research-evidence/assets/README.md",
-      "size_bytes": 309,
-      "sha256": "745f3a12b038e7c7e2190e9a5f457fb327a8afc618dcfad352061c6e03bc8647"
     },
     {
       "path": "skills/pfc-research-evidence/CHANGELOG.md",
@@ -1380,6 +1375,16 @@
       "path": "skills/pfc-research-evidence/README.md",
       "size_bytes": 4201,
       "sha256": "c25fb8b44606446365daad5a01347bdceefee48141210047e9435cb3248a3272"
+    },
+    {
+      "path": "skills/pfc-research-evidence/SKILL.md",
+      "size_bytes": 14717,
+      "sha256": "3738a13d981ed03b3ea089cbf4fb7ebe4904a8770a00766878bcf3489ab62243"
+    },
+    {
+      "path": "skills/pfc-research-evidence/assets/README.md",
+      "size_bytes": 309,
+      "sha256": "745f3a12b038e7c7e2190e9a5f457fb327a8afc618dcfad352061c6e03bc8647"
     },
     {
       "path": "skills/pfc-research-evidence/references/data_contract.md",
@@ -1502,9 +1507,24 @@
       "sha256": "ffcecb29b0d5e870723342e5127c2afe07a3537396e41887c122a2d36ca3f384"
     },
     {
-      "path": "skills/pfc-research-evidence/SKILL.md",
-      "size_bytes": 14717,
-      "sha256": "3738a13d981ed03b3ea089cbf4fb7ebe4904a8770a00766878bcf3489ab62243"
+      "path": "skills/pfc-scientific-visualization/CAPABILITY_MATRIX.md",
+      "size_bytes": 7645,
+      "sha256": "0d4474741e5e0ce6100de3c2c5192787e54d515e6cd94d4e809759ed9dcc7cb3"
+    },
+    {
+      "path": "skills/pfc-scientific-visualization/LICENSE",
+      "size_bytes": 1068,
+      "sha256": "bf1a37655525a808dd33efdfb124174e8a5a6b58f215a40c3afd52837699f158"
+    },
+    {
+      "path": "skills/pfc-scientific-visualization/README.md",
+      "size_bytes": 7212,
+      "sha256": "1faa1e8f2f691d624d5f01e9eb2d6589769c120980252c0d0800e5d9c343cd8c"
+    },
+    {
+      "path": "skills/pfc-scientific-visualization/SKILL.md",
+      "size_bytes": 10760,
+      "sha256": "7a5a36908b74c1fdddf2aff97e8451a639b552ceac56f61798bd93bc9a47d87d"
     },
     {
       "path": "skills/pfc-scientific-visualization/agents/openai.yaml",
@@ -1547,19 +1567,24 @@
       "sha256": "37ed42bc0d04d8da1bc5add3a0061735789bb2d2dc6e46f3aebdaf66c9761211"
     },
     {
-      "path": "skills/pfc-scientific-visualization/assets/vendor/echarts.min.js",
-      "size_bytes": 1030855,
-      "sha256": "e84270bd0cd5bdf60fefc26d00c2a391cb2e81f4d26a7a9ee16185a54773a3cf"
-    },
-    {
       "path": "skills/pfc-scientific-visualization/assets/vendor/OrbitControls.js",
       "size_bytes": 85,
       "sha256": "c8a4e49ac322485714fa41d3a5c503d3027ff31fc5d1a76f3b5defb2d38c1221"
     },
     {
+      "path": "skills/pfc-scientific-visualization/assets/vendor/echarts.min.js",
+      "size_bytes": 1030855,
+      "sha256": "e84270bd0cd5bdf60fefc26d00c2a391cb2e81f4d26a7a9ee16185a54773a3cf"
+    },
+    {
       "path": "skills/pfc-scientific-visualization/assets/vendor/three.min.js",
       "size_bytes": 677144,
       "sha256": "24c21997b85e0a405a20320ff28bfa7111480b7d676ad2efb48d71108b105b09"
+    },
+    {
+      "path": "skills/pfc-scientific-visualization/assets/viewer-template.html",
+      "size_bytes": 31221,
+      "sha256": "4ef51efe96c1854b3ae20b8f940bde6aca77cdbb0e77a1bec6f6a0089d009a6e"
     },
     {
       "path": "skills/pfc-scientific-visualization/assets/viewer/scientific-viewer.css",
@@ -1570,16 +1595,6 @@
       "path": "skills/pfc-scientific-visualization/assets/viewer/scientific-viewer.js",
       "size_bytes": 167961,
       "sha256": "d4562cce2fea21c3b7844bc165906254f7c08c9701f5c2338b8e0f630d4ed5c7"
-    },
-    {
-      "path": "skills/pfc-scientific-visualization/assets/viewer-template.html",
-      "size_bytes": 31221,
-      "sha256": "4ef51efe96c1854b3ae20b8f940bde6aca77cdbb0e77a1bec6f6a0089d009a6e"
-    },
-    {
-      "path": "skills/pfc-scientific-visualization/CAPABILITY_MATRIX.md",
-      "size_bytes": 7645,
-      "sha256": "0d4474741e5e0ce6100de3c2c5192787e54d515e6cd94d4e809759ed9dcc7cb3"
     },
     {
       "path": "skills/pfc-scientific-visualization/examples/build_fullcapability_mock.py",
@@ -2737,14 +2752,14 @@
       "sha256": "a7f5588b053f46b49a32eff2aae12dcdfe6509a1d0fd4c5f74343bc6e38111e1"
     },
     {
-      "path": "skills/pfc-scientific-visualization/examples/reference_3d_case/confined_break_6k/03_analysis_viewer/04_viewer/viewer/vendor/echarts.min.js",
-      "size_bytes": 1030855,
-      "sha256": "e84270bd0cd5bdf60fefc26d00c2a391cb2e81f4d26a7a9ee16185a54773a3cf"
-    },
-    {
       "path": "skills/pfc-scientific-visualization/examples/reference_3d_case/confined_break_6k/03_analysis_viewer/04_viewer/viewer/vendor/OrbitControls.js",
       "size_bytes": 85,
       "sha256": "c8a4e49ac322485714fa41d3a5c503d3027ff31fc5d1a76f3b5defb2d38c1221"
+    },
+    {
+      "path": "skills/pfc-scientific-visualization/examples/reference_3d_case/confined_break_6k/03_analysis_viewer/04_viewer/viewer/vendor/echarts.min.js",
+      "size_bytes": 1030855,
+      "sha256": "e84270bd0cd5bdf60fefc26d00c2a391cb2e81f4d26a7a9ee16185a54773a3cf"
     },
     {
       "path": "skills/pfc-scientific-visualization/examples/reference_3d_case/confined_break_6k/03_analysis_viewer/04_viewer/viewer/vendor/three.min.js",
@@ -2985,16 +3000,6 @@
       "path": "skills/pfc-scientific-visualization/examples/viewer/README.md",
       "size_bytes": 1897,
       "sha256": "665108936c85393ae8096bd1c66f4ae3c895a91a60942be8b3256ff641359fa5"
-    },
-    {
-      "path": "skills/pfc-scientific-visualization/LICENSE",
-      "size_bytes": 1068,
-      "sha256": "bf1a37655525a808dd33efdfb124174e8a5a6b58f215a40c3afd52837699f158"
-    },
-    {
-      "path": "skills/pfc-scientific-visualization/README.md",
-      "size_bytes": 7212,
-      "sha256": "1faa1e8f2f691d624d5f01e9eb2d6589769c120980252c0d0800e5d9c343cd8c"
     },
     {
       "path": "skills/pfc-scientific-visualization/references/analysis-engine.md",
@@ -3337,11 +3342,6 @@
       "sha256": "0b81902038e9cff9e40627bc7f3a401acb7de9f27981af5b75fb96f65e1f3441"
     },
     {
-      "path": "skills/pfc-scientific-visualization/SKILL.md",
-      "size_bytes": 10760,
-      "sha256": "7a5a36908b74c1fdddf2aff97e8451a639b552ceac56f61798bd93bc9a47d87d"
-    },
-    {
       "path": "tools/README.md",
       "size_bytes": 724,
       "sha256": "044bceab4134681f899985d74b4af70fd98bff651af2b10b72a3d770318e03c6"
@@ -3357,6 +3357,11 @@
       "sha256": "acb7a93928c09184687da4d51c5960b17a7ee74b8a4e9dc166a86a42fd791a95"
     },
     {
+      "path": "verification/README.md",
+      "size_bytes": 204,
+      "sha256": "8b00bb7363b4682d9d6b88dc85868d9a59ea7c538b92afb21157a357eebeb10d"
+    },
+    {
       "path": "verification/generic_host_smoke.json",
       "size_bytes": 448,
       "sha256": "d1df06186cb58c21029ad15402b0e1436f13537786f709dfe29d8887dd9963c4"
@@ -3370,11 +3375,6 @@
       "path": "verification/official_install_report.json",
       "size_bytes": 639,
       "sha256": "2b1f7e2fd045868883e01ccaec0b517ca8c16e38f3a2f42ccf226d74fca0f673"
-    },
-    {
-      "path": "verification/README.md",
-      "size_bytes": 204,
-      "sha256": "8b00bb7363b4682d9d6b88dc85868d9a59ea7c538b92afb21157a357eebeb10d"
     },
     {
       "path": "verification/same_source_acceptance.json",

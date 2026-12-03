@@ -4,6 +4,8 @@
 
 - Made the distribution-manifest test build into a temporary directory instead
   of depending on the Git-ignored `dist/` tree, restoring clean-checkout CI.
+- Made package manifest ordering independent of host filesystem case rules so
+  Windows and Linux produce the same aggregate SHA-256.
 - Upgraded GitHub Actions checkout and setup-python to v7 to remove the
   Node.js 20 deprecation warnings.
 

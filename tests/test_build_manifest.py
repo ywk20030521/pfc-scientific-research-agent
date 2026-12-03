@@ -18,6 +18,8 @@ class BuildManifestTests(unittest.TestCase):
     def test_distribution_manifest_matches_packaged_files(self) -> None:
         manifest_path = ROOT / "build_manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        paths = [entry["path"] for entry in manifest["files"]]
+        self.assertEqual(paths, sorted(paths))
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "pfc-expert-plugin"
             distributed = build_package.build(output)

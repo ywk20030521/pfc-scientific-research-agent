@@ -157,7 +157,10 @@ def build(output: Path) -> dict:
 
     files = []
     digest = hashlib.sha256()
-    for path in sorted(output.rglob("*")):
+    for path in sorted(
+        output.rglob("*"),
+        key=lambda item: item.relative_to(output).as_posix(),
+    ):
         if not path.is_file() or path.name == "build_manifest.json":
             continue
         relative = path.relative_to(output).as_posix()
