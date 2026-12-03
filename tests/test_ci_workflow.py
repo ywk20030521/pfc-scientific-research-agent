@@ -17,6 +17,22 @@ class CiWorkflowTests(unittest.TestCase):
         uses = [step.get("uses") for step in steps if step.get("uses")]
         self.assertIn("actions/checkout@v7", uses)
         self.assertIn("actions/setup-python@v7", uses)
+        names = [step.get("name") for step in steps]
+        self.assertLess(
+            names.index("Check committed build manifest"),
+            names.index("Run root tests"),
+        )
+        self.assertLess(
+            names.index("Build plugin package"),
+            names.index("Verify built distribution manifest"),
+        )
+        commands = {
+            step.get("name"): step.get("run")
+            for step in steps
+            if step.get("name") and step.get("run")
+        }
+        self.assertIn("--check-manifest", commands["Check committed build manifest"])
+        self.assertIn("--verify-output", commands["Verify built distribution manifest"])
 
 
 if __name__ == "__main__":

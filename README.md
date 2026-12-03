@@ -224,6 +224,18 @@ Do not hand-edit a single version field: `build_manifest.json` pins file
 hashes, so version changes must be regenerated as a set. When reporting a
 plugin version, state which namespace you mean.
 
+Verify the committed manifest without modifying the repository:
+
+```powershell
+python scripts/build_package.py --check-manifest
+```
+
+Regenerate it only as an explicit release-maintenance action:
+
+```powershell
+python scripts/build_package.py --output dist/pfc-expert-plugin --update-manifest
+```
+
 ## Test project placement
 
 Live test projects, instances, runs and their logs stay in the **workspace**,

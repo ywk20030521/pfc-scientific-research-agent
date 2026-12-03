@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 677,
-  "sha256": "sha256:4e485668ff5e0f35c7ebc20fd72490762ca72bc57da0eacccd51b9f57e396b08",
+  "sha256": "sha256:d1d1cd6f6c24bb6cf7a4c6ea9c00c121f6577a6a5bc9eefe139b2f2651491560",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 17197,
-      "sha256": "99dfe3a6f1b1203cb9781b358761812a2a9b7b0deba7e61e62d44ca48abdc182"
+      "size_bytes": 17494,
+      "sha256": "8e3264c29f40f644cbc4a2d1d283905852ab3dfa88b04192aa719f8010ab7a7e"
     },
     {
       "path": "SKILL.md",
@@ -278,8 +278,8 @@
     },
     {
       "path": "scripts/build_package.py",
-      "size_bytes": 6409,
-      "sha256": "315520567eab913649888a98f509a60825560e4ff393eee18347a59a9a1b48c1"
+      "size_bytes": 13700,
+      "sha256": "5cc420fd9ca3f61d0937613fc578cb75bd5d2aa05ae0aa006e0f57fb484339a1"
     },
     {
       "path": "scripts/cv_calibrate.py",

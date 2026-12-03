@@ -33,6 +33,9 @@ jobs:
       - name: Install runtime dependencies
         run: python -m pip install "numpy>=2.0" "psutil>=7.0" "PyYAML>=6.0"
 
+      - name: Check committed build manifest
+        run: python scripts/build_package.py --check-manifest
+
       - name: Run root tests
         run: python -m unittest discover -s tests -v
 
@@ -51,3 +54,7 @@ jobs:
       - name: Build plugin package
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
         run: python scripts/build_package.py --output build/pfc-expert-plugin
+
+      - name: Verify built distribution manifest
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: python scripts/build_package.py --verify-output build/pfc-expert-plugin
