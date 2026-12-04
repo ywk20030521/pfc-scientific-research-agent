@@ -269,6 +269,15 @@ class WorkflowStore:
         text = str(value).strip().lower()
         return text[7:] if text.startswith("sha256:") else text
 
+    @staticmethod
+    def _same_object_ref(left: Any, right: Any) -> bool:
+        if not left or not right:
+            return False
+        try:
+            return Path(str(left)).resolve() == Path(str(right)).resolve()
+        except OSError:
+            return str(left) == str(right)
+
     def exists(self) -> bool:
         return self.record_path.is_file()
 
@@ -360,13 +369,11 @@ class WorkflowStore:
         same_ref = False
         if previous is not None:
             previous_ref = previous.get("resolved_path") or previous.get("object_ref")
-            try:
-                if resolved is not None:
-                    same_ref = Path(str(previous_ref)).resolve() == resolved
-                else:
-                    same_ref = str(previous_ref) == str(entry.get("object_ref"))
-            except OSError:
-                same_ref = str(previous_ref) == str(entry.get("object_ref"))
+            same_ref = (
+                self._same_object_ref(previous_ref, resolved)
+                if resolved is not None
+                else str(previous_ref) == str(entry.get("object_ref"))
+            )
         changed = previous is not None and (
             not same_ref
             or previous.get("version") != entry.get("version")
@@ -520,14 +527,10 @@ class WorkflowStore:
                 "BOUND_OBJECT_UNVERIFIED: %s (%s)"
                 % (object_type, obj.get("verification_reason"))
             )
-        try:
-            report_path_ref = Path(str(report_object_ref)).resolve()
-            object_path_ref = Path(
-                str(obj.get("resolved_path") or obj.get("object_ref"))
-            ).resolve()
-        except OSError as exc:
-            raise ValueError("EVIDENCE_OBJECT_REF_INVALID") from exc
-        if report_path_ref != object_path_ref:
+        if not self._same_object_ref(
+            report_object_ref,
+            obj.get("resolved_path") or obj.get("object_ref"),
+        ):
             raise ValueError("EVIDENCE_OBJECT_REF_MISMATCH")
         if self._normalize_hash(str(report_content_hash)) != self._normalize_hash(
             str(obj.get("content_hash"))
@@ -598,9 +601,14 @@ class WorkflowStore:
             if not binding or not binding.get("trusted") or binding.get("status") == "STALE":
                 raise ValueError("TRUSTED_ASSERTION_MISSING: %s" % name)
             obj = record.get("objects", {}).get(binding.get("object_type"))
-            if not obj or any(
-                obj.get(key) != binding.get(key)
-                for key in ("object_ref", "version", "content_hash")
+            if (
+                not obj
+                or not self._same_object_ref(
+                    obj.get("object_ref"),
+                    binding.get("object_ref"),
+                )
+                or obj.get("version") != binding.get("version")
+                or obj.get("content_hash") != binding.get("content_hash")
             ):
                 raise ValueError("ASSERTION_BINDING_STALE: %s" % name)
             report_path = Path(str(binding.get("report_ref") or ""))
