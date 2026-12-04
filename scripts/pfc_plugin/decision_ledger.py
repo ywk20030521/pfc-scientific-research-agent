@@ -13,6 +13,15 @@ from .workflow_integrity import sign_record, verify_record
 
 SCHEMA_VERSION = "1.1.0"
 FINAL_STATUSES = {"CONFIRMED", "REJECTED", "DEFERRED"}
+DECISION_KINDS = {
+    "STAGE_CONTINUATION",
+    "SCIENTIFIC_APPROVAL",
+    "AUTHORIZATION_INTENT",
+    "OPERATION_PERMIT",
+    "RECOVERY_CONDITION",
+    "RECOVERY_PERMIT",
+    "LEGACY_UNCLASSIFIED",
+}
 
 
 class DecisionLedgerError(ValueError):
@@ -26,6 +35,15 @@ def _clean_text(value: Any, field: str, *, limit: int = 4000) -> str:
     if len(text) > limit:
         raise DecisionLedgerError(f"{field.upper()}_TOO_LONG")
     return text
+
+
+def _clean_decision_kind(value: Any, *, default: str = "SCIENTIFIC_APPROVAL") -> str:
+    kind = str(value or default).strip().upper()
+    if kind not in DECISION_KINDS:
+        raise DecisionLedgerError("DECISION_KIND_INVALID:%s" % kind)
+    if kind == "LEGACY_UNCLASSIFIED":
+        raise DecisionLedgerError("DECISION_KIND_RESERVED:LEGACY_UNCLASSIFIED")
+    return kind
 
 
 class DecisionLedgerStore:
@@ -72,6 +90,8 @@ class DecisionLedgerStore:
             ):
                 # Legacy signed ledgers used decision_id as the stable handle.
                 decision["interaction_id"] = str(decision["decision_id"])
+            if normalize_legacy and not decision.get("decision_kind"):
+                decision["decision_kind"] = "LEGACY_UNCLASSIFIED"
             interaction_id = str(decision.get("interaction_id") or "")
             if not interaction_id:
                 raise DecisionLedgerError("DECISION_INTERACTION_ID_REQUIRED")
@@ -80,6 +100,11 @@ class DecisionLedgerStore:
             ids.add(interaction_id)
             if not decision.get("topic"):
                 raise DecisionLedgerError("DECISION_TOPIC_REQUIRED")
+            if str(decision.get("decision_kind") or "") not in DECISION_KINDS:
+                raise DecisionLedgerError(
+                    "DECISION_KIND_INVALID:%s"
+                    % decision.get("decision_kind")
+                )
 
     def load(self, *, allow_unsigned: bool = False) -> dict[str, Any]:
         if not self.path.is_file():
@@ -146,8 +171,11 @@ class DecisionLedgerStore:
         options: list[str] | None = None,
         recommendation: str | None = None,
         interaction_id: str | None = None,
+        decision_kind: str = "SCIENTIFIC_APPROVAL",
+        supersedes: str | None = None,
     ) -> dict[str, Any]:
         payload = self.load()
+        decision_kind = _clean_decision_kind(decision_kind)
         interaction_id = (
             _clean_text(interaction_id, "interaction_id", limit=80)
             if interaction_id
@@ -159,19 +187,37 @@ class DecisionLedgerStore:
             None,
         )
         if existing is not None:
-            if existing.get("topic") != topic or existing.get("question") != question:
+            if (
+                existing.get("topic") != topic
+                or existing.get("question") != question
+                or existing.get("decision_kind") != decision_kind
+                or (existing.get("supersedes") or None) != supersedes
+            ):
                 raise DecisionLedgerError("DECISION_INTERACTION_ID_CONFLICT")
             return {"status": "PASS", "decision": existing, "idempotent": True}
         clean_options = [
             _clean_text(item, "option", limit=500)
             for item in (options or [])
         ]
+        if supersedes:
+            supersedes = _clean_text(
+                supersedes,
+                "supersedes",
+                limit=80,
+            )
+            if not any(
+                str(item.get("decision_id") or "") == supersedes
+                for item in decisions
+            ):
+                raise DecisionLedgerError("DECISION_SUPERSEDES_NOT_FOUND")
         now = utc_now()
         decision = {
             "decision_id": interaction_id,
             "interaction_id": interaction_id,
             "topic": _clean_text(topic, "topic", limit=160),
             "question": _clean_text(question, "question"),
+            "decision_kind": decision_kind,
+            "supersedes": supersedes,
             "options": clean_options,
             "recommended_option": (
                 _clean_text(recommendation, "recommendation", limit=500)
@@ -236,6 +282,121 @@ class DecisionLedgerStore:
         }
         self._write(payload)
         return {"status": "PASS", "decision": decision, "idempotent": False}
+
+    def authorize(
+        self,
+        *,
+        interaction_id: str,
+        operation: str,
+        target: str,
+        scope: str,
+        project_id: str,
+        project_path: str,
+        experiment_id: str,
+        model_ref: str,
+        model_hash: str,
+        parameter_set_ref: str,
+        parameter_set_hash: str,
+        run_config_hash: str,
+        model_version: str = "v1",
+        parameter_version: str = "v1",
+        matrix_version: str = "v1",
+        assumption_version: str = "v1",
+        context_version: str = "",
+        expires_in_seconds: int = 900,
+    ) -> dict[str, Any]:
+        """Create a signed operation permit from a CONFIRMED user decision.
+
+        A scientific decision is never silently converted into an operating
+        permit: the referenced decision must be CONFIRMED with a real
+        ``USER_INPUT`` response, and the caller must supply explicit
+        operation/target/scope plus the object and run-config hashes that the
+        credential issuer verifies. This mirrors v50_decisions.authorize()
+        for the gateway-compatible signed ledger.
+        """
+        from datetime import datetime, timedelta, timezone
+
+        payload = self.load()
+        interaction_id = _clean_text(interaction_id, "interaction_id", limit=80)
+        decision = next(
+            (
+                item for item in payload["research_task"]["decisions"]
+                if item.get("interaction_id") == interaction_id
+            ),
+            None,
+        )
+        if decision is None:
+            raise DecisionLedgerError("EXECUTION_DECISION_NOT_FOUND")
+        if decision.get("status") != "CONFIRMED":
+            raise DecisionLedgerError("EXECUTION_DECISION_NOT_CONFIRMED")
+        if decision.get("decision_kind") != "OPERATION_PERMIT":
+            raise DecisionLedgerError(
+                "EXECUTION_DECISION_KIND_NOT_OPERATION_PERMIT"
+            )
+        response = decision.get("user_response")
+        if not isinstance(response, dict) or response.get("confirmed") is not True:
+            raise DecisionLedgerError("EXECUTION_USER_RESPONSE_NOT_CONFIRMED")
+        if response.get("source") != "USER_INPUT":
+            raise DecisionLedgerError("EXECUTION_DECISION_SOURCE_MUST_BE_USER_INPUT")
+
+        for field, value in (
+            ("operation", operation), ("target", target), ("scope", scope),
+            ("project_id", project_id), ("project_path", project_path),
+            ("experiment_id", experiment_id), ("model_ref", model_ref),
+            ("model_hash", model_hash), ("parameter_set_ref", parameter_set_ref),
+            ("parameter_set_hash", parameter_set_hash),
+            ("run_config_hash", run_config_hash),
+        ):
+            _clean_text(value, field)
+
+        task = payload["research_task"]
+        ctx = _clean_text(
+            context_version or task.get("context_version") or self.project_id,
+            "context_version",
+        )
+        task.setdefault("context_version", ctx)
+        if str(task.get("context_version")) != ctx:
+            raise DecisionLedgerError("EXECUTION_CONTEXT_VERSION_STALE")
+
+        try:
+            seconds = max(60, int(expires_in_seconds))
+        except (TypeError, ValueError):
+            raise DecisionLedgerError("EXECUTION_EXPIRY_INVALID")
+        expires = (
+            datetime.now(timezone.utc) + timedelta(seconds=seconds)
+        ).isoformat(timespec="seconds")
+
+        auth: dict[str, Any] = {
+            "authorization_id": "auth-" + uuid.uuid4().hex[:8],
+            "decision_id": str(decision.get("decision_id") or interaction_id),
+            "research_task_id": str(task.get("research_task_id") or self.project_id),
+            "stage_id": "P3",
+            "decision_kind": "operation_permit",
+            "topic": str(decision.get("topic") or ""),
+            "operation": operation,
+            "target": target,
+            "scope": scope,
+            "model_version": _clean_text(model_version, "model_version"),
+            "parameter_version": _clean_text(parameter_version, "parameter_version"),
+            "matrix_version": _clean_text(matrix_version, "matrix_version"),
+            "assumption_version": _clean_text(assumption_version, "assumption_version"),
+            "context_version": ctx,
+            "project_id": project_id,
+            "project_path": str(Path(project_path).resolve()),
+            "experiment_id": experiment_id,
+            "model_ref": model_ref,
+            "model_hash": model_hash,
+            "parameter_set_ref": parameter_set_ref,
+            "parameter_set_hash": parameter_set_hash,
+            "run_config_hash": run_config_hash,
+            "nonce": uuid.uuid4().hex + uuid.uuid4().hex,
+            "expires_utc": expires,
+            "created_at": utc_now(),
+            "revoked": False,
+        }
+        task.setdefault("authorizations", []).append(auth)
+        self._write(payload)
+        return {"status": "PASS", "authorization": auth}
 
     def status(self) -> dict[str, Any]:
         payload = self.load()

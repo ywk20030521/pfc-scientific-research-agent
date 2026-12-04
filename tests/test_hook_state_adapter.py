@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "hooks"))
 
-from pfc_plugin.runtime import WorkflowStore  # noqa: E402
+from pfc_plugin.runtime import OperationReceiptStore, WorkflowStore  # noqa: E402
 from pfc_plugin.workflow_integrity import sign_record  # noqa: E402
 import _host  # noqa: E402
 import bridge_probe  # noqa: E402
@@ -413,6 +413,47 @@ class HookStateAdapterTests(unittest.TestCase):
             question = stop_guard.compute_block(workspace / "pfc_workflow")
         self.assertIn("尚未核验入账的 Run", question)
         self.assertIn("run1", question)
+
+    def test_stop_hook_blocks_pending_formal_operation_receipt(self) -> None:
+        state_dir = Path(tempfile.mkdtemp())
+        payload = {
+            "task": {
+                "research_task_id": "p1",
+                "current_stage": "P3",
+                "canonical_state": "SIMULATION_READY",
+                "gate_eligible": True,
+                "decisions": [],
+            }
+        }
+        OperationReceiptStore(state_dir, "p1").begin(
+            operation="run.execute",
+            workflow_state="SIMULATION_READY",
+        )
+        question = stop_guard._consistency_gate(payload, state_dir)
+        self.assertIn("未完成或未核验的正式操作回执", question)
+
+    def test_stop_hook_allows_completed_formal_operation_receipt(self) -> None:
+        state_dir = Path(tempfile.mkdtemp())
+        payload = {
+            "task": {
+                "research_task_id": "p1",
+                "current_stage": "P3",
+                "canonical_state": "SIMULATION_READY",
+                "gate_eligible": True,
+                "decisions": [],
+            }
+        }
+        store = OperationReceiptStore(state_dir, "p1")
+        receipt = store.begin(
+            operation="run.prepare",
+            workflow_state="SIMULATION_READY",
+        )
+        store.finish(
+            receipt["receipt_id"],
+            status="PASS",
+            verification_status="NOT_REQUIRED",
+        )
+        self.assertIsNone(stop_guard._consistency_gate(payload, state_dir))
 
     def test_gate_does_not_reference_removed_driver(self) -> None:
         payload = {

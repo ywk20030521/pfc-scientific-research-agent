@@ -12,11 +12,15 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "pfc-research-evidence" / "scripts"))
 
 from pfc_plugin.runtime import WorkflowStore, file_sha256, read_json  # noqa: E402
 from pfc_plugin.decision_ledger import DecisionLedgerStore  # noqa: E402
 from pfc_plugin.verification_service import VerificationService  # noqa: E402
 from pfc_plugin.workflow_integrity import sign_record, verify_record  # noqa: E402
+from pfc_re import CalibrationRecord, Evidence, ResearchLedger  # noqa: E402
+from pfc_re.contracts import ResearchProject  # noqa: E402
+from pfc_re.enums import LifecycleStatus  # noqa: E402
 
 
 class VerificationServiceTests(unittest.TestCase):
@@ -171,6 +175,18 @@ class VerificationServiceTests(unittest.TestCase):
         workflow = self.store.status()
         self.assertEqual(workflow["assertions"]["run_status"], "completed")
         self.assertEqual(workflow["assertions"]["data_verification"], "PASS")
+        receipt = result["transition_receipt"]
+        self.assertEqual(receipt["from_state"], "SIMULATION_READY")
+        self.assertEqual(receipt["to_state"], "DATA_READY")
+        self.assertEqual(
+            receipt["trusted_assertions"],
+            {
+                "run_status": "completed",
+                "data_verification": "PASS",
+            },
+        )
+        self.assertTrue(receipt["trigger_receipts"])
+        self.assertEqual(receipt["scientific_status"], "NOT_VERIFIED")
         for assertion in ("run_status", "data_verification"):
             binding = workflow["assertion_bindings"][assertion]
             self.assertTrue(binding["trusted"])
@@ -316,6 +332,118 @@ class VerificationServiceTests(unittest.TestCase):
         )
         self.assertEqual(result["state"], "REPORT_READY")
         self.assertEqual(result["scientific_status"], "NOT_VERIFIED")
+
+    def test_evidence_and_report_scope_form_the_complete_p4_chain(self) -> None:
+        self._reach_data_ready()
+        analysis = self._write_analysis()
+        with mock.patch(
+            "pfc_plugin.verification_service._verify_delivery",
+            return_value={"status": "PASS", "checks": {}},
+        ):
+            self._service().verify_analysis(
+                delivery=self.delivery,
+                analysis=analysis,
+            )
+
+        analysis_path = analysis / "03_analysis" / "analysis.json"
+        manifest_hash = file_sha256(
+            self.delivery / "delivery_manifest.json"
+        )
+        cv_path = self.project / "cv_result.json"
+        cv_path.write_text(
+            json.dumps({
+                "source": {
+                    "delivery_manifest_sha256": manifest_hash,
+                    "task_id": "task1",
+                }
+            }),
+            encoding="utf-8",
+        )
+        ledger_path = self.project / "re_ledger.json"
+        re_ledger = ResearchLedger()
+        project_object = ResearchProject(
+            id="proj_1",
+            project_id="p1",
+            name="verification fixture",
+            status=LifecycleStatus.ACTIVE.value,
+        )
+        evidence = Evidence(
+            id="ev_1",
+            project_id="p1",
+            source_ref=project_object.id,
+            location=str(analysis_path),
+            claim="technical same-source chain",
+        )
+        calibration = CalibrationRecord(
+            id="cal_1",
+            project_id="p1",
+            parameter_version="v1",
+            calibration_state="NOT_CALIBRATED",
+            identifiability="INVERSE_UNIQUE_FALSE",
+        )
+        re_ledger.add(project_object)
+        re_ledger.add(evidence)
+        re_ledger.add(calibration)
+        re_ledger.save(ledger_path)
+
+        summary_path = self.project / "re_summary.json"
+        summary_path.write_text(
+            json.dumps({
+                "status": "PASS",
+                "scope": "TECHNICAL_SAME_SOURCE_CHAIN_ONLY",
+                "scientific_validation": "NOT_VERIFIED",
+                "formal_findings": "NOT_IMPLEMENTED",
+                "task_id": "task1",
+                "delivery_manifest_sha256": manifest_hash,
+                "ledger": str(ledger_path),
+                "accepted_run": self.delivery.name,
+                "objects": {
+                    "evidence": evidence.id,
+                    "calibration_record": calibration.id,
+                },
+            }),
+            encoding="utf-8",
+        )
+        with mock.patch(
+            "pfc_plugin.verification_service._verify_analysis_inputs",
+            return_value=(
+                {"source_contract": str(analysis_path)},
+                analysis_path,
+                analysis_path,
+            ),
+        ):
+            evidence_result = self._service().verify_evidence(
+                delivery=self.delivery,
+                analysis=analysis,
+                cv_result=cv_path,
+                re_ledger=ledger_path,
+                re_summary=summary_path,
+            )
+        self.assertEqual(evidence_result["state"], "EVIDENCE_REVIEW")
+        self.assertEqual(
+            evidence_result["transition_receipt"]["from_state"],
+            "ANALYSIS_READY",
+        )
+
+        decisions = DecisionLedgerStore(self.state_dir, "p1")
+        decisions.propose(
+            topic="P4.结论范围",
+            question="确认结论范围",
+            interaction_id="scope-1",
+        )
+        decisions.answer(
+            interaction_id="scope-1",
+            response="仅限技术同源链",
+        )
+        scope_result = self._service().verify_report_scope(
+            evidence_summary=summary_path,
+            decision_id="scope-1",
+        )
+        self.assertEqual(scope_result["state"], "REPORT_READY")
+        self.assertEqual(
+            scope_result["transition_receipt"]["from_state"],
+            "EVIDENCE_REVIEW",
+        )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0.0",
+  "report_date": "2026-12-04",
+  "release_version": "1.2.6",
+  "remote_baseline": "e1d17a8",
+  "scope": "P1-P4 workflow continuity at code, migration, package, and isolated Codex installation layers",
+  "scientific_validation": "NOT_VERIFIED",
+  "tests": {
+    "root": {
+      "passed": 155,
+      "total": 155,
+      "status": "PASS"
+    },
+    "headless": {
+      "passed": 28,
+      "total": 28,
+      "status": "PASS"
+    },
+    "research_evidence": {
+      "passed": 3,
+      "total": 3,
+      "status": "PASS"
+    }
+  },
+  "distribution_manifest": {
+    "status": "PASS",
+    "file_count": 691,
+    "committed_vs_tree": "PASS",
+    "packaged_vs_tree": "PASS",
+    "committed_vs_packaged": "PASS"
+  },
+  "isolated_codex_install": {
+    "status": "PASS",
+    "installation_ready": true,
+    "verification_status": "NOT_VERIFIED",
+    "package_install": "PASS",
+    "hook_binding": "PASS",
+    "hook_events": {
+      "SessionStart": "PASS",
+      "Stop": "PASS",
+      "UserPromptSubmit": "PASS"
+    },
+    "install_manifest": "PASS",
+    "second_host": "PASS",
+    "same_source_chain": "NOT_VERIFIED"
+  },
+  "installed_gateway_smoke": {
+    "status": "PASS",
+    "host_adapter": "generic-mcp",
+    "tool_count": 26,
+    "skill_resource_count": 5,
+    "capability_call": "PASS",
+    "capability_get": "PASS",
+    "research_route": "PASS"
+  },
+  "limitations": [
+    "No real PFC run was executed for this report.",
+    "The user's installed WorkBuddy 1.2.5 tree was intentionally not changed.",
+    "A same-source scientific delivery chain remains NOT_VERIFIED."
+  ]
+}

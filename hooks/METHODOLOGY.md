@@ -27,11 +27,19 @@ Gateway 决策/阶段前置条件
 ```
 
 - `workflow_advance` 只能推进由 `hooks/decision_gates.json` 定义的决策阶段。
+- `workflow_status` 返回唯一的 `stage_entry_plan`；只有计划为 `READY` 且没有
+  实质用户决策时，Agent 才直接执行下一动作，不额外询问“是否进入下一阶段”。
+- `WorkflowStore.commit_transition()` 在同一互斥区间内校验 expected version、
+  对象哈希、可信断言和幂等键，并原子写入状态与签名 transition receipt。
 - `DATA_READY` 及之后的技术状态只能由 `scripts/pfc_plugin/verification_service.py`
   写入；调用方只能提供产物路径，不能提供 PASS 结论。
 - `hl_finalize_run`、`sv_analyze`、`re_register` 成功后会自动调用同一验证服务。
+- HL prepare/execute/finalize/interrupt 与 SV/RE 正式入口都必须先经过 Gateway
+  统一前置检查，并写独立签名 operation receipt；部分成功只能是 `PARTIAL`。
+- 执行凭据绑定 Workflow 记录哈希、转换回执和决策账本快照。HL 执行时重新读取
+  两者，任何状态、版本或哈希变化都使凭据失效。
 - Stop Hook 检查 canonical/display 阶段矛盾、下游产物提前出现、完成 Run 未入账
-  和 bridge 未收尾；它不复制验证逻辑，也不产生可信断言。
+  、残留 operation receipt 和 bridge 未收尾；它不复制验证逻辑，也不产生可信断言。
 - RE M1–M6 仍是科学审查且为 `NOT_IMPLEMENTED`。技术同源链 PASS 不会把
   `scientific_validation` 提升为 PASS。
 

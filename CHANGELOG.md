@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.2.6 - 2026-12-04
+
+- Added a single deterministic `stage_entry_plan` for P1→P4 routing. The plan
+  exposes only real unresolved scientific decisions, selects the next action,
+  and prevents generic "continue to next stage?" prompts.
+- Made Workflow transitions versioned, concurrency-locked, idempotent, replay
+  safe, and atomic with signed transition receipts. Failed writes do not move
+  state or create a receipt.
+- Added one Gateway formal-operation precheck for HL prepare/execute/finalize/
+  interrupt plus SV/RE entries. Formal actions now emit independent signed
+  operation receipts with `STARTED`, `SUCCEEDED`, `FAILED`, or `PARTIAL` status.
+- Split decision kinds into stage continuation, scientific approval,
+  authorization intent, operation permit, recovery condition, and recovery
+  permit. Legacy decisions migrate as `LEGACY_UNCLASSIFIED` and cannot become
+  execution credentials without a new explicit operation permit.
+- Bound execution credentials to the Workflow record hash, workflow version,
+  `CALIBRATION_READY -> SIMULATION_READY` transition receipt, and decision-ledger
+  snapshot. HL revalidates all snapshots and nonce state at execution time.
+- Extended Stop-hook fallback checks to unfinished operation receipts, report
+  scope artifacts produced too early, and existing downstream-artifact checks.
+- Added transaction, concurrency, credential invalidation, decision-kind,
+  Gateway guard, Hook fallback, and P1→P4 continuity regression tests.
+
 ## 1.2.5 - 2026-12-04
 
 - Made wall-topology validation fail closed across the complete standardized

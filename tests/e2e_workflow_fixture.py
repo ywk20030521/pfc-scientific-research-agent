@@ -133,6 +133,7 @@ def main() -> int:
                 "decisions": [{
                     "decision_id": "decision-e2e",
                     "topic": "P3.执行授权",
+                    "decision_kind": "OPERATION_PERMIT",
                     "status": "CONFIRMED",
                     "user_response": {
                         "content": "Fixture user grant for isolated E2E",

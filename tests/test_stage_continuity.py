@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from pfc_plugin import stage_policy  # noqa: E402
+
+
+def _workflow(state: str, *, objects: dict[str, dict] | None = None) -> dict:
+    return {
+        "state": state,
+        "record_version": 4,
+        "objects": objects or {},
+    }
+
+
+def _confirmed(topic: str, kind: str = "SCIENTIFIC_APPROVAL") -> dict:
+    return {
+        "topic": topic,
+        "status": "CONFIRMED",
+        "decision_kind": kind,
+        "user_response": {"source": "USER_INPUT", "confirmed": True},
+    }
+
+
+class StageContinuityTests(unittest.TestCase):
+    def test_p1_plan_names_only_missing_scientific_decisions(self) -> None:
+        plan = stage_policy.build_stage_entry_plan(
+            current_state="RESEARCH_PLANNING",
+            target_state="CALIBRATION_READY",
+            workflow=_workflow(
+                "RESEARCH_PLANNING",
+                objects={"calibration_plan": {"verified": True}},
+            ),
+            decisions=[],
+            root=ROOT,
+        )
+        self.assertEqual(plan["status"], "NEEDS_USER")
+        self.assertEqual(plan["display_stage"], "P2")
+        self.assertTrue(plan["required_user_decisions"])
+        self.assertIn(
+            "强度目标",
+            plan["required_user_decisions"],
+        )
+        self.assertEqual(plan["next_tool_calls"], ["workflow_decide"])
+        self.assertFalse(
+            any("是否进入" in str(item) for item in plan["required_user_decisions"])
+        )
+
+    def test_p1_plan_is_ready_without_a_generic_continue_question(self) -> None:
+        required = [
+            "强度目标",
+            "几何尺寸",
+            "粘结模型",
+            "标定参数",
+            "参数方案",
+            "成模工艺",
+            "接触",
+            "颗粒尺度",
+            "稳定性判据",
+        ]
+        plan = stage_policy.build_stage_entry_plan(
+            current_state="RESEARCH_PLANNING",
+            target_state="CALIBRATION_READY",
+            workflow=_workflow(
+                "RESEARCH_PLANNING",
+                objects={"calibration_plan": {"verified": True}},
+            ),
+            decisions=[_confirmed(topic) for topic in required],
+            root=ROOT,
+        )
+        self.assertEqual(plan["status"], "READY")
+        self.assertEqual(plan["required_user_decisions"], [])
+        self.assertEqual(plan["next_tool_calls"], ["cv_calibrate"])
+        self.assertEqual(plan["authorization_required"], False)
+        self.assertTrue(plan["idempotency_key"].startswith("RESEARCH_PLANNING->CALIBRATION_READY:"))
+
+    def test_plan_blocks_when_a_required_object_is_missing(self) -> None:
+        plan = stage_policy.build_stage_entry_plan(
+            current_state="CALIBRATION_READY",
+            target_state="SIMULATION_READY",
+            workflow=_workflow("CALIBRATION_READY"),
+            decisions=[],
+            root=ROOT,
+        )
+        self.assertEqual(plan["status"], "BLOCKED")
+        self.assertEqual(
+            plan["missing_objects"],
+            ["model", "parameter_set", "run_config"],
+        )
+        self.assertEqual(plan["next_tool_calls"], ["workflow_bind"])
+
+
+if __name__ == "__main__":
+    unittest.main()

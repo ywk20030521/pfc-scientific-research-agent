@@ -131,6 +131,8 @@ def issue(
     decision = decisions.get(str(auth.get("decision_id") or ""))
     if decision is None or decision.get("status") != "CONFIRMED":
         raise ValueError("EXECUTION_DECISION_NOT_CONFIRMED")
+    if decision.get("decision_kind") != "OPERATION_PERMIT":
+        raise ValueError("EXECUTION_DECISION_KIND_NOT_OPERATION_PERMIT")
     if not isinstance(decision.get("user_response"), dict) or decision["user_response"].get("confirmed") is not True:
         raise ValueError("EXECUTION_USER_RESPONSE_NOT_CONFIRMED")
     required = (
@@ -202,6 +204,31 @@ def issue(
         raise ValueError("EXECUTION_WORKFLOW_RUN_CONFIG_INVALID") from exc
     if _canonical_hash(bound_run_config) != str(auth.get("run_config_hash") or ""):
         raise ValueError("EXECUTION_WORKFLOW_RUN_CONFIG_MISMATCH")
+    transition_receipts = workflow_record.get("transition_receipts") or {}
+    transition_receipt = next(
+        (
+            receipt
+            for receipt in reversed(list(transition_receipts.values()))
+            if receipt.get("from_state") == "CALIBRATION_READY"
+            and receipt.get("to_state") == "SIMULATION_READY"
+        ),
+        None,
+    )
+    if transition_receipt is None:
+        raise ValueError("EXECUTION_TRANSITION_RECEIPT_REQUIRED")
+    transition_receipt_id = str(
+        transition_receipt.get("transition_id") or ""
+    )
+    if not transition_receipt_id:
+        raise ValueError("EXECUTION_TRANSITION_RECEIPT_INVALID")
+    workflow_snapshot = {
+        "state": str(workflow_record.get("state") or ""),
+        "record_path": str(workflow.record_path),
+        "record_version": int(workflow_record.get("record_version") or 0),
+        "record_sha256": _sha256(workflow.record_path),
+        "transition_receipt_id": transition_receipt_id,
+        "transition_receipt_sha256": _canonical_hash(transition_receipt),
+    }
 
     binding = {
         "operation": operation,
@@ -245,6 +272,7 @@ def issue(
             "path": str(ledger_path),
             "snapshot_sha256": _sha256(ledger_path),
         },
+        "workflow": workflow_snapshot,
         "authorization": dict(auth),
         "decision": dict(decision),
         "binding": binding,

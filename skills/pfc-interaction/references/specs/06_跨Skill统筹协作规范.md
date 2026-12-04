@@ -17,6 +17,12 @@
 
 本规范是整个四阶段科研工作流能否真正运行的核心：它把 IT 的 orchestration 写成可执行的**任务流转、运行监测、暂停恢复、数据交付与授权回执协议**。五个 Skill 能各自完成任务不是目标；**在 IT 协调下完成一个连续、可暂停、可恢复、可追溯的科研过程**才是目标。
 
+正式 HL/SV/RE 操作必须经 Gateway 统一前置检查，返回 signed operation
+receipt。产生技术产物的操作由 Verification Service 重读并生成可信报告，
+随后由 `WorkflowStore` 原子提交 signed transition receipt。若验证失败，
+Workflow 状态保持不变，operation receipt 标记 `PARTIAL` 或 `FAIL`，不得
+折叠成 `PASS`。执行凭据同时绑定 Workflow 和决策账本快照，执行时重新复核。
+
 ### 1.1 生态变更记录（2026-11-28 生效）
 
 | 变更 | 内容 | 影响 |

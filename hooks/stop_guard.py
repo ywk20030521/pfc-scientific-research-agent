@@ -24,7 +24,11 @@ import _host  # noqa: E402  host-agnostic path discovery
 import bridge_probe  # noqa: E402  pure-stdlib bridge connection probe
 import readiness  # noqa: E402  modelling-readiness checklist ("ask slow, model fast")
 from pfc_plugin import stage_policy  # noqa: E402
-from pfc_plugin.workflow_integrity import WorkflowIntegrityError  # noqa: E402
+from pfc_plugin.runtime import OperationReceiptStore  # noqa: E402
+from pfc_plugin.workflow_integrity import (  # noqa: E402
+    WorkflowIntegrityError,
+    verify_record,
+)
 
 # P3 decision topics introduced by the two-path HL launch gate.
 LAUNCH_PATH_TOPIC = "P3.HL启动路径"
@@ -219,6 +223,40 @@ def _consistency_gate(
     if index is None:
         return None
     pending: list[str] = []
+    operation_project_id = str(task.get("research_task_id") or "")
+    operation_receipts = (
+        OperationReceiptStore(
+            workflow_directory,
+            operation_project_id,
+        ).pending()
+        if operation_project_id
+        else []
+    )
+    if operation_receipts:
+        pending.append(
+            "存在未完成或未核验的正式操作回执：%s。"
+            % "、".join(
+                sorted(
+                    str(item.get("receipt_id") or item.get("record_path") or "")
+                    for item in operation_receipts
+                )
+            )
+        )
+    report_scopes = sorted(
+        (workflow_directory / "state" / "report_scopes").glob("*.json")
+    )
+    if (
+        report_scopes
+        and index < stage_policy.STATE_ORDER["EVIDENCE_REVIEW"]
+    ):
+        for path in report_scopes:
+            try:
+                scope = json.loads(path.read_text(encoding="utf-8"))
+                verify_record(scope)
+            except (OSError, json.JSONDecodeError, ValueError):
+                pending.append("存在不可信的结论范围产物：%s。" % path)
+            else:
+                pending.append("EVIDENCE_REVIEW 之前已生成结论范围：%s。" % path.name)
     for project in _matching_projects(task, workflow_directory):
         if index < stage_policy.STATE_ORDER["DATA_READY"]:
             completed_runs = []

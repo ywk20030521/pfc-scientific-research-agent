@@ -90,10 +90,13 @@ def build_gate_message(
         "1. 先由 IT 就 P1 决策向用户提问——研究对象、科学问题与可证伪假设、"
         "验证基准、实验类型、观测通道（观测通道决定宏细观参数能否唯一识别）；\n"
         "2. 用 `workflow_decide` 或 `decision_cli.py propose/answer` 记录问题与真实用户回答；\n"
-        "3. 用户批准参数不等于批准运行；执行授权在 P3 单独取得；\n"
-        "4. 技术状态不得手工推进；产物落盘后用 workflow_verify 核验，"
+        "3. 使用 workflow_status 返回的 stage_entry_plan；只询问其中真正未决的"
+        "科研事项，不要额外问“是否进入下一阶段”；\n"
+        "4. 用户批准参数不等于批准运行；只有单独确认的 OPERATION_PERMIT"
+        "才能签发执行凭据；\n"
+        "5. 技术状态不得手工推进；产物落盘后用 workflow_verify 核验，"
         "或由 formal 工具成功后自动核验。\n"
-        "5. %s"
+        "6. %s"
         "不得把本条请求直接当作执行授权，也不得跳过提问开始建模或运行。\n"
         "</PFC_PROMPT_GATE>" % state
     )

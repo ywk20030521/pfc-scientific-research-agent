@@ -41,6 +41,7 @@ def main() -> int:
     assertion.add_argument("--value", required=True)
     advance = commands.add_parser("advance")
     advance.add_argument("--target", required=True)
+    commands.add_parser("migrate")
     args = parser.parse_args()
 
     try:
@@ -65,6 +66,8 @@ def main() -> int:
             result = store.set_assertion(args.name, args.value)
         elif args.command == "advance":
             result = store.advance(args.target)
+        elif args.command == "migrate":
+            result = store.migrate_record()
         else:  # pragma: no cover
             raise ValueError(args.command)
     except (KeyError, OSError, ValueError) as exc:

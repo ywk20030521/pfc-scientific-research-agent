@@ -87,6 +87,122 @@ class DecisionLedgerTests(unittest.TestCase):
                 source="AGENT",
             )
 
+    def test_authorize_requires_confirmed_user_decision(self) -> None:
+        self.store.propose(
+            topic="P3.执行授权",
+            question="授权？",
+            interaction_id="auth-i",
+            decision_kind="OPERATION_PERMIT",
+        )
+        kwargs = dict(
+            interaction_id="auth-i",
+            operation="hl_execute_run",
+            target="pfc3d_console",
+            scope="methodology_demo",
+            project_id="p1",
+            project_path=str(self.root),
+            experiment_id="exp1",
+            model_ref="model.json",
+            model_hash="sha256:" + "a" * 64,
+            parameter_set_ref="params.json",
+            parameter_set_hash="sha256:" + "b" * 64,
+            run_config_hash="sha256:" + "c" * 64,
+        )
+        with self.assertRaisesRegex(DecisionLedgerError, "NOT_CONFIRMED"):
+            self.store.authorize(**kwargs)
+        self.store.answer(interaction_id="auth-i", response="批准", source="USER_INPUT")
+        result = self.store.authorize(**kwargs)
+        auth = result["authorization"]
+        self.assertEqual(auth["decision_kind"], "operation_permit")
+        self.assertEqual(auth["research_task_id"], "p1")
+        self.assertEqual(auth["stage_id"], "P3")
+        self.assertEqual(auth["status"] if "status" in auth else "PASS", "PASS")
+        self.assertTrue(auth["nonce"])
+        self.assertTrue(auth["expires_utc"])
+        payload = json.loads(self.store.path.read_text(encoding="utf-8"))
+        self.assertEqual(payload["research_task"]["authorizations"][0], auth)
+        self.assertIn("integrity", payload)
+
+    def test_authorization_intent_cannot_create_an_operation_permit(self) -> None:
+        self.store.propose(
+            topic="P3.执行授权",
+            question="进入 P3 后授权",
+            interaction_id="intent-i",
+            decision_kind="AUTHORIZATION_INTENT",
+        )
+        self.store.answer(
+            interaction_id="intent-i",
+            response="可以准备执行，但尚未确认具体范围",
+        )
+        with self.assertRaisesRegex(
+            DecisionLedgerError,
+            "EXECUTION_DECISION_KIND_NOT_OPERATION_PERMIT",
+        ):
+            self.store.authorize(
+                interaction_id="intent-i",
+                operation="hl_execute_run",
+                target="pfc3d_console",
+                scope="methodology_demo",
+                project_id="p1",
+                project_path=str(self.root),
+                experiment_id="exp1",
+                model_ref="model.json",
+                model_hash="sha256:" + "a" * 64,
+                parameter_set_ref="params.json",
+                parameter_set_hash="sha256:" + "b" * 64,
+                run_config_hash="sha256:" + "c" * 64,
+            )
+
+    def test_decision_kind_is_preserved_and_invalid_kind_is_rejected(self) -> None:
+        proposed = self.store.propose(
+            topic="参数方案",
+            question="批准参数方案？",
+            interaction_id="approval-i",
+            decision_kind="SCIENTIFIC_APPROVAL",
+        )
+        self.assertEqual(
+            proposed["decision"]["decision_kind"],
+            "SCIENTIFIC_APPROVAL",
+        )
+        with self.assertRaisesRegex(DecisionLedgerError, "DECISION_KIND_INVALID"):
+            self.store.propose(
+                topic="参数方案",
+                question="批准参数方案？",
+                interaction_id="approval-bad",
+                decision_kind="APPROVED",
+            )
+        with self.assertRaisesRegex(DecisionLedgerError, "DECISION_KIND_RESERVED"):
+            self.store.propose(
+                topic="旧迁移",
+                question="伪造迁移分类？",
+                interaction_id="approval-legacy",
+                decision_kind="LEGACY_UNCLASSIFIED",
+            )
+
+    def test_superseding_decision_requires_an_existing_reference(self) -> None:
+        original = self.store.propose(
+            topic="参数方案",
+            question="原参数方案？",
+            interaction_id="old-plan",
+        )["decision"]
+        updated = self.store.propose(
+            topic="参数方案",
+            question="修订参数方案？",
+            interaction_id="new-plan",
+            supersedes=original["decision_id"],
+        )["decision"]
+        self.assertEqual(updated["supersedes"], original["decision_id"])
+        with self.assertRaisesRegex(
+            DecisionLedgerError,
+            "DECISION_SUPERSEDES_NOT_FOUND",
+        ):
+            self.store.propose(
+                topic="参数方案",
+                question="错误引用？",
+                interaction_id="bad-supersede",
+                supersedes="missing",
+            )
+
     def test_repeated_answer_is_idempotent(self) -> None:
         self.store.propose(
             topic="topic",
@@ -126,7 +242,12 @@ class DecisionLedgerTests(unittest.TestCase):
             self.store.load()
         migrated = self.store.migrate()
         self.assertEqual(migrated["status"], "PASS")
-        self.assertEqual(self.store.status()["confirmed_count"], 1)
+        status = self.store.status()
+        self.assertEqual(status["confirmed_count"], 1)
+        self.assertEqual(
+            status["decisions"][0]["decision_kind"],
+            "LEGACY_UNCLASSIFIED",
+        )
 
     def test_signed_legacy_decision_id_is_accepted(self) -> None:
         self.store.path.parent.mkdir(parents=True, exist_ok=True)

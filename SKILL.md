@@ -97,15 +97,23 @@ python scripts/mcp_host_smoke.py
 
 The canonical workflow machine is `workflow/state_machine.json`. P1/P2 stage
 advancement uses `workflow_advance` only after the signed decision ledger
-satisfies `hooks/decision_gates.json`. `DATA_READY`, `ANALYSIS_READY`,
+satisfies `hooks/decision_gates.json` and the returned `stage_entry_plan` is
+`READY`. Do not create a separate "enter Pn?" question when the plan has no
+unresolved substantive decision. `DATA_READY`, `ANALYSIS_READY`,
 `EVIDENCE_REVIEW`, and `REPORT_READY` are technical states: only
 `workflow_verify` or a formal tool's post-success verification may write them.
+Transitions are versioned and idempotent and produce signed transition
+receipts. Formal HL/SV/RE operations produce independent operation receipts;
+partial success remains `PARTIAL` and never becomes `PASS`.
 The expert identity is `profile/pfc_research_expert.yaml`.
 `agents/openai.yaml` is only host display metadata.
 
 User decisions must be written through `workflow_decide` or
 `skills/pfc-interaction/scripts/decision_cli.py`. The decision ledger is signed
 and bound to the workflow; `workflow_assert` is not a decision replacement.
+Use explicit decision kinds. Scientific approval and authorization intent do
+not create execution permission; only a separately confirmed
+`OPERATION_PERMIT` can issue a credential.
 
 Do not claim a capability is verified unless its declared status and supporting
 evidence agree. `NOT_IMPLEMENTED`, `NOT_VERIFIED`, `NOT_CAPTURED`, and `UNKNOWN`

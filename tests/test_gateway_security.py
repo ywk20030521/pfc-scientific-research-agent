@@ -119,6 +119,8 @@ class GatewaySecurityTests(unittest.TestCase):
     def test_formal_hl_tools_require_authorization_credential(self) -> None:
         base = {
             "task_id": "test",
+            "state_dir": tempfile.gettempdir(),
+            "project_id": "p1",
             "project": tempfile.gettempdir(),
             "run_id": "r1",
         }
@@ -134,7 +136,14 @@ class GatewaySecurityTests(unittest.TestCase):
             None,
         )
         self.assertEqual(
-            pfc_gateway.validate_tool_arguments("hl_run_status", base),
+            pfc_gateway.validate_tool_arguments(
+                "hl_run_status",
+                {
+                    "task_id": "test",
+                    "project": tempfile.gettempdir(),
+                    "run_id": "r1",
+                },
+            ),
             None,
         )
 
@@ -312,6 +321,43 @@ class GatewaySecurityTests(unittest.TestCase):
                 })
                 self.assertEqual(advanced["status"], "PASS", advanced)
                 self.assertEqual(advanced["workflow"]["state"], "RESEARCH_PLANNING")
+                self.assertEqual(
+                    advanced["workflow"]["transition_receipt"]["to_state"],
+                    "RESEARCH_PLANNING",
+                )
+            finally:
+                if previous is None:
+                    os.environ.pop("PFC_WORKFLOW_INTEGRITY_KEY_FILE", None)
+                else:
+                    os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = previous
+
+    def test_workflow_status_returns_deterministic_stage_entry_plan(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            previous = os.environ.get("PFC_WORKFLOW_INTEGRITY_KEY_FILE")
+            os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = str(
+                Path(temp) / "workflow-state.key"
+            )
+            try:
+                gateway = pfc_gateway.Gateway()
+                base = {
+                    "task_id": "status-plan-test",
+                    "state_dir": temp,
+                    "project_id": "p1",
+                }
+                gateway.workflow_create(base)
+                result = gateway.workflow_status(base)
+                plan = result["stage_entry_plan"]
+                self.assertEqual(plan["from_state"], "PROJECT_READY")
+                self.assertEqual(plan["target_state"], "RESEARCH_PLANNING")
+                self.assertEqual(plan["status"], "BLOCKED")
+                self.assertEqual(
+                    plan["missing_objects"],
+                    [
+                        "research_question",
+                        "hypothesis",
+                        "evidence_requirements",
+                    ],
+                )
             finally:
                 if previous is None:
                     os.environ.pop("PFC_WORKFLOW_INTEGRITY_KEY_FILE", None)
@@ -334,15 +380,24 @@ class GatewaySecurityTests(unittest.TestCase):
         gateway = pfc_gateway.Gateway()
         with mock.patch.object(
             gateway,
-            "_require_stage",
-            return_value=None,
+            "_guarded_formal_operation",
+            return_value={
+                "status": "PASS",
+                "operation_receipt": {"receipt_id": "op-test"},
+            },
         ), mock.patch.object(
             gateway,
             "_hl",
             return_value={"status": "PASS", "delivery": "delivery"},
         ), mock.patch(
+            "pfc_gateway.OperationReceiptStore",
+        ) as receipt_store, mock.patch(
             "pfc_gateway.VerificationService",
         ) as service:
+            receipt_store.return_value.finish.return_value = {
+                "receipt_id": "op-test",
+                "status": "SUCCEEDED",
+            }
             service.return_value.verify_run_data.return_value = {
                 "status": "PASS",
                 "state": "DATA_READY",
@@ -359,20 +414,147 @@ class GatewaySecurityTests(unittest.TestCase):
             project="project",
             run_id="run1",
             delivery="delivery",
+            trigger_receipts=["op-test"],
         )
+
+    def test_formal_operation_receipt_records_start_and_success(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            previous = os.environ.get("PFC_WORKFLOW_INTEGRITY_KEY_FILE")
+            os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = str(
+                Path(temp) / "workflow-state.key"
+            )
+            try:
+                gateway = pfc_gateway.Gateway()
+                base = {
+                    "task_id": "receipt-test",
+                    "state_dir": temp,
+                    "project_id": "p1",
+                }
+                gateway.workflow_create(base)
+                result = gateway._run_formal_operation(
+                    base,
+                    operation="test.operation",
+                    expected_states={"PROJECT_READY"},
+                    credential_required=False,
+                    action=lambda: {
+                        "status": "PASS",
+                        "output": str(Path(temp) / "artifact.json"),
+                    },
+                )
+                self.assertEqual(result["status"], "PASS")
+                receipt_path = Path(result["operation_receipt"]["record_path"])
+                receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+                pfc_gateway.verify_record(receipt)
+                self.assertEqual(receipt["status"], "SUCCEEDED")
+                self.assertEqual(receipt["verification_status"], "NOT_REQUIRED")
+                self.assertEqual(
+                    receipt["output_refs"],
+                    [str(Path(temp) / "artifact.json")],
+                )
+            finally:
+                if previous is None:
+                    os.environ.pop("PFC_WORKFLOW_INTEGRITY_KEY_FILE", None)
+                else:
+                    os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = previous
+
+    def test_post_action_verification_failure_records_partial_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            previous = os.environ.get("PFC_WORKFLOW_INTEGRITY_KEY_FILE")
+            os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = str(
+                Path(temp) / "workflow-state.key"
+            )
+            try:
+                gateway = pfc_gateway.Gateway()
+                base = {
+                    "task_id": "partial-test",
+                    "state_dir": temp,
+                    "project_id": "p1",
+                }
+                gateway.workflow_create(base)
+
+                def fail_verification(
+                    _: dict,
+                    __: list[str],
+                ) -> dict:
+                    raise ValueError("artifact hash mismatch")
+
+                result = gateway._run_formal_operation(
+                    base,
+                    operation="test.verified_operation",
+                    expected_states={"PROJECT_READY"},
+                    credential_required=False,
+                    action=lambda: {
+                        "status": "PASS",
+                        "output": str(Path(temp) / "artifact.json"),
+                    },
+                    verifier=fail_verification,
+                )
+                self.assertEqual(result["status"], "FAIL")
+                self.assertTrue(result["executed_unrecorded"])
+                receipt = result["operation_receipt"]
+                self.assertEqual(receipt["status"], "PARTIAL")
+                self.assertEqual(receipt["verification_status"], "FAILED")
+            finally:
+                if previous is None:
+                    os.environ.pop("PFC_WORKFLOW_INTEGRITY_KEY_FILE", None)
+                else:
+                    os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = previous
+
+    def test_formal_hl_wrong_stage_is_rejected_before_action(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            previous = os.environ.get("PFC_WORKFLOW_INTEGRITY_KEY_FILE")
+            os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = str(
+                Path(temp) / "workflow-state.key"
+            )
+            try:
+                gateway = pfc_gateway.Gateway()
+                base = {
+                    "task_id": "guard-test",
+                    "state_dir": temp,
+                    "project_id": "p1",
+                    "project": temp,
+                    "run_id": "r1",
+                    "authorization_credential": str(
+                        Path(temp) / "credential.json"
+                    ),
+                }
+                gateway.workflow_create(base)
+                with mock.patch.object(gateway, "_hl") as action:
+                    result = gateway.hl_prepare_run({
+                        **base,
+                        "case_id": 0,
+                        "instance_id": "pfc3d_9001",
+                    })
+                self.assertEqual(result["status"], "FAIL")
+                self.assertIn("WORKFLOW_STAGE_INVALID", result["error"])
+                action.assert_not_called()
+            finally:
+                if previous is None:
+                    os.environ.pop("PFC_WORKFLOW_INTEGRITY_KEY_FILE", None)
+                else:
+                    os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = previous
 
     def test_sv_analyze_auto_invokes_analysis_verification(self) -> None:
         gateway = pfc_gateway.Gateway()
         with mock.patch.object(
             gateway,
-            "_require_stage",
-            return_value=None,
+            "_guarded_formal_operation",
+            return_value={
+                "status": "PASS",
+                "operation_receipt": {"receipt_id": "op-test"},
+            },
         ), mock.patch(
             "pfc_gateway._run_script",
             return_value={"status": "GENERATED"},
         ), mock.patch(
+            "pfc_gateway.OperationReceiptStore",
+        ) as receipt_store, mock.patch(
             "pfc_gateway.VerificationService",
         ) as service:
+            receipt_store.return_value.finish.return_value = {
+                "receipt_id": "op-test",
+                "status": "SUCCEEDED",
+            }
             service.return_value.verify_analysis.return_value = {
                 "status": "PASS",
                 "state": "ANALYSIS_READY",
@@ -387,20 +569,30 @@ class GatewaySecurityTests(unittest.TestCase):
         service.return_value.verify_analysis.assert_called_once_with(
             delivery="delivery",
             analysis="analysis",
+            trigger_receipts=["op-test"],
         )
 
     def test_re_register_auto_invokes_evidence_verification(self) -> None:
         gateway = pfc_gateway.Gateway()
         with mock.patch.object(
             gateway,
-            "_require_stage",
-            return_value=None,
+            "_guarded_formal_operation",
+            return_value={
+                "status": "PASS",
+                "operation_receipt": {"receipt_id": "op-test"},
+            },
         ), mock.patch(
             "pfc_gateway._run_script",
             return_value={"status": "PASS"},
         ), mock.patch(
+            "pfc_gateway.OperationReceiptStore",
+        ) as receipt_store, mock.patch(
             "pfc_gateway.VerificationService",
         ) as service:
+            receipt_store.return_value.finish.return_value = {
+                "receipt_id": "op-test",
+                "status": "SUCCEEDED",
+            }
             service.return_value.verify_evidence.return_value = {
                 "status": "PASS",
                 "state": "EVIDENCE_REVIEW",
@@ -422,6 +614,7 @@ class GatewaySecurityTests(unittest.TestCase):
             cv_result="cv.json",
             re_ledger="re.json",
             re_summary="summary.json",
+            trigger_receipts=["op-test"],
         )
 
 

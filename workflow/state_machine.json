@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "initial_state": "PROJECT_READY",
   "states": [
     "PROJECT_READY",
@@ -40,6 +40,9 @@
           "research_question",
           "hypothesis",
           "evidence_requirements"
+        ],
+        "validators": [
+          {"id": "research.design.verify", "version": "1.0.0"}
         ]
       },
       "BLOCKED": {},
@@ -49,6 +52,9 @@
       "CALIBRATION_READY": {
         "required_objects": [
           "calibration_plan"
+        ],
+        "validators": [
+          {"id": "research.p1_p2.readiness.verify", "version": "1.0.0"}
         ]
       },
       "BLOCKED": {},
@@ -60,6 +66,9 @@
           "model",
           "parameter_set",
           "run_config"
+        ],
+        "validators": [
+          {"id": "research.execution_bundle.verify", "version": "1.0.0"}
         ]
       },
       "BLOCKED": {},
@@ -75,7 +84,10 @@
         "required_assertions": {
           "run_status": "completed",
           "data_verification": "PASS"
-        }
+        },
+        "validators": [
+          {"id": "hl.run_data.verify", "version": "1.0.0"}
+        ]
       },
       "INTERRUPTED": {},
       "FAILED": {},
@@ -90,7 +102,10 @@
         ],
         "required_assertions": {
           "source_integrity": "PASS"
-        }
+        },
+        "validators": [
+          {"id": "sv.analysis.verify", "version": "1.0.0"}
+        ]
       },
       "RECOVERY_REQUIRED": {},
       "CANCELLED": {}
@@ -100,6 +115,9 @@
         "required_objects": [
           "calibration_record",
           "evidence"
+        ],
+        "validators": [
+          {"id": "re.evidence.verify", "version": "1.0.0"}
         ]
       },
       "CANCELLED": {}
@@ -112,7 +130,10 @@
         "required_assertions": {
           "evidence_integrity": "PASS",
           "claim_scope": "TECHNICAL_SAME_SOURCE_CHAIN_ONLY"
-        }
+        },
+        "validators": [
+          {"id": "re.report_scope.verify", "version": "1.0.0"}
+        ]
       },
       "BLOCKED": {},
       "CANCELLED": {}

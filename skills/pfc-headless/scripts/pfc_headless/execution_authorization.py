@@ -21,20 +21,6 @@ from .policy_authorization import authorize
 PLUGIN_ROOT = Path(__file__).resolve().parents[4]
 PLUGIN_SCRIPTS = PLUGIN_ROOT / "scripts"
 
-_OPERATION_ALIASES = {
-    "run.prepare": {"pilot_run", "run.prepare", "prepare_run"},
-    "run.start": {"pilot_run", "run.start", "start_run"},
-    "run.execute": {"pilot_run", "run.execute", "execute_run"},
-    "run.retry": {"run.retry", "retry_run"},
-    "run.recover": {"run.recover", "recover_run"},
-    "run.interrupt": {"run.interrupt", "interrupt_run"},
-    "run.brake": {"run.brake", "brake_run"},
-    "run.finalize": {"run.finalize", "finalize_run"},
-    "instance.start": {"instance.start", "start_instance"},
-    "instance.stop": {"instance.stop", "stop_instance"},
-}
-
-
 def _canonical_hash(value: Any) -> str:
     raw = json.dumps(
         value,
@@ -130,6 +116,12 @@ def verify_execution_authorization(
 
         if str(PLUGIN_SCRIPTS) not in sys.path:
             sys.path.insert(0, str(PLUGIN_SCRIPTS))
+        from pfc_plugin.execution_guard import (
+            OPERATION_ALIASES,
+            credential_operation_reasons,
+            decision_ledger_snapshot_reasons,
+            workflow_snapshot_reasons,
+        )
         from pfc_plugin.workflow_integrity import verify_record
 
         verify_record(credential)
@@ -149,6 +141,12 @@ def verify_execution_authorization(
     ledger_path = Path(str(ledger_ref.get("path") or "")).expanduser()
     if not authorization_id or not decision_id or not nonce or not ledger_path.is_file():
         return VerificationResult(False, ["EXECUTION_CREDENTIAL_MALFORMED"])
+    snapshot_reasons, _ = workflow_snapshot_reasons(
+        credential,
+        expected_project_id=str(auth.get("project_id") or ""),
+    )
+    reasons.extend(snapshot_reasons)
+    reasons.extend(decision_ledger_snapshot_reasons(credential))
 
     try:
         ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
@@ -166,6 +164,8 @@ def verify_execution_authorization(
         reasons.append("EXECUTION_DECISION_NOT_CONFIRMED")
     elif not isinstance(decision.get("user_response"), dict) or decision["user_response"].get("confirmed") is not True:
         reasons.append("EXECUTION_USER_RESPONSE_NOT_CONFIRMED")
+    elif decision.get("decision_kind") != "OPERATION_PERMIT":
+        reasons.append("EXECUTION_DECISION_KIND_NOT_OPERATION_PERMIT")
     if not current_auth:
         reasons.append("EXECUTION_AUTHORIZATION_NOT_FOUND")
     else:
@@ -189,13 +189,14 @@ def verify_execution_authorization(
                 reasons.append("EXECUTION_LEDGER_CREDENTIAL_MISMATCH:" + key)
 
     operation = str(actor_context.get("operation") or "")
-    allowed_operations = _OPERATION_ALIASES.get(operation, {operation})
     auth_operation = str(auth.get("operation") or "")
-    if auth_operation not in allowed_operations:
-        reasons.append("EXECUTION_OPERATION_MISMATCH")
-    binding_operation = str(binding.get("operation") or auth_operation)
-    if binding_operation not in allowed_operations:
-        reasons.append("EXECUTION_BINDING_OPERATION_MISMATCH")
+    reasons.extend(
+        credential_operation_reasons(
+            credential,
+            operation=operation,
+            allowed_aliases=OPERATION_ALIASES,
+        )
+    )
 
     if str(task.get("research_task_id") or "") != str(auth.get("research_task_id") or ""):
         reasons.append("EXECUTION_TASK_ID_MISMATCH")

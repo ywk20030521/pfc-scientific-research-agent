@@ -12,9 +12,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "pfc-headless" / "scripts"))
 
 from pfc_plugin.runtime import WorkflowStore  # noqa: E402
 from pfc_plugin.workflow_integrity import sign_record  # noqa: E402
+from pfc_headless.execution_authorization import (  # noqa: E402
+    verify_execution_authorization,
+)
 
 
 def _load_module():
@@ -89,6 +93,7 @@ class ExecutionCredentialGuardTests(unittest.TestCase):
                 "decisions": [{
                     "decision_id": "d1",
                     "topic": "P3.执行授权",
+                    "decision_kind": "OPERATION_PERMIT",
                     "status": "CONFIRMED",
                     "user_response": {
                         "content": "授权执行",
@@ -100,6 +105,8 @@ class ExecutionCredentialGuardTests(unittest.TestCase):
                     "authorization_id": "a1",
                     "decision_id": "d1",
                     "decision_kind": "operation_permit",
+                    "research_task_id": "p1",
+                    "operation": "run.prepare",
                     "context_version": "cv1",
                     "project_id": "p1",
                     "project_path": str(self.project),
@@ -138,6 +145,52 @@ class ExecutionCredentialGuardTests(unittest.TestCase):
             output=self.output,
         )
 
+    def test_store_authorize_produces_issuable_permit(self) -> None:
+        """The real DecisionLedgerStore.authorize() path must issue a credential."""
+        from pfc_plugin.decision_ledger import DecisionLedgerStore
+
+        self._reach_simulation_ready()
+        store = DecisionLedgerStore(self.state_dir, "p1")
+        store.propose(
+            topic="P3.执行授权",
+            question="授权？",
+            interaction_id="auth-real",
+            decision_kind="OPERATION_PERMIT",
+        )
+        store.answer(
+            interaction_id="auth-real",
+            response="批准 PFC3D Console 方法学演示 Run",
+            source="USER_INPUT",
+        )
+        ctx = store.load()["research_task"].get("context_version") or "p1"
+        result = store.authorize(
+            interaction_id="auth-real",
+            operation="run.prepare",
+            target="PFC3D console",
+            scope="methodology_demo",
+            project_id="p1",
+            project_path=str(self.project),
+            experiment_id="exp1",
+            model_ref="model.dat",
+            model_hash=self.module._sha256(self.model),
+            parameter_set_ref="parameters.json",
+            parameter_set_hash=self.module._sha256(self.parameters),
+            run_config_hash=self.module._canonical_hash(self.run_config_data),
+            context_version=ctx,
+        )
+        auth_id = result["authorization"]["authorization_id"]
+        credential = self.module.issue(
+            ledger_path=self.ledger_path,
+            state_dir=self.state_dir,
+            authorization_id=auth_id,
+            operation="run.prepare",
+            project_path=self.project,
+            run_config=self.run_config_data,
+            output=self.output,
+        )
+        self.assertEqual(credential["authorization_id"], auth_id)
+        self.assertTrue(credential.get("binding", {}).get("nonce") or credential.get("nonce"))
+
     def test_signed_ledger_in_simulation_ready_issues_credential(self) -> None:
         self._reach_simulation_ready()
         self._write_signed_ledger()
@@ -147,6 +200,89 @@ class ExecutionCredentialGuardTests(unittest.TestCase):
         self.assertEqual(
             credential["binding"]["parameter_set_hash"],
             self.module._sha256(self.parameters),
+        )
+        workflow = credential["workflow"]
+        stored = self.store.load()
+        receipt = stored["transition_receipts"][
+            workflow["transition_receipt_id"]
+        ]
+        self.assertEqual(workflow["state"], "SIMULATION_READY")
+        self.assertEqual(workflow["record_path"], str(self.store.record_path))
+        self.assertEqual(receipt["from_state"], "CALIBRATION_READY")
+        self.assertEqual(receipt["to_state"], "SIMULATION_READY")
+        result = verify_execution_authorization(
+            authorization_credential=credential,
+            target_object_ref="model.dat",
+            target_object_version="",
+            target_object_hash=self.module._sha256(self.model),
+            run_config=self.run_config_data,
+            request_hash=credential["binding"]["request_hash"],
+            actor_context={
+                "operation": "run.prepare",
+                "experiment_id": "exp1",
+                "project_path": str(self.project),
+                "parameter_set_ref": "parameters.json",
+                "parameter_set_version": "",
+            },
+            execution_mode="controlled",
+        )
+        self.assertTrue(result.authorized, result.reason_codes)
+
+    def test_workflow_change_after_issue_invalidates_credential(self) -> None:
+        self._reach_simulation_ready()
+        self._write_signed_ledger()
+        credential = self._issue()
+        self.store.set_assertion("post_issue_change", "changed")
+        result = verify_execution_authorization(
+            authorization_credential=credential,
+            target_object_ref="model.dat",
+            target_object_version="",
+            target_object_hash=self.module._sha256(self.model),
+            run_config=self.run_config_data,
+            request_hash=credential["binding"]["request_hash"],
+            actor_context={
+                "operation": "run.prepare",
+                "experiment_id": "exp1",
+                "project_path": str(self.project),
+                "parameter_set_ref": "parameters.json",
+                "parameter_set_version": "",
+            },
+            execution_mode="controlled",
+        )
+        self.assertFalse(result.authorized)
+        self.assertIn(
+            "EXECUTION_WORKFLOW_SNAPSHOT_STALE",
+            result.reason_codes,
+        )
+
+    def test_ledger_change_after_issue_invalidates_credential(self) -> None:
+        self._reach_simulation_ready()
+        self._write_signed_ledger()
+        credential = self._issue()
+        self.ledger_path.write_text(
+            self.ledger_path.read_text(encoding="utf-8") + "\n",
+            encoding="utf-8",
+        )
+        result = verify_execution_authorization(
+            authorization_credential=credential,
+            target_object_ref="model.dat",
+            target_object_version="",
+            target_object_hash=self.module._sha256(self.model),
+            run_config=self.run_config_data,
+            request_hash=credential["binding"]["request_hash"],
+            actor_context={
+                "operation": "run.prepare",
+                "experiment_id": "exp1",
+                "project_path": str(self.project),
+                "parameter_set_ref": "parameters.json",
+                "parameter_set_version": "",
+            },
+            execution_mode="controlled",
+        )
+        self.assertFalse(result.authorized)
+        self.assertIn(
+            "EXECUTION_DECISION_LEDGER_STALE",
+            result.reason_codes,
         )
 
     def test_credential_cannot_issue_before_simulation_ready(self) -> None:

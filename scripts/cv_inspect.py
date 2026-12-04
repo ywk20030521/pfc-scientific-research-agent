@@ -35,6 +35,32 @@ def _sha256(path: Path) -> str:
     return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _metric_max(stats: dict[str, Any], key: str) -> tuple[float | None, dict[str, Any]]:
+    """Read a numeric peak from one SV statistic without fabricating data.
+
+    SV writes ``{"status": "NOT_CAPTURED"}`` (no numeric fields) for a channel
+    it could not derive (see analysis/engine.py::_stats).  The CV adapter must
+    not crash with ``KeyError: 'max'`` and must not substitute 0 or any other
+    invented number.  Returns ``(value, descriptor)`` where value is None when
+    the channel is missing, and descriptor always records status and reason.
+    """
+    entry = stats.get(key)
+    if not isinstance(entry, dict):
+        return None, {"status": "NOT_CAPTURED", "reason": "STAT_ENTRY_ABSENT"}
+    status = str(entry.get("status") or "NOT_CAPTURED")
+    descriptor: dict[str, Any] = {"status": status}
+    raw = entry.get("max")
+    if status == "GENERATED" and isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        return float(raw), descriptor
+    descriptor["status"] = "NOT_CAPTURED"
+    descriptor["reason"] = (
+        "NO_NUMERIC_MAX"
+        if "max" not in entry
+        else "NON_NUMERIC_MAX" if status == "GENERATED" else "CHANNEL_" + status
+    )
+    return None, descriptor
+
+
 def inspect(
     delivery: Path,
     analysis: Path,
@@ -51,6 +77,15 @@ def inspect(
     analysis_data = _read(analysis / "03_analysis" / "analysis.json")
     case = analysis_data["cases"][0]
     stats = case["statistics"]
+    peak_stress, stress_desc = _metric_max(stats, "axial_stress_pa")
+    peak_strain, strain_desc = _metric_max(stats, "axial_strain")
+    missing_channels = [
+        name for name, value in (
+            ("axial_stress_pa", peak_stress),
+            ("axial_strain", peak_strain),
+        )
+        if value is None
+    ]
     condition = ModelCondition(
         contact_model="LINEAR_PARALLEL_BOND",
         pfc_version="9.0.0",
@@ -83,31 +118,43 @@ def inspect(
         physical_meaning="Parallel-bond effective modulus.",
         source="real acceptance case input",
     )
-    target = engine.mapping.register_target(
-        "peak_nominal_axial_stress",
-        float(stats["axial_stress_pa"]["max"]),
-        "Pa",
-        tolerance=1.0,
-        priority="soft",
-        role=FitPhase.FIT,
-        source="same-source SV analysis",
-    )
-    target.data_status = DataStatus.computed
-    relation = engine.mapping.add_relation(
-        emod.parameter_id,
-        target.target_id,
-        FiveLayerRelation(
-            macro_goal="Peak nominal axial stress",
-            micro_mechanism="Parallel-bond deformability controls bonded-contact stiffness.",
-            micro_parameter="parallel_bond_emod",
-            structure_condition=condition.fingerprint,
-            evidence="Mechanism inferred from PFC linear parallel-bond formulation; not calibrated by this run.",
-        ),
-        relation_type="positive",
-        contact_model=condition.contact_model,
-        evidence_grade=EvidenceGrade.E0,
-        limitations=["One parameter setting and one run cannot identify the relation."],
-    )
+    # Never register a numeric target from a NOT_CAPTURED channel.  A fabricated
+    # 0.0 would silently turn a missing scientific channel into a "measured"
+    # calibration target and launder NOT_CAPTURED into a computed result.
+    target = None
+    relation = None
+    if peak_stress is not None:
+        target = engine.mapping.register_target(
+            "peak_nominal_axial_stress",
+            peak_stress,
+            "Pa",
+            tolerance=1.0,
+            priority="soft",
+            role=FitPhase.FIT,
+            source="same-source SV analysis",
+        )
+        target.data_status = DataStatus.computed
+        relation = engine.mapping.add_relation(
+            emod.parameter_id,
+            target.target_id,
+            FiveLayerRelation(
+                macro_goal="Peak nominal axial stress",
+                micro_mechanism="Parallel-bond deformability controls bonded-contact stiffness.",
+                micro_parameter="parallel_bond_emod",
+                structure_condition=condition.fingerprint,
+                evidence="Mechanism inferred from PFC linear parallel-bond formulation; not calibrated by this run.",
+            ),
+            relation_type="positive",
+            contact_model=condition.contact_model,
+            evidence_grade=EvidenceGrade.E0,
+            limitations=["One parameter setting and one run cannot identify the relation."],
+        )
+
+    metrics: dict[str, float] = {}
+    if peak_stress is not None:
+        metrics["peak_nominal_axial_stress_pa"] = peak_stress
+    if peak_strain is not None:
+        metrics["max_engineering_strain"] = peak_strain
 
     run_id = run_id or f"calrun_{delivery.name}"
     run = CalibrationRun(
@@ -117,23 +164,31 @@ def inspect(
         tool_task_id=task_id,
         data_ref=str(delivery),
         phase=FitPhase.FIT,
-        metrics={
-            "peak_nominal_axial_stress_pa": float(stats["axial_stress_pa"]["max"]),
-            "max_engineering_strain": float(stats["axial_strain"]["max"]),
-        },
+        metrics=metrics,
     )
     project.runs[run.run_id] = run
+
+    diagnostics = [
+        "One real PFC run is recorded for capability and provenance testing.",
+        "No target-vs-experiment error is computed because no laboratory target was supplied.",
+        "No sensitivity, identifiability, parameter optimization or independent validation is claimed.",
+    ]
+    if missing_channels:
+        diagnostics.append(
+            "NOT_CAPTURED SV channels: " + ", ".join(missing_channels)
+            + ". No numeric target or metric was registered for them; values were not fabricated."
+        )
+        data_status = DataStatus.inferred
+    else:
+        data_status = DataStatus.computed
+
     result = CalibrationResult(
         result_id=result_id or f"calresult_{task_id}",
         run_ref=run.run_id,
         errors={},
         weighted_error=None,
-        diagnostics=[
-            "One real PFC run is recorded for capability and provenance testing.",
-            "No target-vs-experiment error is computed because no laboratory target was supplied.",
-            "No sensitivity, identifiability, parameter optimization or independent validation is claimed.",
-        ],
-        data_status=DataStatus.computed,
+        diagnostics=diagnostics,
+        data_status=data_status,
         quality="NOT_VERIFIED",
     )
     project.results[result.result_id] = result
@@ -145,6 +200,12 @@ def inspect(
         "verification_status": "NOT_VERIFIED",
         "calibration_status": "NOT_VERIFIED",
         "independent_validation": "NOT_RUN",
+        "observation_channels": {
+            "axial_stress_pa": stress_desc,
+            "axial_strain": strain_desc,
+        },
+        "missing_channels": missing_channels,
+        "target_registered": target is not None,
         "source": {
             "delivery": str(delivery),
             "delivery_manifest_sha256": source["manifest_sha256"],
@@ -154,13 +215,17 @@ def inspect(
         },
         "engine": engine.describe(),
         "project": project.to_dict(),
-        "selected_relation": relation.to_dict(),
+        "selected_relation": relation.to_dict() if relation is not None else None,
         "limitations": [
             "The specimen is a numerical acceptance model, not a laboratory material.",
             "Lateral boundaries are fixed; the loading condition is not a free-lateral uniaxial stress test.",
             "A single parameter set cannot establish sensitivity or identifiability.",
             "No laboratory macro target or held-out condition was supplied.",
-        ],
+        ] + (
+            ["NOT_CAPTURED scientific channels were left unset rather than zero-filled: "
+             + ", ".join(missing_channels)]
+            if missing_channels else []
+        ),
     }
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
@@ -194,6 +259,8 @@ def main() -> int:
         "status": result["status"],
         "verification_status": result["verification_status"],
         "calibration_status": result["calibration_status"],
+        "missing_channels": result["missing_channels"],
+        "target_registered": result["target_registered"],
         "output": str(Path(args.output).resolve()),
     }, ensure_ascii=False, indent=2))
     return 0

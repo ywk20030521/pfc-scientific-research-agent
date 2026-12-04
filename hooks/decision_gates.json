@@ -87,7 +87,7 @@
     },
     "SIMULATION_READY": {
       "readiness": "P2",
-      "confirmed_topics": ["P3.HL启动路径", "P3.执行授权"]
+      "confirmed_topics": ["P3.HL启动路径"]
     }
   }
 }

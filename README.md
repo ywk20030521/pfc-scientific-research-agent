@@ -213,7 +213,7 @@ exits after identity verification.
 This repository intentionally carries two version namespaces:
 
 - **Agent Plugin package version** — `plugin.json` and
-  `.workbuddy-plugin/plugin.json` (`1.2.5`). This is the version shown by the
+  `.workbuddy-plugin/plugin.json` (`1.2.6`). This is the version shown by the
   host plugin manager.
 - **Portable tooling / build-schema version** — `pyproject.toml`,
   `manifest.yaml`, `build_manifest.json` and `CHANGELOG.md` (`1.0.0`). These
@@ -348,6 +348,7 @@ python skills/pfc-interaction/scripts/decision_cli.py \
   --interaction-id p1-material \
   --topic P1.研究对象 \
   --question "选择研究载体" \
+  --decision-kind SCIENTIFIC_APPROVAL \
   --option "PFC3D 单轴" --option "PFC2D 单轴"
 
 python skills/pfc-interaction/scripts/decision_cli.py \
@@ -356,8 +357,12 @@ python skills/pfc-interaction/scripts/decision_cli.py \
 ```
 
 The gateway equivalent is `workflow_decide` with
-`action=propose|answer|status|migrate`. Legacy unsigned ledgers must be
-explicitly migrated:
+`action=propose|answer|authorize|status|migrate`. Decision kinds separate
+scientific approval, stage continuation, authorization intent, operation
+permits, recovery conditions, and recovery permits. Only a separately
+confirmed `OPERATION_PERMIT` can issue an execution credential. Legacy
+unsigned ledgers must be explicitly migrated and are marked
+`LEGACY_UNCLASSIFIED`; they cannot silently become operation permits:
 
 ```bash
 python skills/pfc-interaction/scripts/decision_cli.py \
@@ -365,7 +370,11 @@ python skills/pfc-interaction/scripts/decision_cli.py \
 ```
 
 Technical states are not advanced by `workflow_decide` or manual JSON edits.
-`workflow_advance` is limited to the decision-gated P1/P2/P3 transitions.
+`workflow_status` returns a deterministic `stage_entry_plan` containing the
+next state, missing objects, the narrowest unresolved user decisions, the next
+tool call, and an idempotency key. `workflow_advance` recomputes that plan and
+rejects bare or stale advancement. It does not ask a generic "continue to
+next stage?" question when the only missing work is mechanical.
 Artifact verification uses `workflow_verify`:
 
 ```text
@@ -376,8 +385,19 @@ report_scope -> require the user's signed conclusion decision  -> REPORT_READY
 ```
 
 `hl_finalize_run`, `sv_analyze`, and `re_register` invoke the same verification
-service after a successful formal operation. A tool success without a
-workflow verification receipt remains incomplete.
+service after a successful formal operation. Workflow transitions are signed,
+versioned, idempotent, and include a transition receipt. A tool success without
+a verification and transition receipt remains incomplete.
+
+Formal HL prepare, execute, finalize, and interrupt calls must include both
+`state_dir` and `project_id`. The Gateway checks the stage and every bound
+model/parameter/run-config object before the action, records a signed operation
+receipt, then records success or failure. The execution credential additionally
+binds the current Workflow record hash and the
+`CALIBRATION_READY -> SIMULATION_READY` transition receipt. HL re-reads both the
+Workflow and decision ledger at execution time; any changes invalidate the
+credential. Stop hooks only detect leftover operation receipts, downstream
+artifacts, and inconsistent state views; they do not create state.
 
 ## Deployment profiles
 

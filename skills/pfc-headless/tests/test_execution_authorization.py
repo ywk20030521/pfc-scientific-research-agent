@@ -111,10 +111,13 @@ class ExecutionAuthorizationTests(unittest.TestCase):
                     "context_version": context_version,
                     "decisions": [{
                         "decision_id": "dec-exec",
+                        "topic": "P3.执行授权",
+                        "decision_kind": "OPERATION_PERMIT",
                         "status": "CONFIRMED",
                         "user_response": {
                             "content": "授权执行",
                             "confirmed": True,
+                            "source": "USER_INPUT",
                         },
                     }],
                     "authorizations": [{

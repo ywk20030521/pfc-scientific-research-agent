@@ -12,7 +12,10 @@ import hashlib
 import json
 import os
 import re
+import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
+from functools import wraps
 from pathlib import Path
 from typing import Any, Callable
 
@@ -59,6 +62,8 @@ TERMINAL_OR_EXCEPTION_STATES = {
     "CANCELLED",
     "REPORT_READY",
 }
+
+WORKFLOW_SCHEMA_VERSION = "1.1.0"
 
 
 def plugin_root() -> Path:
@@ -111,6 +116,15 @@ def _atomic_write_json(path: Path, value: dict[str, Any]) -> None:
         newline="\n",
     )
     os.replace(temporary, path)
+
+
+def _locked_record_write(method: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+    @wraps(method)
+    def wrapper(self: "WorkflowStore", *args: Any, **kwargs: Any) -> dict[str, Any]:
+        with self._record_lock():
+            return method(self, *args, **kwargs)
+
+    return wrapper
 
 
 def validate_capability_registry(registry: dict[str, Any]) -> list[str]:
@@ -241,6 +255,7 @@ class WorkflowStore:
         name = _safe_record_name(self.project_id)
         self.record_path = self.state_dir / "workflows" / f"{name}.json"
         self.audit_path = self.state_dir / "workflows" / f"{name}.jsonl"
+        self.lock_path = self.state_dir / "workflows" / f"{name}.lock"
         if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", self.project_id):
             raise ValueError("project_id contains unsupported characters")
 
@@ -264,6 +279,33 @@ class WorkflowStore:
                     return candidate
         return None
 
+    @contextmanager
+    def _record_lock(self):
+        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.lock_path.open("a+b") as handle:
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                handle.write(b"0")
+                handle.flush()
+            handle.seek(0)
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                try:
+                    yield
+                finally:
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
     @staticmethod
     def _normalize_hash(value: str) -> str:
         text = str(value).strip().lower()
@@ -281,18 +323,21 @@ class WorkflowStore:
     def exists(self) -> bool:
         return self.record_path.is_file()
 
+    @_locked_record_write
     def create(self) -> dict[str, Any]:
         if self.exists():
             return self.status()
         now = utc_now()
         record = {
-            "schema_version": "1.0.0",
+            "schema_version": WORKFLOW_SCHEMA_VERSION,
             "project_id": self.project_id,
             "experiment_id": self.experiment_id,
             "state": str(self.definition["initial_state"]),
+            "record_version": 0,
             "objects": {},
             "assertions": {},
             "assertion_bindings": {},
+            "transition_receipts": {},
             "history": [],
             "created_at": now,
             "updated_at": now,
@@ -302,6 +347,9 @@ class WorkflowStore:
         return record
 
     def _write_record(self, record: dict[str, Any]) -> None:
+        record["schema_version"] = WORKFLOW_SCHEMA_VERSION
+        record["record_version"] = int(record.get("record_version") or 0) + 1
+        record.setdefault("transition_receipts", {})
         _atomic_write_json(self.record_path, sign_record(record))
 
     def load(self) -> dict[str, Any]:
@@ -321,11 +369,51 @@ class WorkflowStore:
         stage_owner = (self.definition.get("owners") or {}).get(record["state"])
         return {
             **record,
+            "record_version": int(record.get("record_version") or 0),
+            "transition_receipts": record.get("transition_receipts") or {},
             "stage_owner": stage_owner,
             "record_path": str(self.record_path),
             "audit_path": str(self.audit_path),
         }
 
+    def record_sha256(self) -> str:
+        return file_sha256(self.record_path)
+
+    @_locked_record_write
+    def migrate_record(self) -> dict[str, Any]:
+        record = self.load()
+        needs_version = not isinstance(record.get("record_version"), int)
+        needs_receipts = not isinstance(record.get("transition_receipts"), dict)
+        needs_schema = record.get("schema_version") != WORKFLOW_SCHEMA_VERSION
+        if not (needs_version or needs_receipts or needs_schema):
+            return self.status()
+        record["record_version"] = int(record.get("record_version") or 0)
+        record.setdefault("transition_receipts", {})
+        record["transition_history_status"] = (
+            "TRANSITION_HISTORY_UNVERIFIED"
+            if record.get("state") != self.definition.get("initial_state")
+            and not record["transition_receipts"]
+            else "CURRENT"
+        )
+        record["history"].append({
+            "event": "MIGRATE_SCHEMA",
+            "to_version": WORKFLOW_SCHEMA_VERSION,
+            "at": utc_now(),
+        })
+        record["updated_at"] = utc_now()
+        self._write_record(record)
+        try:
+            self._append_audit(
+                "MIGRATE_SCHEMA",
+                str(record.get("state") or ""),
+                str(record.get("state") or ""),
+                to_version=WORKFLOW_SCHEMA_VERSION,
+            )
+        except OSError:
+            pass
+        return self.status()
+
+    @_locked_record_write
     def bind_object(
         self,
         *,
@@ -436,6 +524,7 @@ class WorkflowStore:
         )
         return self.status()
 
+    @_locked_record_write
     def set_assertion(self, name: str, value: str) -> dict[str, Any]:
         """Write a non-trusted, informational assertion.
 
@@ -460,6 +549,7 @@ class WorkflowStore:
         self._append_audit("SET_ASSERTION", record["state"], record["state"], assertion=name, value=str(value))
         return self.status()
 
+    @_locked_record_write
     def set_verified_assertion(
         self,
         name: str,
@@ -557,8 +647,11 @@ class WorkflowStore:
         )
         return self.status()
 
-    def advance(self, target_state: str) -> dict[str, Any]:
-        record = self.load()
+    def _transition_rule(
+        self,
+        record: dict[str, Any],
+        target_state: str,
+    ) -> tuple[str, dict[str, Any]]:
         current_state = str(record["state"])
         transitions = self.definition.get("transitions") or {}
         allowed = transitions.get(current_state)
@@ -566,7 +659,14 @@ class WorkflowStore:
             raise ValueError(
                 f"Invalid workflow transition: {current_state} -> {target_state}"
             )
-        rule = allowed.get(target_state) or {}
+        return current_state, dict(allowed.get(target_state) or {})
+
+    def _transition_validation(
+        self,
+        record: dict[str, Any],
+        target_state: str,
+    ) -> dict[str, Any]:
+        current_state, rule = self._transition_rule(record, target_state)
         missing_objects = [
             object_type
             for object_type in rule.get("required_objects", [])
@@ -575,31 +675,23 @@ class WorkflowStore:
                 or record["objects"][object_type].get("verified") is not True
             )
         ]
-        if missing_objects:
-            raise ValueError(
-                "Workflow transition is missing or unverified objects: %s"
-                % missing_objects
-            )
         expected_assertions = rule.get("required_assertions") or {}
         failed_assertions = {
             name: {"expected": expected, "actual": record.get("assertions", {}).get(name)}
             for name, expected in expected_assertions.items()
             if record.get("assertions", {}).get(name) != expected
         }
-        if failed_assertions:
-            raise ValueError(
-                "Workflow transition assertions failed: "
-                + json.dumps(failed_assertions, ensure_ascii=False, sort_keys=True)
-            )
         # Trusted assertions must be evidence-backed, bound to the current
         # object, and still reference the original verification report.
         bindings = record.setdefault("assertion_bindings", {})
+        binding_errors: list[str] = []
         for name in expected_assertions:
             if name not in TRUSTED_ASSERTIONS:
                 continue
             binding = bindings.get(name)
             if not binding or not binding.get("trusted") or binding.get("status") == "STALE":
-                raise ValueError("TRUSTED_ASSERTION_MISSING: %s" % name)
+                binding_errors.append("TRUSTED_ASSERTION_MISSING: %s" % name)
+                continue
             obj = record.get("objects", {}).get(binding.get("object_type"))
             if (
                 not obj
@@ -610,23 +702,180 @@ class WorkflowStore:
                 or obj.get("version") != binding.get("version")
                 or obj.get("content_hash") != binding.get("content_hash")
             ):
-                raise ValueError("ASSERTION_BINDING_STALE: %s" % name)
+                binding_errors.append("ASSERTION_BINDING_STALE: %s" % name)
+                continue
             report_path = Path(str(binding.get("report_ref") or ""))
             if not report_path.is_file() or file_sha256(report_path) != binding.get("report_sha256"):
-                raise ValueError("EVIDENCE_REPORT_CHANGED: %s" % name)
+                binding_errors.append("EVIDENCE_REPORT_CHANGED: %s" % name)
+        return {
+            "current_state": current_state,
+            "target_state": target_state,
+            "required_objects": list(rule.get("required_objects", [])),
+            "required_assertions": dict(expected_assertions),
+            "missing_objects": missing_objects,
+            "failed_assertions": failed_assertions,
+            "binding_errors": binding_errors,
+            "status": (
+                "READY"
+                if not missing_objects and not failed_assertions and not binding_errors
+                else "BLOCKED"
+            ),
+        }
+
+    def preflight_transition(
+        self,
+        target_state: str,
+        *,
+        expected_version: int | None = None,
+    ) -> dict[str, Any]:
+        record = self.load()
+        validation = self._transition_validation(record, target_state)
+        current_version = int(record.get("record_version") or 0)
+        if expected_version is not None and expected_version != current_version:
+            validation.update({
+                "status": "BLOCKED",
+                "error": "TRANSITION_VERSION_CONFLICT",
+            })
+        validation.update({
+            "expected_version": current_version,
+            "record_version": current_version,
+        })
+        return validation
+
+    @_locked_record_write
+    def commit_transition(
+        self,
+        target_state: str,
+        *,
+        expected_version: int | None = None,
+        trigger_receipts: list[str] | None = None,
+        decision_refs: list[str] | None = None,
+        authorization_refs: list[str] | None = None,
+        idempotency_key: str | None = None,
+        validators: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        record = self.load()
+        trigger_receipts = [str(item) for item in (trigger_receipts or [])]
+        decision_refs = [str(item) for item in (decision_refs or [])]
+        authorization_refs = [str(item) for item in (authorization_refs or [])]
+        idempotency_key = (
+            str(idempotency_key).strip()
+            if idempotency_key
+            else "workflow:%s:%s" % (target_state, uuid.uuid4().hex)
+        )
+        if not idempotency_key:
+            raise ValueError("TRANSITION_IDEMPOTENCY_KEY_REQUIRED")
+
+        receipts = record.setdefault("transition_receipts", {})
+        existing = next(
+            (
+                item for item in receipts.values()
+                if item.get("idempotency_key") == idempotency_key
+            ),
+            None,
+        )
+        if existing is not None:
+            if (
+                existing.get("to_state") != target_state
+                or existing.get("trigger_receipts") != trigger_receipts
+            ):
+                raise ValueError("TRANSITION_RECEIPT_CONFLICT")
+            result = self.status()
+            result["transition_receipt"] = existing
+            return result
+
+        current_version = int(record.get("record_version") or 0)
+        if expected_version is not None and expected_version != current_version:
+            raise ValueError("TRANSITION_VERSION_CONFLICT")
+        current_state, rule = self._transition_rule(record, target_state)
+        if current_state == target_state:
+            return self.status()
+        validation = self._transition_validation(record, target_state)
+        if validation["missing_objects"]:
+            raise ValueError(
+                "Workflow transition is missing or unverified objects: %s"
+                % validation["missing_objects"]
+            )
+        if validation["failed_assertions"]:
+            raise ValueError(
+                "Workflow transition assertions failed: "
+                + json.dumps(
+                    validation["failed_assertions"],
+                    ensure_ascii=False,
+                    sort_keys=True,
+                )
+            )
+        if validation["binding_errors"]:
+            raise ValueError(validation["binding_errors"][0])
+
+        now = utc_now()
+        receipt_id = "tr-" + uuid.uuid4().hex
+        input_objects = [
+            {
+                "type": object_type,
+                **{
+                    key: record["objects"][object_type].get(key)
+                    for key in ("object_ref", "version", "content_hash")
+                },
+            }
+            for object_type in validation["required_objects"]
+            if object_type in record.get("objects", {})
+        ]
+        receipt = {
+            "transition_id": receipt_id,
+            "idempotency_key": idempotency_key,
+            "from_state": current_state,
+            "to_state": target_state,
+            "expected_record_version": current_version,
+            "trigger_receipts": trigger_receipts,
+            "input_objects": input_objects,
+            "validators": list(validators or []),
+            "trusted_assertions": validation["required_assertions"],
+            "decision_refs": decision_refs,
+            "authorization_refs": authorization_refs,
+            "scientific_status": "NOT_VERIFIED",
+            "created_utc": now,
+        }
+        receipts[receipt_id] = receipt
         record["state"] = target_state
-        record["updated_at"] = utc_now()
+        record["updated_at"] = now
         record["history"].append(
             {
                 "event": "TRANSITION",
+                "transition_id": receipt_id,
                 "from": current_state,
                 "to": target_state,
-                "at": record["updated_at"],
+                "at": now,
             }
         )
         self._write_record(record)
-        self._append_audit("TRANSITION", current_state, target_state)
-        return self.status()
+        try:
+            self._append_audit(
+                "TRANSITION",
+                current_state,
+                target_state,
+                transition_id=receipt_id,
+                idempotency_key=idempotency_key,
+            )
+        except OSError:
+            pass
+        result = self.status()
+        result["transition_receipt"] = receipt
+        return result
+
+    def advance(self, target_state: str) -> dict[str, Any]:
+        record = self.load()
+        current_state = str(record["state"])
+        if current_state == target_state:
+            return self.status()
+        record_version = int(record.get("record_version") or 0)
+        result = self.commit_transition(
+            target_state,
+            expected_version=record_version,
+            idempotency_key="workflow:%s->%s:%s"
+            % (current_state, target_state, record_version),
+        )
+        return result
 
     def _append_audit(
         self,
@@ -646,6 +895,97 @@ class WorkflowStore:
         }
         with self.audit_path.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
+
+
+class OperationReceiptStore:
+    """Persist signed formal-operation receipts outside the workflow snapshot."""
+
+    def __init__(self, state_dir: str | Path, project_id: str) -> None:
+        self.state_dir = Path(state_dir).resolve()
+        self.project_id = str(project_id)
+        self.directory = (
+            self.state_dir / "operations" / _safe_record_name(self.project_id)
+        )
+
+    @property
+    def path_pattern(self) -> str:
+        return str(self.directory / "op-*.json")
+
+    def begin(
+        self,
+        *,
+        operation: str,
+        workflow_state: str,
+        input_objects: list[dict[str, Any]] | None = None,
+        workflow_record_sha256: str | None = None,
+    ) -> dict[str, Any]:
+        receipt_id = "op-" + uuid.uuid4().hex
+        now = utc_now()
+        receipt = sign_record({
+            "schema_version": "1.0.0",
+            "receipt_id": receipt_id,
+            "project_id": self.project_id,
+            "operation": str(operation),
+            "status": "STARTED",
+            "workflow_state": str(workflow_state),
+            "workflow_record_sha256": workflow_record_sha256,
+            "input_objects": list(input_objects or []),
+            "output_refs": [],
+            "verification_status": "PENDING",
+            "error": None,
+            "created_utc": now,
+            "updated_utc": now,
+        })
+        path = self.directory / ("%s.json" % receipt_id)
+        _atomic_write_json(path, receipt)
+        return {**receipt, "record_path": str(path)}
+
+    def finish(
+        self,
+        receipt_id: str,
+        *,
+        status: str,
+        output_refs: list[str] | None = None,
+        verification_status: str = "NOT_REQUIRED",
+        error: str | None = None,
+    ) -> dict[str, Any]:
+        if status not in {"PASS", "FAIL", "PARTIAL", "SUCCEEDED"}:
+            raise ValueError("OPERATION_RECEIPT_STATUS_INVALID")
+        path = self.directory / ("%s.json" % str(receipt_id))
+        if not path.is_file():
+            raise ValueError("OPERATION_RECEIPT_NOT_FOUND")
+        receipt = read_json(path)
+        verify_record(receipt)
+        receipt["status"] = "SUCCEEDED" if status in {"PASS", "SUCCEEDED"} else status
+        receipt["output_refs"] = [str(item) for item in (output_refs or [])]
+        receipt["verification_status"] = str(verification_status)
+        receipt["error"] = str(error) if error else None
+        receipt["updated_utc"] = utc_now()
+        _atomic_write_json(path, sign_record(receipt))
+        return {**receipt, "record_path": str(path)}
+
+    def pending(self) -> list[dict[str, Any]]:
+        if not self.directory.is_dir():
+            return []
+        pending: list[dict[str, Any]] = []
+        for path in sorted(self.directory.glob("op-*.json")):
+            try:
+                receipt = read_json(path)
+                verify_record(receipt)
+            except (OSError, ValueError, json.JSONDecodeError):
+                pending.append({
+                    "receipt_id": path.stem,
+                    "status": "UNTRUSTED",
+                    "record_path": str(path),
+                })
+                continue
+            if receipt.get("status") in {
+                "STARTED",
+                "PARTIAL",
+                "EXECUTED_UNRECORDED",
+            }:
+                pending.append(receipt)
+        return pending
 
 
 def invocation_envelope(

@@ -74,8 +74,10 @@ def build_context(workflow_directory: Path | None = None) -> str:
             "然后在第一条回复里向用户报告当前阶段状态，并就下一决策点向用户提问，"
             "等待用户真实回答后再推进。绝不预置用户决策。\n"
             "阶段状态：%s\n待决事项：%s\n"
-            "技术状态只能由 workflow_verify 或成功工具返回后的自动验证推进；"
-            "不得手工推进 DATA_READY 及其后的状态。\n"
+            "优先使用 workflow_status 返回的 stage_entry_plan；没有实质待决事项时"
+            "直接执行下一动作，不增加“是否进入下一阶段”的空泛提问。\n"
+            "技术状态只能由 workflow_verify 或成功工具返回后的自动验证推进，"
+            "并产生签名 transition receipt；不得手工推进 DATA_READY 及其后的状态。\n"
             "</PFC_WORKFLOW_IGNITION>"
             % (task.get("research_task_id", "?"), stage, canonical_state,
                sum(

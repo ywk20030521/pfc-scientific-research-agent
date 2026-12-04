@@ -15,7 +15,7 @@ from typing import Any, Callable
 
 from .decision_ledger import DecisionLedgerStore
 from .provenance import FORMAL, classify_run
-from .runtime import WorkflowStore, file_sha256, read_json, utc_now
+from .runtime import WorkflowStore, canonical_hash, file_sha256, read_json, utc_now
 from .workflow_integrity import sign_record
 
 
@@ -257,10 +257,28 @@ class VerificationService:
             "workflow": workflow,
         }
 
-    def _advance(self, stage_order: tuple[str, ...], target: str) -> dict[str, Any]:
+    def _advance(
+        self,
+        stage_order: tuple[str, ...],
+        target: str,
+        *,
+        trigger_receipts: list[str] | None = None,
+    ) -> dict[str, Any]:
         status = self.store.status()
         current = str(status["state"])
         if current == target:
+            receipt = next(
+                (
+                    item
+                    for item in reversed(
+                        list((status.get("transition_receipts") or {}).values())
+                    )
+                    if item.get("to_state") == target
+                ),
+                None,
+            )
+            if receipt is not None:
+                status = {**status, "transition_receipt": receipt}
             return status
         if current in stage_order and target in stage_order:
             if stage_order.index(current) > stage_order.index(target):
@@ -269,7 +287,32 @@ class VerificationService:
                 raise VerificationError(
                     "WORKFLOW_STAGE_OUT_OF_ORDER:%s->%s" % (current, target)
                 )
-        return self.store.advance(target)
+        if not trigger_receipts:
+            trigger_receipts = sorted({
+                "verification:%s" % binding["report_sha256"]
+                for binding in (
+                    status.get("assertion_bindings") or {}
+                ).values()
+                if binding.get("trusted") is True
+                and binding.get("report_sha256")
+            })
+        validators = {
+            "DATA_READY": [{"id": "hl.run_data.verify", "version": "1.0.0"}],
+            "ANALYSIS_READY": [{"id": "sv.analysis.verify", "version": "1.0.0"}],
+            "EVIDENCE_REVIEW": [{"id": "re.evidence.verify", "version": "1.0.0"}],
+            "REPORT_READY": [{"id": "re.report_scope.verify", "version": "1.0.0"}],
+        }.get(target, [])
+        return self.store.commit_transition(
+            target,
+            expected_version=int(status.get("record_version") or 0),
+            trigger_receipts=trigger_receipts,
+            idempotency_key="%s->%s:%s" % (
+                current,
+                target,
+                canonical_hash(trigger_receipts),
+            ),
+            validators=validators,
+        )
 
     def verify_run_data(
         self,
@@ -277,6 +320,7 @@ class VerificationService:
         project: str | Path,
         run_id: str,
         delivery: str | Path,
+        trigger_receipts: list[str] | None = None,
     ) -> dict[str, Any]:
         project_path = _require_directory(Path(project), "PROJECT")
         run_record_path = _require_file(
@@ -342,13 +386,18 @@ class VerificationService:
             object_ref=str(manifest_path),
             version=file_sha256(manifest_path),
         )
-        workflow = self._advance(TECHNICAL_STATES, "DATA_READY")
+        workflow = self._advance(
+            TECHNICAL_STATES,
+            "DATA_READY",
+            trigger_receipts=trigger_receipts,
+        )
         return {
             "status": "PASS",
             "kind": "run_data",
             "state": workflow["state"],
             "assertions": [first, second],
             "workflow": workflow,
+            "transition_receipt": workflow.get("transition_receipt"),
             "scientific_status": "NOT_VERIFIED",
         }
 
@@ -357,6 +406,7 @@ class VerificationService:
         *,
         delivery: str | Path,
         analysis: str | Path,
+        trigger_receipts: list[str] | None = None,
     ) -> dict[str, Any]:
         delivery_path = _require_directory(Path(delivery), "DELIVERY")
         metadata_path = _require_file(delivery_path / "metadata.json", "DELIVERY_METADATA")
@@ -392,7 +442,11 @@ class VerificationService:
             object_ref=str(analysis_path),
             version=file_sha256(analysis_path),
         )
-        workflow = self._advance(TECHNICAL_STATES, "ANALYSIS_READY")
+        workflow = self._advance(
+            TECHNICAL_STATES,
+            "ANALYSIS_READY",
+            trigger_receipts=trigger_receipts,
+        )
         return {
             "status": "PASS",
             "kind": "analysis",
@@ -400,6 +454,7 @@ class VerificationService:
             "assertions": [source],
             "bound_objects": {"analysis_result": str(analysis_path)},
             "workflow": workflow,
+            "transition_receipt": workflow.get("transition_receipt"),
             "scientific_status": "NOT_VERIFIED",
         }
 
@@ -411,6 +466,7 @@ class VerificationService:
         cv_result: str | Path,
         re_ledger: str | Path,
         re_summary: str | Path,
+        trigger_receipts: list[str] | None = None,
     ) -> dict[str, Any]:
         delivery_path = _require_directory(Path(delivery), "DELIVERY")
         manifest_path = _require_file(
@@ -497,13 +553,18 @@ class VerificationService:
             kind="evidence",
             checks=checks,
         )
-        workflow = self._advance(TECHNICAL_STATES, "EVIDENCE_REVIEW")
+        workflow = self._advance(
+            TECHNICAL_STATES,
+            "EVIDENCE_REVIEW",
+            trigger_receipts=trigger_receipts,
+        )
         return {
             "status": "PASS",
             "kind": "evidence",
             "state": workflow["state"],
             "assertions": [evidence_integrity],
             "workflow": workflow,
+            "transition_receipt": workflow.get("transition_receipt"),
             "scientific_status": "NOT_VERIFIED",
             "formal_findings": "NOT_IMPLEMENTED",
         }
@@ -513,6 +574,7 @@ class VerificationService:
         *,
         evidence_summary: str | Path,
         decision_id: str,
+        trigger_receipts: list[str] | None = None,
     ) -> dict[str, Any]:
         summary_path = _require_file(Path(evidence_summary), "RE_SUMMARY")
         ledger = DecisionLedgerStore(self.state_dir, self.project_id).load()
@@ -570,7 +632,11 @@ class VerificationService:
             kind="report_scope",
             checks=checks,
         )
-        workflow = self._advance(TECHNICAL_STATES, "REPORT_READY")
+        workflow = self._advance(
+            TECHNICAL_STATES,
+            "REPORT_READY",
+            trigger_receipts=trigger_receipts,
+        )
         return {
             "status": "PASS",
             "kind": "report_scope",
@@ -578,6 +644,7 @@ class VerificationService:
             "assertions": [evidence],
             "report_scope": str(scope_path),
             "workflow": workflow,
+            "transition_receipt": workflow.get("transition_receipt"),
             "scientific_status": "NOT_VERIFIED",
             "formal_findings": "NOT_IMPLEMENTED",
         }
@@ -588,10 +655,12 @@ class VerificationService:
                 project=args["project"],
                 run_id=str(args["run_id"]),
                 delivery=str(args["package"]),
+                trigger_receipts=args.get("trigger_receipts"),
             ),
             "analysis": lambda: self.verify_analysis(
                 delivery=str(args["package"]),
                 analysis=str(args["analysis"]),
+                trigger_receipts=args.get("trigger_receipts"),
             ),
             "evidence": lambda: self.verify_evidence(
                 delivery=str(args["package"]),
@@ -599,10 +668,12 @@ class VerificationService:
                 cv_result=str(args["cv_result"]),
                 re_ledger=str(args["re_ledger"]),
                 re_summary=str(args["re_summary"]),
+                trigger_receipts=args.get("trigger_receipts"),
             ),
             "report_scope": lambda: self.verify_report_scope(
                 evidence_summary=str(args["re_summary"]),
                 decision_id=str(args["decision_id"]),
+                trigger_receipts=args.get("trigger_receipts"),
             ),
         }
         if kind not in actions:

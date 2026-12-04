@@ -152,6 +152,37 @@ class WorkflowRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "WORKFLOW_INTEGRITY_INVALID"):
             self.store.load()
 
+    def test_legacy_record_migrates_without_trusting_transition_history(self) -> None:
+        for object_type in (
+            "research_question",
+            "hypothesis",
+            "evidence_requirements",
+        ):
+            self.store.bind_object(
+                object_type=object_type,
+                object_ref=str(self.object_path),
+            )
+        self.store.advance("RESEARCH_PLANNING")
+        record = json.loads(self.store.record_path.read_text(encoding="utf-8"))
+        record.pop("integrity", None)
+        record["schema_version"] = "1.0.0"
+        record.pop("record_version", None)
+        record.pop("transition_receipts", None)
+        self.store.record_path.write_text(
+            json.dumps(sign_record(record)),
+            encoding="utf-8",
+        )
+        migrated = self.store.migrate_record()
+        self.assertEqual(migrated["schema_version"], "1.1.0")
+        self.assertEqual(migrated["state"], "RESEARCH_PLANNING")
+        self.assertEqual(
+            migrated["transition_history_status"],
+            "TRANSITION_HISTORY_UNVERIFIED",
+        )
+        version = migrated["record_version"]
+        replay = self.store.migrate_record()
+        self.assertEqual(replay["record_version"], version)
+
 
 if __name__ == "__main__":
     unittest.main()
