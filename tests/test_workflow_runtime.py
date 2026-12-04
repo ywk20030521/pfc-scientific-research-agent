@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from pfc_plugin.runtime import WorkflowStore  # noqa: E402
+from pfc_plugin.workflow_integrity import sign_record  # noqa: E402
 
 
 class WorkflowRuntimeTests(unittest.TestCase):
@@ -31,6 +32,16 @@ class WorkflowRuntimeTests(unittest.TestCase):
     def tearDown(self) -> None:
         os.environ.pop("PFC_WORKFLOW_INTEGRITY_KEY_FILE", None)
         self.key_temp.cleanup()
+
+    def _write_report(self, **overrides: object) -> None:
+        report = sign_record({
+            "schema_version": "1.0.0",
+            "producer": "pfc_verification_service",
+            "assertion": "run_status",
+            "object_type": "simulation_run",
+            **overrides,
+        })
+        self.report_path.write_text(json.dumps(report), encoding="utf-8")
 
     def test_unresolved_objects_cannot_gate_a_transition(self) -> None:
         for object_type in (
@@ -62,7 +73,7 @@ class WorkflowRuntimeTests(unittest.TestCase):
             object_type="simulation_run",
             object_ref=str(self.object_path),
         )
-        self.report_path.write_text("{}", encoding="utf-8")
+        self._write_report()
         with self.assertRaisesRegex(Exception, "EVIDENCE_STATUS_REQUIRED"):
             self.store.set_verified_assertion(
                 "run_status",
@@ -75,7 +86,26 @@ class WorkflowRuntimeTests(unittest.TestCase):
             object_type="simulation_run",
             object_ref=str(self.object_path),
         )
+        self._write_report(status="PASS")
         with self.assertRaisesRegex(Exception, "EVIDENCE_OBJECT_BINDING_REQUIRED"):
+            self.store.set_verified_assertion(
+                "run_status",
+                "completed",
+                evidence={"report_ref": str(self.report_path)},
+            )
+
+    def test_unsigned_verification_report_is_rejected(self) -> None:
+        self.store.bind_object(
+            object_type="simulation_run",
+            object_ref=str(self.object_path),
+        )
+        self.report_path.write_text(json.dumps({
+            "producer": "pfc_verification_service",
+            "status": "PASS",
+            "object_ref": str(self.object_path),
+            "content_hash": "sha256:" + "0" * 64,
+        }), encoding="utf-8")
+        with self.assertRaisesRegex(Exception, "EVIDENCE_REPORT_INTEGRITY_INVALID"):
             self.store.set_verified_assertion(
                 "run_status",
                 "completed",

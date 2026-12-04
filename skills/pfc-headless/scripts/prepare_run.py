@@ -5,6 +5,8 @@ import json
 import shutil
 from pathlib import Path
 
+from capture_preflight import create_bridge_entry, validate_capture_config
+
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 
@@ -23,6 +25,11 @@ def main() -> int:
         raise FileExistsError(f"Refusing to overwrite run root: {run_root}")
 
     config = json.loads(source_config.read_text(encoding="utf-8"))
+    config_errors = validate_capture_config(config)
+    if config_errors:
+        raise ValueError(
+            "CAPTURE_CONFIG_INVALID:" + ",".join(config_errors)
+        )
     entry_dir = run_root / "entry"
     data_dir = run_root / "data"
     entry_dir.mkdir(parents=True)
@@ -34,13 +41,24 @@ def main() -> int:
         encoding="utf-8",
     )
     shutil.copy2(SCRIPT_DIR / "capture_case.py", entry_dir / "capture_case.py")
+    shutil.copy2(
+        SCRIPT_DIR / "capture_preflight.py",
+        entry_dir / "capture_preflight.py",
+    )
+    bridge_entry = create_bridge_entry(
+        entry_dir,
+        entry_dir / "capture_config.json",
+        run_root / "command_trace.jsonl",
+    )
 
     launch = {
-        "entry_script": str(entry_dir / "capture_case.py"),
+        "entry_script": str(bridge_entry),
+        "capture_script": str(entry_dir / "capture_case.py"),
         "config": str(entry_dir / "capture_config.json"),
         "data_dir": str(data_dir),
+        "command_trace": str(run_root / "command_trace.jsonl"),
         "tracked_task_submit": {
-            "entry_script": str(entry_dir / "capture_case.py"),
+            "entry_script": str(bridge_entry),
             "description": (
                 f"PFC live capture case {target_config.get('case_id')} "
                 f"{target_config.get('run_id')}"

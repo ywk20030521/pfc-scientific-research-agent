@@ -12,6 +12,29 @@ Codex 也不会提问，说明这不是字段错配，而是架构性的：
 - `default_prompt` / `onboardingSkill` / `SessionStart` 都只是"注入上下文"。它们能否让模型开口，取决于模型自己的判断，用户下一条消息很容易把它盖过去。
 - 因此**不能把"提问"寄托在模型自觉或宿主专属启动字段上**。
 
+## 先接核心状态机，再用 Hook 审计
+
+Hook 不能替代状态机。只增加 Stop 文本会制造“提示很多、状态不动”的假闭环。
+本插件采用分层职责：
+
+```text
+Gateway 决策/阶段前置条件
+  -> 受控工具执行
+  -> 验证服务重读真实产物
+  -> 签名 verification report
+  -> WorkflowStore 原子迁移
+  -> Stop Hook 检查状态/证据/产物一致性
+```
+
+- `workflow_advance` 只能推进由 `hooks/decision_gates.json` 定义的决策阶段。
+- `DATA_READY` 及之后的技术状态只能由 `scripts/pfc_plugin/verification_service.py`
+  写入；调用方只能提供产物路径，不能提供 PASS 结论。
+- `hl_finalize_run`、`sv_analyze`、`re_register` 成功后会自动调用同一验证服务。
+- Stop Hook 检查 canonical/display 阶段矛盾、下游产物提前出现、完成 Run 未入账
+  和 bridge 未收尾；它不复制验证逻辑，也不产生可信断言。
+- RE M1–M6 仍是科学审查且为 `NOT_IMPLEMENTED`。技术同源链 PASS 不会把
+  `scientific_validation` 提升为 PASS。
+
 ## 方法论：从"主动推送"改为"协议层闸门"
 
 三条通用原则，适用于任何实现标准 hook 协议的宿主：
@@ -45,7 +68,7 @@ Stop 闸门负责兜底 enforcement。
   保留 `.sav` 模型、生命周期审计、run 数据；再写会话级 marker。
 - 答「保留」：直接写 marker。
 - marker（`state/bridge_eof_marker.json`）绑定当前待处置连接集合的指纹，
-  仅作「本轮已询问」回执，**不进 driver.py 科研账本**；连接变化即失效，清理后自动删除。
+  仅作「本轮已询问」回执，**不进签名决策账本**；连接变化即失效，清理后自动删除。
 -  实现位置：`hooks/bridge_probe.py`、`hooks/stop_guard.py::_bridge_gate`、
   `skills/pfc-headless/scripts/pfc_headless/connection_cleanup.py`。
 
@@ -78,7 +101,8 @@ Stop 闸门负责兜底 enforcement。
    然后确认实例 STOP → `instance cleanup` 清连接状态 → 写 EOF marker。
 
 ### 3. 问题由持久化状态机给出，不由模型自由发挥
-- `driver.py` 维护 ResearchTask/DecisionManager/WorkflowOrchestrator，记录每个真实用户回答。
+- `state/decision_ledger.json` 维护签名后的 IT 决策账本；使用
+  `workflow_decide` 或 `decision_cli.py propose/answer` 记录每个真实用户回答。
 - 闸门读取状态，计算"还缺哪些决策 topic"，生成精确问题。
 - 模型无需记住流程，也无从跳过——闸门用状态而不是提示词来判断。
 - canonical `workflows/*.json` 由 `WorkflowStore` 使用 HMAC 签名。项目内手工伪造、
@@ -96,7 +120,7 @@ Stop 闸门负责兜底 enforcement。
 2. `hooks/session_start.py` 输出 `hookSpecificOutput.additionalContext`
 3. `hooks/stop_guard.py` 输出 `decision:block` + `reason`（下一个问题）
 4. 持久化状态 `state/workflow.json` 是唯一真相源，位置由 `_host.py` 运行时发现
-5. 每个用户回答用 `driver.py propose/answer` 入账，禁止预置
+5. 每个用户回答用 `workflow_decide` 或 `decision_cli.py propose/answer` 入账，禁止预置
 6. 新会话验证 `state/hook_fired.txt` 与 `state/stop_guard.log` 确认宿主执行
 7. 换宿主/换机器后用 `python hooks/deploy_host.py --host <name> --plugin-root <root>`
    重新物化绝对绑定；不要手工改写或复制静态 hook 模板
@@ -115,8 +139,8 @@ Hook **协议**是通用的（SessionStart / UserPromptSubmit / Stop + block/rea
 | PATH 中的 `python` 被项目目录劫持 | 绝对解释器绑定 | 安装时固定绝对 Python，并以 `-I` 隔离模式运行 |
 | 手工复制的静态宿主变体过期 | 无私用部署模板 | 源包 hook 槽保持惰性；所有宿主只经物化器和预检落盘 |
 
-- `driver.py` 每次保存会写入 `hooks/.pfc_workflow_ref.json` 指针，跳过搜索。
-- 换机器无需改脚本：设 `PFC_WORKFLOW_DIR` 指向含 `state/` 与 `driver.py` 的目录即可。
+- 决策 CLI 写入工作区内的 `state/decision_ledger.json`，并使用工作流完整性密钥签名。
+- 换机器无需改脚本：设 `PFC_WORKFLOW_DIR` 指向包含签名工作流与决策账本的工作区即可。
 - 指针/搜索/覆盖全部失败时才回退历史路径，保证老安装不中断。
 
 ## 宿主差异对照

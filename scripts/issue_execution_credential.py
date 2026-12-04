@@ -13,8 +13,8 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 
-from pfc_plugin.runtime import read_json  # noqa: E402
-from pfc_plugin.workflow_integrity import sign_record  # noqa: E402
+from pfc_plugin.runtime import WorkflowStore, file_sha256, read_json  # noqa: E402
+from pfc_plugin.workflow_integrity import sign_record, verify_record  # noqa: E402
 
 
 def _sha256(path: Path) -> str:
@@ -73,6 +73,7 @@ def _request_hash(
 def issue(
     *,
     ledger_path: Path,
+    state_dir: Path,
     authorization_id: str,
     operation: str,
     project_path: Path,
@@ -80,8 +81,13 @@ def issue(
     output: Path,
 ) -> dict[str, Any]:
     ledger_path = ledger_path.resolve()
+    state_dir = state_dir.resolve()
     project_path = project_path.resolve()
     ledger = read_json(ledger_path)
+    try:
+        verify_record(ledger)
+    except ValueError as exc:
+        raise ValueError("EXECUTION_LEDGER_INTEGRITY_INVALID") from exc
     task = ledger.get("research_task")
     if not isinstance(task, dict):
         raise ValueError("DECISION_LEDGER_TASK_MISSING")
@@ -98,6 +104,30 @@ def issue(
     auth = authorizations.get(authorization_id)
     if auth is None:
         raise ValueError("EXECUTION_AUTHORIZATION_NOT_FOUND")
+    workflow = WorkflowStore(
+        state_dir,
+        project_id=str(auth.get("project_id") or ""),
+        experiment_id=str(auth.get("experiment_id") or ""),
+    )
+    workflow_record = workflow.load()
+    if workflow_record.get("state") != "SIMULATION_READY":
+        raise ValueError(
+            "EXECUTION_WORKFLOW_STAGE_INVALID:%s"
+            % workflow_record.get("state")
+        )
+    if str(workflow_record.get("project_id") or "") != str(auth.get("project_id") or ""):
+        raise ValueError("EXECUTION_WORKFLOW_PROJECT_MISMATCH")
+    if str(workflow_record.get("experiment_id") or "") != str(
+        auth.get("experiment_id") or ""
+    ):
+        raise ValueError("EXECUTION_WORKFLOW_EXPERIMENT_MISMATCH")
+    ledger_binding = (workflow_record.get("objects") or {}).get("decision_ledger")
+    if not ledger_binding:
+        raise ValueError("EXECUTION_DECISION_LEDGER_NOT_BOUND")
+    if Path(str(ledger_binding.get("resolved_path") or "")).resolve() != ledger_path:
+        raise ValueError("EXECUTION_DECISION_LEDGER_PATH_MISMATCH")
+    if ledger_binding.get("content_hash") != file_sha256(ledger_path):
+        raise ValueError("EXECUTION_DECISION_LEDGER_HASH_STALE")
     decision = decisions.get(str(auth.get("decision_id") or ""))
     if decision is None or decision.get("status") != "CONFIRMED":
         raise ValueError("EXECUTION_DECISION_NOT_CONFIRMED")
@@ -139,6 +169,39 @@ def issue(
             raise ValueError(f"EXECUTION_{label}_FILE_HASH_STALE")
     if _canonical_hash(run_config) != str(auth.get("run_config_hash") or ""):
         raise ValueError("EXECUTION_RUN_CONFIG_MISMATCH")
+    workflow_objects = workflow_record.get("objects") or {}
+    for object_type, ref_key, hash_key in (
+        ("model", "model_ref", "model_hash"),
+        ("parameter_set", "parameter_set_ref", "parameter_set_hash"),
+    ):
+        binding = workflow_objects.get(object_type)
+        if not binding or binding.get("verified") is not True:
+            raise ValueError("EXECUTION_WORKFLOW_OBJECT_NOT_VERIFIED:%s" % object_type)
+        bound_path = Path(str(binding.get("resolved_path") or "")).resolve()
+        try:
+            expected_path = _project_file(project_path, auth.get(ref_key))
+        except (OSError, ValueError) as exc:
+            raise ValueError("EXECUTION_WORKFLOW_OBJECT_PATH_INVALID:%s" % object_type) from exc
+        if bound_path != expected_path:
+            raise ValueError("EXECUTION_WORKFLOW_OBJECT_MISMATCH:%s" % object_type)
+        if binding.get("content_hash") != str(auth.get(hash_key) or ""):
+            raise ValueError("EXECUTION_WORKFLOW_OBJECT_HASH_STALE:%s" % object_type)
+    run_config_binding = workflow_objects.get("run_config")
+    if not run_config_binding or run_config_binding.get("verified") is not True:
+        raise ValueError("EXECUTION_WORKFLOW_RUN_CONFIG_NOT_VERIFIED")
+    run_config_path = Path(
+        str(run_config_binding.get("resolved_path") or "")
+    ).resolve()
+    if not run_config_path.is_file():
+        raise ValueError("EXECUTION_WORKFLOW_RUN_CONFIG_NOT_FOUND")
+    if run_config_binding.get("content_hash") != file_sha256(run_config_path):
+        raise ValueError("EXECUTION_WORKFLOW_RUN_CONFIG_FILE_HASH_STALE")
+    try:
+        bound_run_config = read_json(run_config_path)
+    except (OSError, ValueError) as exc:
+        raise ValueError("EXECUTION_WORKFLOW_RUN_CONFIG_INVALID") from exc
+    if _canonical_hash(bound_run_config) != str(auth.get("run_config_hash") or ""):
+        raise ValueError("EXECUTION_WORKFLOW_RUN_CONFIG_MISMATCH")
 
     binding = {
         "operation": operation,
@@ -201,6 +264,7 @@ def issue(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ledger", required=True)
+    parser.add_argument("--state-dir", required=True)
     parser.add_argument("--authorization-id", required=True)
     parser.add_argument("--operation", required=True)
     parser.add_argument("--project", required=True)
@@ -222,6 +286,7 @@ def main() -> int:
             raise ValueError("run-config must be a JSON object")
         result = issue(
             ledger_path=Path(args.ledger),
+            state_dir=Path(args.state_dir),
             authorization_id=args.authorization_id,
             operation=args.operation.replace("-", "_"),
             project_path=Path(args.project),

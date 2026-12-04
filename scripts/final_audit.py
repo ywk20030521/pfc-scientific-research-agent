@@ -14,6 +14,9 @@ from typing import Any
 
 import psutil
 
+from pfc_plugin.installation import discover_installation, matching_record
+from pfc_plugin.install_manifest import verify_install_manifest
+
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_ID = "pfc-scientific-research-agent@pfc-local"
 
@@ -60,7 +63,15 @@ def _verify_build_manifest(root: Path) -> dict[str, Any]:
 
 def _compare_trees(source: Path, target: Path) -> dict[str, Any]:
     ignored_parts = {"__pycache__", ".pytest_cache", ".venv"}
-    generated_bindings = {"hooks/hooks.json", "hooks/.pfc_hook_install.json", "mcp.json"}
+    generated_bindings = {
+        ".workbuddy-plugin/plugin.json",
+        "hooks/hooks.json",
+        "hooks/.pfc_hook_install.json",
+        "install_manifest.json",
+        "mcp.json",
+        "verification/README.md",
+        "verification/workbuddy_hook_install.json",
+    }
 
     def included(path: Path, root: Path) -> bool:
         relative = path.relative_to(root)
@@ -100,6 +111,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installed", required=True)
     parser.add_argument(
+        "--host",
+        default="auto",
+        choices=["auto", "codex", "workbuddy", "filesystem"],
+    )
+    parser.add_argument(
         "--output",
         default=str(ROOT / "acceptance" / "final_audit.json"),
     )
@@ -107,19 +123,21 @@ def main() -> int:
     dist = ROOT / "dist" / "pfc-expert-plugin"
     installed = Path(args.installed).resolve()
 
-    listing = subprocess.run(
-        ["codex", "plugin", "list", "--json"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=30,
+    installation = discover_installation(
+        host=args.host,
+        explicit_root=installed if args.host == "filesystem" else None,
     )
-    listed = json.loads(listing.stdout) if listing.returncode == 0 else {}
-    installed_records = [
-        item for item in listed.get("installed", [])
-        if item.get("pluginId") == PLUGIN_ID and item.get("enabled") is True
-    ]
+    installation_record = matching_record(installation, installed)
+    installed_records = [installation_record] if installation_record else []
+    source_version = str(_read(ROOT / "plugin.json").get("version") or "")
+    installed_version = ""
+    if installation_record:
+        installed_version = str(
+            installation_record.get("manifest_version")
+            or installation_record.get("version")
+            or ""
+        )
+    version_match = bool(installed_version and installed_version == source_version)
 
     env = os.environ.copy()
     env["PFC_PLUGIN_PYTHON"] = sys.executable
@@ -169,15 +187,28 @@ def main() -> int:
 
     results = {
         "official_install": {
-            "status": "PASS" if len(installed_records) == 1 else "FAIL",
+            "status": (
+                "PASS"
+                if installation.get("status") == "PASS" and len(installed_records) == 1
+                and version_match
+                else "FAIL"
+            ),
+            "discovery_mode": installation.get("mode"),
             "records": installed_records,
+            "source_version": source_version,
+            "installed_version": installed_version,
+            "version_match": version_match,
+            "reason": installation.get("reason"),
         },
         "doctor": {
             "status": "PASS" if doctor.returncode == 0 and doctor_result.get("installation_ready") is True else "FAIL",
+            "returncode": doctor.returncode,
+            "stderr": doctor.stderr.strip(),
             "result": doctor_result,
         },
         "build_manifest": _verify_build_manifest(dist),
         "installed_tree": _compare_trees(dist, installed),
+        "install_manifest": verify_install_manifest(installed),
         "technical_chain": {
             "status": acceptance.get("status"),
             "task_id": acceptance.get("task_id"),
@@ -206,6 +237,11 @@ def main() -> int:
         results["doctor"]["status"],
         results["build_manifest"]["status"],
         results["installed_tree"]["status"],
+        (
+            results["install_manifest"]["status"]
+            if results["install_manifest"]["status"] != "NOT_RUN"
+            else "PASS"
+        ),
         results["second_host"]["status"],
     ]
     technical_verified = (

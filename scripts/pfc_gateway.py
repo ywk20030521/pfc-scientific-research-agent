@@ -17,6 +17,15 @@ import traceback
 from pathlib import Path
 from typing import Any, Callable
 
+from pfc_plugin.decision_ledger import DecisionLedgerError, DecisionLedgerStore
+from pfc_plugin.installation import discover_installation
+from pfc_plugin.compatibility import check_compatibility, load_matrix
+from pfc_plugin import stage_policy
+from pfc_plugin.verification_service import (
+    TECHNICAL_STATES,
+    VerificationError,
+    VerificationService,
+)
 from pfc_plugin.runtime import (
     TRUSTED_ASSERTIONS,
     WorkflowStore,
@@ -96,6 +105,40 @@ def validate_tool_arguments(name: str, args: dict[str, Any]) -> str | None:
             return "MISSING_REQUIRED_ARGUMENT:%s" % ",".join(
                 sorted(conditional_missing)
             )
+    if name == "workflow_decide":
+        action = str(args.get("action") or "")
+        conditional_required = {
+            "propose": ("topic", "question"),
+            "answer": ("interaction_id", "response"),
+        }.get(action, ())
+        conditional_missing = [
+            key for key in conditional_required if key not in args
+        ]
+        if conditional_missing:
+            return "MISSING_REQUIRED_ARGUMENT:%s" % ",".join(
+                sorted(conditional_missing)
+            )
+    if name == "workflow_verify":
+        kind = str(args.get("kind") or "")
+        conditional_required = {
+            "run_data": ("project", "run_id", "package"),
+            "analysis": ("package", "analysis"),
+            "evidence": (
+                "package",
+                "analysis",
+                "cv_result",
+                "re_ledger",
+                "re_summary",
+            ),
+            "report_scope": ("re_summary", "decision_id"),
+        }.get(kind, ())
+        conditional_missing = [
+            key for key in conditional_required if key not in args
+        ]
+        if conditional_missing:
+            return "MISSING_REQUIRED_ARGUMENT:%s" % ",".join(
+                sorted(conditional_missing)
+            )
     unknown = [key for key in args if key not in properties]
     if unknown:
         return "UNKNOWN_ARGUMENT:%s" % ",".join(sorted(unknown))
@@ -124,9 +167,14 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "common_check_compatibility",
-        "description": "Check the current host adapter and capability compatibility.",
+        "description": "Check host, Skill and dependency versions against the declared compatibility matrix.",
         "inputSchema": _object_schema(
-            {"host_adapter": {"type": "string"}},
+            {
+                "host_adapter": {"type": "string"},
+                "host_adapter_version": {"type": ["string", "null"]},
+                "skill_versions": {"type": "object"},
+                "dependency_versions": {"type": "object"},
+            },
             ["host_adapter"],
         ),
     },
@@ -148,6 +196,9 @@ TOOLS: list[dict[str, Any]] = [
                 "state_dir": {"type": "string"},
                 "project_id": {"type": "string"},
                 "candidate_capability": {"type": ["string", "null"]},
+                "host_adapter": {"type": ["string", "null"]},
+                "host_adapter_version": {"type": ["string", "null"]},
+                "dependency_versions": {"type": "object"},
             },
             ["state_dir", "project_id"],
         ),
@@ -221,10 +272,62 @@ TOOLS: list[dict[str, Any]] = [
         ),
     },
     {
+        "name": "workflow_decide",
+        "description": "Create, answer, inspect or migrate the signed IT decision ledger. Real user answers must use action=answer with source USER_INPUT.",
+        "inputSchema": _object_schema(
+            {
+                "state_dir": {"type": "string"},
+                "project_id": {"type": "string"},
+                "experiment_id": {"type": ["string", "null"]},
+                "action": {
+                    "type": "string",
+                    "enum": ["propose", "answer", "status", "migrate"],
+                },
+                "interaction_id": {"type": "string"},
+                "topic": {"type": "string"},
+                "question": {"type": "string"},
+                "options": {"type": "array", "items": {"type": "string"}},
+                "recommendation": {"type": ["string", "null"]},
+                "response": {"type": "string"},
+                "decision_status": {
+                    "type": "string",
+                    "enum": ["CONFIRMED", "REJECTED", "DEFERRED"],
+                },
+                "channel": {"type": "string"},
+            },
+            ["state_dir", "project_id", "action"],
+        ),
+    },
+    {
+        "name": "workflow_verify",
+        "description": "Verify actual Run, standardized data, analysis, or RE artifacts and atomically advance the matching technical workflow state. Callers supply artifact paths, never PASS evidence.",
+        "inputSchema": _object_schema(
+            {
+                "state_dir": {"type": "string"},
+                "project_id": {"type": "string"},
+                "experiment_id": {"type": ["string", "null"]},
+                "kind": {
+                    "type": "string",
+                    "enum": ["run_data", "analysis", "evidence", "report_scope"],
+                },
+                "project": {"type": "string"},
+                "run_id": {"type": "string"},
+                "package": {"type": "string"},
+                "analysis": {"type": "string"},
+                "cv_result": {"type": "string"},
+                "re_ledger": {"type": "string"},
+                "re_summary": {"type": "string"},
+                "decision_id": {"type": "string"},
+            },
+            ["state_dir", "project_id", "kind"],
+        ),
+    },
+    {
         "name": "execution_credential_issue",
         "description": "Issue a short-lived signed execution credential from one confirmed IT operation permit.",
         "inputSchema": _object_schema(
             {
+                "state_dir": {"type": "string"},
                 "ledger": {"type": "string"},
                 "authorization_id": {"type": "string"},
                 "operation": {"type": "string"},
@@ -233,7 +336,7 @@ TOOLS: list[dict[str, Any]] = [
                 "output": {"type": "string"},
             },
             [
-                "ledger", "authorization_id", "operation",
+                "state_dir", "ledger", "authorization_id", "operation",
                 "project", "output",
             ],
         ),
@@ -281,11 +384,16 @@ TOOLS: list[dict[str, Any]] = [
         "description": "Verify capture and build the immutable standardized delivery.",
         "inputSchema": _object_schema(
             {
+                "state_dir": {"type": "string"},
+                "project_id": {"type": "string"},
                 "project": {"type": "string"},
                 "run_id": {"type": "string"},
                 "authorization_credential": {"type": "string"},
             },
-            ["project", "run_id", "authorization_credential"],
+            [
+                "state_dir", "project_id", "project", "run_id",
+                "authorization_credential",
+            ],
         ),
     },
     {
@@ -316,11 +424,13 @@ TOOLS: list[dict[str, Any]] = [
         "description": "Run scientific visualization against a verified immutable delivery.",
         "inputSchema": _object_schema(
             {
+                "state_dir": {"type": "string"},
+                "project_id": {"type": "string"},
                 "input": {"type": "string"},
                 "output": {"type": "string"},
                 "max_frames": {"type": "integer"},
             },
-            ["input", "output"],
+            ["state_dir", "project_id", "input", "output"],
         ),
     },
     {
@@ -375,6 +485,8 @@ TOOLS: list[dict[str, Any]] = [
         "description": "Register the same-source chain in the authoritative RE ledger.",
         "inputSchema": _object_schema(
             {
+                "state_dir": {"type": "string"},
+                "project_id": {"type": "string"},
                 "delivery": {"type": "string"},
                 "analysis": {"type": "string"},
                 "cv_result": {"type": "string"},
@@ -390,6 +502,8 @@ TOOLS: list[dict[str, Any]] = [
                 "mcp_task_id",
                 "ledger",
                 "summary",
+                "state_dir",
+                "project_id",
             ],
         ),
     },
@@ -443,6 +557,7 @@ def _run_script(
 class Gateway:
     def __init__(self) -> None:
         self.registry = read_json(ROOT / "capabilities.json")
+        self.version_matrix = load_matrix(ROOT)
         self._capabilities = {
             str(item["capability_id"]): item
             for item in self.registry.get("capabilities", [])
@@ -459,6 +574,8 @@ class Gateway:
             "workflow_bind": self.workflow_bind,
             "workflow_assert": self.workflow_assert,
             "workflow_advance": self.workflow_advance,
+            "workflow_decide": self.workflow_decide,
+            "workflow_verify": self.workflow_verify,
             "execution_credential_issue": self.execution_credential_issue,
             "hl_prepare_run": self.hl_prepare_run,
             "hl_execute_run": self.hl_execute_run,
@@ -480,6 +597,46 @@ class Gateway:
             project_id=str(args["project_id"]),
             experiment_id=args.get("experiment_id"),
         )
+
+    def _require_stage(
+        self,
+        args: dict[str, Any],
+        *,
+        expected_state: str,
+        topics: list[str] | None = None,
+    ) -> dict[str, Any] | None:
+        try:
+            workflow = self._store(args).status()
+            if workflow.get("state") != expected_state:
+                return {
+                    "status": "FAIL",
+                    "error": "WORKFLOW_STAGE_INVALID:%s!=%s"
+                    % (workflow.get("state"), expected_state),
+                }
+            if topics:
+                ledger = DecisionLedgerStore(
+                    args["state_dir"],
+                    str(args["project_id"]),
+                ).load()
+                confirmed = [
+                    str(item.get("topic") or "")
+                    for item in ledger["research_task"]["decisions"]
+                    if item.get("status") == "CONFIRMED"
+                ]
+                missing = [
+                    topic for topic in topics
+                    if not any(topic in actual for actual in confirmed)
+                ]
+                if missing:
+                    return {
+                        "status": "FAIL",
+                        "error": "WORKFLOW_DECISIONS_INCOMPLETE:"
+                        + ",".join(missing),
+                        "missing_topics": missing,
+                    }
+        except (DecisionLedgerError, OSError, ValueError) as exc:
+            return {"status": "FAIL", "error": str(exc)}
+        return None
 
     def common_list_capabilities(self, _: dict[str, Any]) -> dict[str, Any]:
         issues = validate_capability_registry(self.registry)
@@ -523,50 +680,26 @@ class Gateway:
         tools = {tool["name"] for tool in TOOLS}
         declared = set(adapter.get("supports_tools") or [])
         missing = sorted(tools - declared)
+        compatibility = check_compatibility(
+            self.version_matrix,
+            host_adapter=host,
+            host_adapter_version=args.get("host_adapter_version"),
+            skill_versions=args.get("skill_versions"),
+            dependency_versions=args.get("dependency_versions"),
+        )
         return {
-            "status": "PASS" if not missing else "FAIL",
+            "status": "PASS" if not missing and not compatibility["blocked"] else "FAIL",
             "host_adapter": host,
             "adapter": adapter,
             "missing_tools": missing,
             "capability_count": len(self._capabilities),
+            "compatibility": compatibility,
         }
 
     def common_installation_status(self, _: dict[str, Any]) -> dict[str, Any]:
-        codex = shutil_which("codex")
-        if not codex:
-            return {
-                "status": "UNKNOWN",
-                "installed": False,
-                "reason": "CODEX_CLI_NOT_FOUND",
-            }
-        process = subprocess.run(
-            [codex, "plugin", "list", "--json"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
+        return discover_installation(
+            host=os.environ.get("PFC_INSTALL_HOST", "auto")
         )
-        if process.returncode != 0:
-            return {
-                "status": "UNKNOWN",
-                "installed": False,
-                "stderr": process.stderr.strip(),
-            }
-        try:
-            data = json.loads(process.stdout)
-        except json.JSONDecodeError:
-            return {"status": "UNKNOWN", "installed": False, "raw": process.stdout}
-        installed = list(data.get("installed") or [])
-        matched = [
-            item for item in installed
-            if "pfc-scientific-research-agent" in json.dumps(item, ensure_ascii=False)
-        ]
-        return {
-            "status": "PASS" if matched else "NOT_RUN",
-            "installed": bool(matched),
-            "matches": matched,
-        }
 
     def common_dependency_status(self, _: dict[str, Any]) -> dict[str, Any]:
         return _run_script(
@@ -612,14 +745,26 @@ class Gateway:
         candidate = args.get("candidate_capability")
         services = stage_services.get(stage, [])
         candidate_allowed = candidate is None or str(candidate) in services
+        host_adapter = args.get("host_adapter")
+        compatibility = check_compatibility(
+            self.version_matrix,
+            host_adapter=str(host_adapter) if host_adapter else None,
+            host_adapter_version=args.get("host_adapter_version"),
+            dependency_versions=args.get("dependency_versions"),
+        )
         return {
-            "status": "PASS" if candidate_allowed else "FAIL",
+            "status": (
+                "PASS"
+                if candidate_allowed and not compatibility["blocked"]
+                else "FAIL"
+            ),
             "orchestrator_capability": "research.interaction",
             "stage": stage,
             "stage_owner": workflow.get("stage_owner"),
             "service_capabilities": services,
             "candidate_capability": candidate,
             "candidate_allowed": candidate_allowed,
+            "compatibility": compatibility,
             "allowed_transitions": sorted(transitions),
             "decision_gate": {
                 "topic": decision_gates.get(stage),
@@ -682,16 +827,98 @@ class Gateway:
         return {"status": "PASS", "workflow": workflow}
 
     def workflow_advance(self, args: dict[str, Any]) -> dict[str, Any]:
+        target = str(args["target_state"])
+        if target in TECHNICAL_STATES:
+            return {
+                "status": "FAIL",
+                "error": "WORKFLOW_ADVANCE_REQUIRES_VERIFICATION_SERVICE",
+            }
+        requirements = stage_policy.transition_requirements(target)
+        if requirements:
+            try:
+                ledger = DecisionLedgerStore(
+                    args["state_dir"],
+                    str(args["project_id"]),
+                ).load()
+                topics = [
+                    str(item.get("topic") or "")
+                    for item in ledger["research_task"]["decisions"]
+                    if item.get("status") == "CONFIRMED"
+                ]
+            except (DecisionLedgerError, OSError, ValueError) as exc:
+                return {"status": "FAIL", "error": str(exc)}
+            missing = stage_policy.missing_readiness(
+                str(requirements.get("readiness") or ""),
+                topics,
+            )
+            missing.extend(
+                topic for topic in requirements.get("confirmed_topics") or []
+                if not any(topic in actual for actual in topics)
+            )
+            if missing:
+                return {
+                    "status": "FAIL",
+                    "error": "WORKFLOW_DECISIONS_INCOMPLETE:"
+                    + ",".join(sorted(set(missing))),
+                    "missing_topics": sorted(set(missing)),
+                }
         return {
             "status": "PASS",
-            "workflow": self._store(args).advance(str(args["target_state"])),
+            "workflow": self._store(args).advance(target),
         }
+
+    def workflow_decide(self, args: dict[str, Any]) -> dict[str, Any]:
+        action = str(args.get("action") or "")
+        try:
+            store = DecisionLedgerStore(args["state_dir"], str(args["project_id"]))
+            if action == "propose":
+                return {
+                    "status": "PASS",
+                    "result": store.propose(
+                        topic=str(args["topic"]),
+                        question=str(args["question"]),
+                        options=list(args.get("options") or []),
+                        recommendation=args.get("recommendation"),
+                        interaction_id=args.get("interaction_id"),
+                    ),
+                }
+            if action == "answer":
+                return {
+                    "status": "PASS",
+                    "result": store.answer(
+                        interaction_id=str(args["interaction_id"]),
+                        response=str(args["response"]),
+                        decision_status=str(
+                            args.get("decision_status") or "CONFIRMED"
+                        ),
+                        channel=str(args.get("channel") or "native_chat"),
+                        source="USER_INPUT",
+                    ),
+                }
+            if action == "status":
+                return {"status": "PASS", "result": store.status()}
+            if action == "migrate":
+                return {"status": "PASS", "result": store.migrate()}
+            return {"status": "FAIL", "error": "UNKNOWN_DECISION_ACTION"}
+        except (DecisionLedgerError, OSError, ValueError) as exc:
+            return {"status": "FAIL", "error": str(exc)}
+
+    def workflow_verify(self, args: dict[str, Any]) -> dict[str, Any]:
+        try:
+            service = VerificationService(
+                args["state_dir"],
+                str(args["project_id"]),
+            )
+            return service.verify(str(args["kind"]), args)
+        except (OSError, VerificationError, ValueError) as exc:
+            return {"status": "FAIL", "error": str(exc)}
 
     def execution_credential_issue(self, args: dict[str, Any]) -> dict[str, Any]:
         run_config = args.get("run_config") or {}
         return _run_script(
             SCRIPTS / "issue_execution_credential.py",
             [
+                "--state-dir", str(args["state_dir"]),
                 "--ledger", str(args["ledger"]),
                 "--authorization-id", str(args["authorization_id"]),
                 "--operation", str(args["operation"]),
@@ -740,11 +967,34 @@ class Gateway:
         })
 
     def hl_finalize_run(self, args: dict[str, Any]) -> dict[str, Any]:
-        return self._hl("finalize", args, {
+        precondition = self._require_stage(
+            args,
+            expected_state="SIMULATION_READY",
+        )
+        if precondition:
+            return precondition
+        result = self._hl("finalize", args, {
             "project": "--project",
             "run_id": "--run-id",
             "authorization_credential": "--authorization-credential",
         })
+        if result.get("status") != "PASS":
+            return result
+        try:
+            result["workflow_verification"] = VerificationService(
+                args["state_dir"],
+                str(args["project_id"]),
+            ).verify_run_data(
+                project=str(args["project"]),
+                run_id=str(args["run_id"]),
+                delivery=str(result["delivery"]),
+            )
+        except (OSError, VerificationError, ValueError) as exc:
+            result.update({
+                "status": "FAIL",
+                "error": "POST_FINALIZE_VERIFICATION_FAILED:%s" % exc,
+            })
+        return result
 
     def hl_interrupt_run(self, args: dict[str, Any]) -> dict[str, Any]:
         return self._hl("interrupt", args, {
@@ -767,6 +1017,13 @@ class Gateway:
         )
 
     def sv_analyze(self, args: dict[str, Any]) -> dict[str, Any]:
+        precondition = self._require_stage(
+            args,
+            expected_state="DATA_READY",
+            topics=stage_policy.state_topics("DATA_READY"),
+        )
+        if precondition:
+            return precondition
         command = [
             "--input",
             str(args["input"]),
@@ -775,10 +1032,27 @@ class Gateway:
             "--max-frames",
             str(int(args.get("max_frames", 0))),
         ]
-        return _run_script(
+        result = _run_script(
             ROOT / "skills" / "pfc-scientific-visualization" / "scripts" / "run_pipeline.py",
             command,
         )
+        if result.get("status") != "GENERATED":
+            return result
+        try:
+            result["workflow_verification"] = VerificationService(
+                args["state_dir"],
+                str(args["project_id"]),
+            ).verify_analysis(
+                delivery=str(args["input"]),
+                analysis=str(args["output"]),
+            )
+            result["status"] = "PASS"
+        except (OSError, VerificationError, ValueError) as exc:
+            result.update({
+                "status": "FAIL",
+                "error": "POST_ANALYSIS_VERIFICATION_FAILED:%s" % exc,
+            })
+        return result
 
     def cv_inspect(self, args: dict[str, Any]) -> dict[str, Any]:
         command = [
@@ -844,6 +1118,13 @@ class Gateway:
         )
 
     def re_register(self, args: dict[str, Any]) -> dict[str, Any]:
+        precondition = self._require_stage(
+            args,
+            expected_state="ANALYSIS_READY",
+            topics=stage_policy.state_topics("ANALYSIS_READY"),
+        )
+        if precondition:
+            return precondition
         command = [
             "--delivery",
             str(args["delivery"]),
@@ -860,7 +1141,26 @@ class Gateway:
         ]
         if args.get("project_id"):
             command.extend(["--project-id", str(args["project_id"])])
-        return _run_script(SCRIPTS / "re_register.py", command)
+        result = _run_script(SCRIPTS / "re_register.py", command)
+        if result.get("status") != "PASS":
+            return result
+        try:
+            result["workflow_verification"] = VerificationService(
+                args["state_dir"],
+                str(args["project_id"]),
+            ).verify_evidence(
+                delivery=str(args["delivery"]),
+                analysis=str(args["analysis"]),
+                cv_result=str(args["cv_result"]),
+                re_ledger=str(args["ledger"]),
+                re_summary=str(args["summary"]),
+            )
+        except (OSError, VerificationError, ValueError) as exc:
+            result.update({
+                "status": "FAIL",
+                "error": "POST_RE_VERIFICATION_FAILED:%s" % exc,
+            })
+        return result
 
     def call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         task_id = str(args.get("task_id") or f"gateway-{utc_now()}")
@@ -896,11 +1196,6 @@ class Gateway:
                 "path": str(skill),
             })
         return resources
-
-
-def shutil_which(name: str) -> str | None:
-    from shutil import which
-    return which(name)
 
 
 def _resource_read(uri: str) -> dict[str, Any]:

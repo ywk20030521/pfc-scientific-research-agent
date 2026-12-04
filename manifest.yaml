@@ -12,6 +12,7 @@ entrypoints:
   tools: scripts/pfc_gateway.py
   commands: scripts/plugin_status.py
   context: context/contracts/
+  compatibility: version_matrix.json
   mcp: mcp.json
 
 capabilities:

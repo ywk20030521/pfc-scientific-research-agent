@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from install_workbuddy import Installer  # noqa: E402
+from pfc_plugin.install_manifest import verify_install_manifest  # noqa: E402
 
 
 def make_stage(parent: Path) -> Path:
@@ -29,6 +30,7 @@ def make_stage(parent: Path) -> Path:
     )
     shutil.copy2(ROOT / "plugin.json", stage / "plugin.json")
     shutil.copy2(ROOT / "capabilities.json", stage / "capabilities.json")
+    shutil.copy2(ROOT / "build_manifest.json", stage / "build_manifest.json")
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     (stage / ".workbuddy-plugin").mkdir()
     (stage / ".workbuddy-plugin" / "plugin.json").write_text(
@@ -111,6 +113,18 @@ class WorkBuddyInstallTests(unittest.TestCase):
             self.assertNotIn(str(ROOT.resolve()), record)
             self.assertIn(target_python.resolve().as_posix(), hooks)
             self.assertEqual(report["preflight"]["status"], "PASS")
+            manifest = verify_install_manifest(target)
+            self.assertEqual(manifest["status"], "PASS", manifest)
+            changed = target / "capabilities.json"
+            changed.write_text(
+                changed.read_text(encoding="utf-8") + "\n",
+                encoding="utf-8",
+            )
+            tampered = verify_install_manifest(target)
+            self.assertEqual(tampered["status"], "FAIL")
+            self.assertTrue(
+                any("changed:capabilities.json" in item for item in tampered["errors"])
+            )
 
     def test_install_scripts_finalize_workbuddy_hooks(self) -> None:
         powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")

@@ -77,6 +77,7 @@ def verify_loop(
     _run([
         sys.executable, str(viz_scripts / "emit_findings.py"),
         "--analysis-root", str(analysis_root),
+        "--run-id", run_id,
         "--project-root", str(work_root),
         "--output", str(findings_path),
     ])

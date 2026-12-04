@@ -230,7 +230,7 @@ def state_file(directory: Path | None = None) -> Path:
 def _decision_ledger_task(
     directory: Path,
     canonical: dict[str, object],
-) -> tuple[list[dict[str, object]], str | None]:
+) -> tuple[list[dict[str, object]], str | None, str | None]:
     """Load the mutable IT decision ledger referenced by a signed workflow.
 
     The canonical workflow record is the authority for the lifecycle state, but
@@ -269,11 +269,24 @@ def _decision_ledger_task(
             payload = json.loads(resolved.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
+        if not isinstance(payload, dict) or not payload.get("integrity"):
+            continue
+        sys.path.insert(0, str(plugin_root() / "scripts"))
+        from pfc_plugin.workflow_integrity import verify_record  # noqa: PLC0415
+
+        try:
+            verify_record(payload)
+        except ValueError:
+            continue
         task = payload.get("research_task") if isinstance(payload, dict) else None
         decisions = task.get("decisions") if isinstance(task, dict) else None
         if isinstance(decisions, list):
-            return [item for item in decisions if isinstance(item, dict)], key
-    return [], None
+            return (
+                [item for item in decisions if isinstance(item, dict)],
+                key,
+                "PASS",
+            )
+    return [], None, None
 
 
 def driver_file(directory: Path | None = None) -> Path:
@@ -334,7 +347,7 @@ def load_workflow_payload(directory: Path | None = None) -> dict[str, object] | 
         "RESEARCH_PLANNING": "P1",
         "CALIBRATION_READY": "P2",
         "SIMULATION_READY": "P3",
-        "DATA_READY": "P3",
+        "DATA_READY": "P4",
         "ANALYSIS_READY": "P4",
         "EVIDENCE_REVIEW": "P4",
         "REPORT_READY": "P4",
@@ -345,7 +358,7 @@ def load_workflow_payload(directory: Path | None = None) -> dict[str, object] | 
         "SAFETY_STOPPED": "HOLD",
         "CANCELLED": "HOLD",
     }.get(state, "P1")
-    decisions, ledger_path = _decision_ledger_task(
+    decisions, ledger_path, decision_ledger_integrity = _decision_ledger_task(
         path.parent.parent if path.parent.name == "workflows" else path.parent,
         payload,
     )
@@ -364,6 +377,7 @@ def load_workflow_payload(directory: Path | None = None) -> dict[str, object] | 
             "canonical_state": state,
             "gate_eligible": state not in _NON_GATE_STATES,
             "decision_ledger": ledger_path,
+            "decision_ledger_integrity": decision_ledger_integrity,
         },
         "canonical": payload,
     }

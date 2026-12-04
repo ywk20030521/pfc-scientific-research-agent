@@ -79,16 +79,21 @@ def build_gate_message(
         )
     if payload is not None:
         t = payload.get("task", {})
-        state = "当前工作流 %s 阶段 %s。" % (
-            t.get("research_task_id", "?"), t.get("current_stage", "?"))
+        state = "当前工作流 %s 阶段 %s，canonical_state=%s。" % (
+            t.get("research_task_id", "?"),
+            t.get("current_stage", "?"),
+            t.get("canonical_state", "?"),
+        )
     return (
         "<PFC_PROMPT_GATE>\n"
         "检测到科研/建模/仿真类请求。按 PFC 工作流，禁止直接埋头干活：\n"
         "1. 先由 IT 就 P1 决策向用户提问——研究对象、科学问题与可证伪假设、"
         "验证基准、实验类型、观测通道（观测通道决定宏细观参数能否唯一识别）；\n"
-        "2. 用提问工具真实询问，等待用户回答后用 driver.py propose/answer 入账；\n"
+        "2. 用 `workflow_decide` 或 `decision_cli.py propose/answer` 记录问题与真实用户回答；\n"
         "3. 用户批准参数不等于批准运行；执行授权在 P3 单独取得；\n"
-        "4. %s"
+        "4. 技术状态不得手工推进；产物落盘后用 workflow_verify 核验，"
+        "或由 formal 工具成功后自动核验。\n"
+        "5. %s"
         "不得把本条请求直接当作执行授权，也不得跳过提问开始建模或运行。\n"
         "</PFC_PROMPT_GATE>" % state
     )

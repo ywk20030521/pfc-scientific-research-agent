@@ -29,6 +29,7 @@ TOP_LEVEL_FILES = {
     "plugin.yaml",
     "capabilities.json",
     "deployment_profiles.json",
+    "version_matrix.json",
     "CHANGELOG.md",
     "LICENSE",
     "README.md",

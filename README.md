@@ -213,7 +213,7 @@ exits after identity verification.
 This repository intentionally carries two version namespaces:
 
 - **Agent Plugin package version** — `plugin.json` and
-  `.workbuddy-plugin/plugin.json` (`1.2.3`). This is the version shown by the
+  `.workbuddy-plugin/plugin.json` (`1.2.4`). This is the version shown by the
   host plugin manager.
 - **Portable tooling / build-schema version** — `pyproject.toml`,
   `manifest.yaml`, `build_manifest.json` and `CHANGELOG.md` (`1.0.0`). These
@@ -223,6 +223,12 @@ This repository intentionally carries two version namespaces:
 Do not hand-edit a single version field: `build_manifest.json` pins file
 hashes, so version changes must be regenerated as a set. When reporting a
 plugin version, state which namespace you mean.
+
+`version_matrix.json` is the machine-readable bridge between those namespaces.
+It declares the exact Skill versions, host-adapter versions, contract versions,
+and the supported `itasca-mcp` range. Compatibility checks block an operation
+when a supplied version is outside the declared matrix; omitting actual
+versions remains `NOT_VERIFIED`, not an implicit PASS.
 
 Verify the committed manifest without modifying the repository:
 
@@ -287,6 +293,8 @@ python scripts/plugin_workflow.py --help
 python scripts/mcp_host_smoke.py
 python scripts/behavior_eval.py validate-suite
 python scripts/deployment_audit.py
+python scripts/plugin_status.py check hl.execution \
+  --dependency-version itasca-mcp=0.11.8
 python scripts/final_audit.py --installed <installed-plugin-root>
 
 # hook protocol: all host bindings execute through the trusted launcher
@@ -329,6 +337,48 @@ for evaluator regression tests but is reported as `SIMULATED_TEST_ONLY`.
 run state, data integrity, calibration, validation, scientific conclusions, user
 decisions, and workflow transitions.
 
+## Decision ledger
+
+Real user decisions are written through the signed decision ledger. Do not
+invent a confirmed decision or edit the JSON manually:
+
+```bash
+python skills/pfc-interaction/scripts/decision_cli.py \
+  --state-dir <workflow-state> --project-id <project> propose \
+  --interaction-id p1-material \
+  --topic P1.研究对象 \
+  --question "选择研究载体" \
+  --option "PFC3D 单轴" --option "PFC2D 单轴"
+
+python skills/pfc-interaction/scripts/decision_cli.py \
+  --state-dir <workflow-state> --project-id <project> answer \
+  --interaction-id p1-material --response "PFC3D 单轴"
+```
+
+The gateway equivalent is `workflow_decide` with
+`action=propose|answer|status|migrate`. Legacy unsigned ledgers must be
+explicitly migrated:
+
+```bash
+python skills/pfc-interaction/scripts/decision_cli.py \
+  --state-dir <workflow-state> --project-id <project> migrate
+```
+
+Technical states are not advanced by `workflow_decide` or manual JSON edits.
+`workflow_advance` is limited to the decision-gated P1/P2/P3 transitions.
+Artifact verification uses `workflow_verify`:
+
+```text
+run_data     -> re-read finalized Run + standardized delivery -> DATA_READY
+analysis     -> re-read delivery + SV output hashes            -> ANALYSIS_READY
+evidence     -> re-read SV + CV + RE ledger                    -> EVIDENCE_REVIEW
+report_scope -> require the user's signed conclusion decision  -> REPORT_READY
+```
+
+`hl_finalize_run`, `sv_analyze`, and `re_register` invoke the same verification
+service after a successful formal operation. A tool success without a
+workflow verification receipt remains incomplete.
+
 ## Deployment profiles
 
 `deployment_profiles.json` separates three targets:
@@ -348,6 +398,21 @@ The structural audit does not measure ZIP sizes by default. Use
 `--measure-packages` before claiming API-hosted package readiness. Neither
 portable profile implies PFC execution, execution authorization, or scientific
 validation.
+
+## Installed-tree integrity
+
+`build_manifest.json` describes the immutable distribution. During
+installation, host-specific bindings are transformed and a separate signed
+`install_manifest.json` is written. `doctor` verifies the installed inventory
+instead of pretending the distribution manifest is unchanged.
+
+Running `evaluate_training.py` does not write into the installed plugin tree by
+default. Use an explicitly external report path when a file is required:
+
+```bash
+python skills/pfc-interaction/scripts/evaluate_training.py --strict \
+  --report <workspace>/evaluation_report.json
+```
 
 ## Workflow at a glance
 

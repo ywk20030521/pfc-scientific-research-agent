@@ -237,6 +237,12 @@ class Installer:
             encoding="utf-8",
             newline="\n",
         )
+        from pfc_plugin.install_manifest import write_install_manifest
+
+        report["install_manifest"] = write_install_manifest(
+            self.target,
+            host="workbuddy",
+        )
         return report
 
 

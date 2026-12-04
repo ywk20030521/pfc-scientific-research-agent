@@ -476,6 +476,12 @@ class WorkflowStore:
             raise ValueError("EVIDENCE_REPORT_INVALID: %s" % exc) from exc
         if not isinstance(report, dict):
             raise ValueError("EVIDENCE_REPORT_INVALID: report must be an object")
+        if report.get("producer") != "pfc_verification_service":
+            raise ValueError("EVIDENCE_REPORT_UNTRUSTED_PRODUCER")
+        try:
+            verify_record(report)
+        except ValueError as exc:
+            raise ValueError("EVIDENCE_REPORT_INTEGRITY_INVALID: %s" % exc) from exc
         report_status = report.get("status")
         if not isinstance(report_status, str) or not report_status.strip():
             raise ValueError("EVIDENCE_STATUS_REQUIRED")
@@ -491,6 +497,10 @@ class WorkflowStore:
 
         record = self.load()
         object_type = TRUSTED_ASSERTIONS[name]
+        if str(report.get("assertion") or "") != name:
+            raise ValueError("EVIDENCE_ASSERTION_MISMATCH")
+        if str(report.get("object_type") or "") != object_type:
+            raise ValueError("EVIDENCE_OBJECT_TYPE_MISMATCH")
         obj = record.get("objects", {}).get(object_type)
         if not obj:
             raise ValueError("BOUND_OBJECT_REQUIRED: %s" % object_type)

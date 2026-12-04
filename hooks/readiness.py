@@ -17,30 +17,32 @@ list in ONE module means stop_guard and every host variant share one truth.
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+def _load_gates() -> dict:
+    return json.loads(
+        (ROOT / "hooks" / "decision_gates.json").read_text(encoding="utf-8")
+    )
+
 # topic key -> (match token(s), why it matters / failure it prevents)
+_GATES = _load_gates()
 P1_READINESS: dict[str, tuple[tuple[str, ...], str]] = {
-    "材料对象": (("材料对象", "研究对象", "材料"), "明确建模介质，避免材料与接触模型错配"),
-    "科学问题": (("科学问题",), "锁定可证伪问题，避免为不清楚的目标建模"),
-    "验证基准": (("验证基准",), "区分数值可复现 vs 实验验证，避免结论越界"),
-    "实验类型": (("实验类型", "仿真维度", "加载方式"), "确定 2D/3D 与加载方案，避免薄片/维度返工"),
-    "观测通道": (("观测通道",), "观测通道决定宏细观参数可辨识性，防 BTS 型缺口"),
-    "对照与反证": (("对照", "反证", "证伪"), "无对照则反证判据不可执行，防 H1 无法判定"),
-    "几何量级": (("几何量级", "缩放", "尺度"), "几何尺寸/缩放相似性先行，防量级不匹配返工"),
+    key: (tuple(spec["match_any"]), str(spec["why"]))
+    for key, spec in (_GATES.get("readiness") or {}).get("P1", {}).items()
 }
 
 P2_READINESS: dict[str, tuple[tuple[str, ...], str]] = {
-    "强度目标": (("强度目标", "标定目标"), "明确有无实验靶值与接受标准"),
-    "几何尺寸": (("几何尺寸", "几何参数"), "锁定最终建模几何"),
-    "粘结模型": (("粘结模型", "接触模型"), "确定接触/粘结模型类型"),
-    "标定参数": (("标定参数", "参数策略"), "参数来源与可辨识性；锁定或反演需明确"),
-    "参数方案批准": (("参数方案", "批准范围"), "批准参数方案（≠批准运行）"),
-    "成模工艺": (("成模工艺", "生成方式", "沉积", "成型"), "ball distribute 重叠爆炸 / generate 接触不足——先定工艺再建模"),
-    "接触与粘结时序": (("接触", "粘结时序", "接触网络"), "接触网络形成与粘结安装顺序，防粘结装不上"),
-    "颗粒尺度匹配": (("颗粒尺度", "模型量级", "颗粒半径"), "颗粒尺寸与几何/计算量匹配，防算不动或分辨率不足"),
-    "稳定性判据": (("稳定性判据", "失稳判据", "收敛判据"), "先定义什么算失稳/平衡，防把未收敛当结果"),
+    key: (tuple(spec["match_any"]), str(spec["why"]))
+    for key, spec in (_GATES.get("readiness") or {}).get("P2", {}).items()
 }
 
 STAGE_READINESS = {"P1": P1_READINESS, "P2": P2_READINESS}
+STATE_TOPICS = {
+    key: [str(item) for item in value]
+    for key, value in (_GATES.get("canonical_state_topics") or {}).items()
+}
 
 
 def required_tokens(stage: str) -> list[tuple[str, tuple[str, ...]]]:

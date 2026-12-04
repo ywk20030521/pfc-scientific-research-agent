@@ -73,7 +73,7 @@ Never claim a designed capability is implemented without evidence.
    the CONFIRMED topic set BEFORE emitting any question card. If it returns
    `should_ask=false` (topic already CONFIRMED, or unambiguously derivable from
    USER_INPUT), do NOT re-ask: relay the real user answer through
-   `driver.py answer` with source=USER_INPUT instead. Ambiguity returns
+   `workflow_decide` or `scripts/decision_cli.py answer` instead. Ambiguity returns
    `should_ask=true` and must be asked. This fixes BUG-001 (user already said
    "PFC3D GUI" yet the P3 HL-launch-path card was re-asked) and BUG-006 (general
    case: the tool now covers all 16 readiness topics plus P3/P4 gate topics;
@@ -131,6 +131,7 @@ Never claim a designed capability is implemented without evidence.
 | Path | Use |
 |---|---|
 | `scripts/core/` | Context, decisions, discussion, workflow, issues, evidence, change, archive, deep discussion, continuity, routing, card validation |
+| `scripts/decision_cli.py` | Signed propose/answer/status/migrate decision ledger CLI |
 | `scripts/modules/` | Card preparation and current deep-module wrappers |
 | `scripts/build_case_library.py` | Regenerate the §8A machine-readable case-library section (C01–C12 + N01–N12) from the §8.2 schema |
 | `scripts/convert_legacy_cases.py` | Revive archived 6.2 cases into §8B (X01–X83) with V1.0 behavior fields |

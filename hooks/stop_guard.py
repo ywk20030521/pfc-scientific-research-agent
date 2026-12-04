@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import _host  # noqa: E402  host-agnostic path discovery
 import bridge_probe  # noqa: E402  pure-stdlib bridge connection probe
 import readiness  # noqa: E402  modelling-readiness checklist ("ask slow, model fast")
+from pfc_plugin import stage_policy  # noqa: E402
 from pfc_plugin.workflow_integrity import WorkflowIntegrityError  # noqa: E402
 
 # P3 decision topics introduced by the two-path HL launch gate.
@@ -44,11 +45,7 @@ STAGE_GATE_TOPICS = {
 
 # Canonical workflow states carry more meaning than the display stage. Keep
 # SV analysis, RE review and conclusion scope as separate decision gates.
-STATE_GATE_TOPICS = {
-    "DATA_READY": ["分析问题", "绘图授权"],
-    "ANALYSIS_READY": ["证据审查"],
-    "EVIDENCE_REVIEW": ["结论范围"],
-}
+STATE_GATE_TOPICS = readiness.STATE_TOPICS
 
 
 def _missing_stage_topics(
@@ -141,6 +138,123 @@ def _bridge_gate(workflow_directory: Path | None = None) -> str | None:
         "内容 {\"fingerprint\":\"%s\",\"answered\":true,\"choice\":\"keep\"}。\n"
         "marker 仅为会话级「已询问」回执，不进科研账本；连接变化会自动使其失效。"
         % (ids, eof_marker, fp, fp)
+    )
+
+
+def _matching_projects(
+    task: dict,
+    workflow_directory: Path,
+) -> list[Path]:
+    roots = list(_host.project_roots())
+    roots.append(workflow_directory.parent)
+    candidates: list[Path] = []
+    seen: set[str] = set()
+    for base in roots:
+        if not base.is_dir():
+            continue
+        search = [base]
+        search.extend(child for child in base.iterdir() if child.is_dir())
+        for candidate in search:
+            try:
+                resolved = candidate.resolve()
+            except OSError:
+                continue
+            key = str(resolved)
+            if key in seen or not (resolved / "project.json").is_file():
+                continue
+            seen.add(key)
+            try:
+                project = json.loads(
+                    (resolved / "project.json").read_text(encoding="utf-8")
+                )
+            except (OSError, json.JSONDecodeError):
+                continue
+            project_id = str(project.get("project_id") or "")
+            workflow_project = str(task.get("research_task_id") or "")
+            if project_id and workflow_project and project_id != workflow_project:
+                continue
+            candidates.append(resolved)
+    return candidates
+
+
+def _consistency_gate(
+    data: dict,
+    workflow_directory: Path,
+) -> str | None:
+    task = data.get("task") or {}
+    canonical = data.get("canonical") or {}
+    state = str(task.get("canonical_state") or canonical.get("state") or "")
+    if not state:
+        return None
+    expected_stage = stage_policy.display_stage(state)
+    current_stage = str(task.get("current_stage") or expected_stage)
+    if current_stage != expected_stage:
+        return (
+            "[PFC 工作流一致性闸门] 展示阶段与签名 canonical state 不一致："
+            "current_stage=%s，canonical_state=%s 应为 %s。\n"
+            "禁止继续科研操作；先修复状态视图，不能把旧阶段清单当作当前闸门。"
+            % (current_stage, state, expected_stage)
+        )
+
+    index = stage_policy.state_index(state)
+    if index is None:
+        return None
+    pending: list[str] = []
+    for project in _matching_projects(task, workflow_directory):
+        if index < stage_policy.STATE_ORDER["DATA_READY"]:
+            completed_runs = []
+            for run_path in (project / "runs").glob("*/metadata/run.json"):
+                try:
+                    run = json.loads(run_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if (
+                    run.get("task_status") == "COMPLETED"
+                    or (run.get("finalization") or {}).get("status") == "VALIDATED"
+                ):
+                    completed_runs.append(str(run.get("run_id") or run_path.parents[1].name))
+            if completed_runs:
+                pending.append(
+                    "已完成但尚未核验入账的 Run：%s；应调用 workflow_verify "
+                    "kind=run_data。" % "、".join(sorted(completed_runs))
+                )
+            deliveries = [
+                path.parent.name
+                for path in (project / "deliveries").glob(
+                    "*/delivery_manifest.json"
+                )
+            ]
+            if deliveries:
+                pending.append(
+                    "DATA_READY 之前已存在标准交付：%s。"
+                    % "、".join(sorted(deliveries))
+                )
+        if index < stage_policy.STATE_ORDER["ANALYSIS_READY"]:
+            analyses = [
+                path.parents[1].name
+                for path in (project / "analysis_sv").glob(
+                    "*/07_metadata/pipeline_manifest.json"
+                )
+            ]
+            analyses.extend(
+                path.parents[1].name
+                for path in (project / "analysis").glob(
+                    "*/07_metadata/pipeline_manifest.json"
+                )
+            )
+            if analyses:
+                pending.append(
+                    "ANALYSIS_READY 之前已存在 SV 分析产物：%s；应调用 "
+                    "workflow_verify kind=analysis。" % "、".join(sorted(set(analyses)))
+                )
+    if not pending:
+        return None
+    return (
+        "[PFC 工作流一致性闸门] canonical_state=%s，但发现下游产物或未消费的"
+        "技术验证回执：\n- %s\n"
+        "不得手工推进阶段或直接报告结果。先由可信验证服务重读产物并原子迁移状态；"
+        "验证失败则保留当前状态并明确报告缺口。"
+        % (state, "\n- ".join(pending))
     )
 
 
@@ -288,6 +402,9 @@ def compute_block(workflow_directory: Path | None = None) -> str | None:
         # No workflow state: still enforce the bridge end-of-session gate.
         return _bridge_gate(directory)
     data = payload
+    consistency = _consistency_gate(data, directory)
+    if consistency is not None:
+        return consistency
     task = data.get("task", {})
     if task.get("gate_eligible") is False:
         # BLOCKED/FAILED/INTERRUPTED/SAFETY_STOPPED/CANCELLED are exception

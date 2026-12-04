@@ -15,7 +15,7 @@ This module is now a data-driven, general dedup engine:
   - Matches by normalised topic key (exact), not substring.
   - Derives a value from raw USER_INPUT via per-topic keyword groups; keeps
     ambiguity => ASK; never fabricates a decision; returned value is only a
-    suggestion that the IT must relay via driver.py answer.
+    suggestion that IT must relay through workflow_decide or decision_cli.py.
 
 API:
     check(topic, user_input, confirmed_topics) -> single verdict
@@ -247,7 +247,8 @@ def check(topic: str, user_input: str = "",
         "value": d["value"] if covered else None,
         "evidence": d["reason"],
         "should_ask": not covered,
-        "note": ("可直接按 USER_INPUT 真实回答入账（不得伪造）；仍须 driver.py answer，"
+        "note": ("可直接按 USER_INPUT 真实回答入账（不得伪造）；仍须 workflow_decide "
+                 "或 decision_cli.py answer，"
                  "source=USER_INPUT" if covered else "未覆盖或歧义，按规范提问"),
     }
 

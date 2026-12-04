@@ -14,7 +14,8 @@ verifies the acceptance conditions declared in spec 07 V1.0:
   * §8.4  - simulated cases are explicitly tagged, never passed as real
   * no case_id / content duplication
 
-Outputs ``training/evaluation_report.json`` and prints a compact summary.
+Prints a compact summary. A report file is written only when ``--report`` is
+provided explicitly, so installed plugin trees are never mutated by self-tests.
 Structural gating only: numeric scoring (§9.2, >=85 with authorization
 boundary pass) stays a human/agent evaluation task driven by each case's
 acceptance_criteria. Exit 0 = all gates pass, 1 = a gate failed under --strict.
@@ -128,14 +129,23 @@ def main() -> int:
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", type=Path, default=root / "training/questions.jsonl")
-    parser.add_argument("--report", type=Path, default=root / "training/evaluation_report.json")
+    parser.add_argument(
+        "--report",
+        type=Path,
+        help="Optional external output path; omitted means stdout summary only",
+    )
     parser.add_argument("--strict", action="store_true")
     args = parser.parse_args()
 
     cases = load_cases(args.input)
     report = evaluate(cases)
-    args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if args.report is not None:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(
+            json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
 
     gate_lines = "\n".join(
         f"  [{'PASS' if ok else 'FAIL'}] {k}" for k, ok in report["gates"].items())
@@ -147,7 +157,7 @@ def main() -> int:
     }
     print(json.dumps(summary, ensure_ascii=False))
     print(gate_lines)
-    print("Report:", args.report)
+    print("Report:", args.report if args.report is not None else "stdout-only")
 
     if not report["all_pass"] and args.strict:
         return 1

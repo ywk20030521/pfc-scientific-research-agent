@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import itasca
+from capture_preflight import validate_static_topology
 
 
 SCHEMA_VERSION = 1
@@ -23,6 +24,7 @@ CAPTURE_CALLBACK = "_pfc_live_capture_cycle"
 CAPTURE_FRAME = "_pfc_live_capture_frame"
 CAPTURE_BOND = "_pfc_live_capture_bond"
 CAPTURE_POSITION = 49.5
+COMMAND_TRACE_PATH: Path | None = None
 
 
 def utc_now() -> str:
@@ -49,6 +51,40 @@ def write_json(path: Path, value: Any) -> None:
 
 def fish_path(path: Path) -> str:
     return str(path.resolve()).replace("\\", "/").replace("'", "\\'")
+
+
+def run_command(command: str, *, label: str) -> None:
+    """Run one PFC command and retain its exact success/failure trace."""
+    entry = {
+        "label": label,
+        "at": utc_now(),
+        "command_sha256": hashlib.sha256(command.encode("utf-8")).hexdigest(),
+        "command": command,
+    }
+    try:
+        itasca.command(command)
+    except BaseException as exc:
+        entry["status"] = "FAIL"
+        entry["error_type"] = type(exc).__name__
+        entry["error"] = str(exc)
+        if COMMAND_TRACE_PATH is not None:
+            entry["trace"] = str(COMMAND_TRACE_PATH)
+            COMMAND_TRACE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with COMMAND_TRACE_PATH.open(
+                "a", encoding="utf-8", newline="\n"
+            ) as handle:
+                handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        raise RuntimeError(
+            f"PFC_COMMAND_FAILED:{label}:{type(exc).__name__}:{exc}"
+        ) from exc
+    entry["status"] = "PASS"
+    if COMMAND_TRACE_PATH is not None:
+        entry["trace"] = str(COMMAND_TRACE_PATH)
+        COMMAND_TRACE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with COMMAND_TRACE_PATH.open(
+            "a", encoding="utf-8", newline="\n"
+        ) as handle:
+            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
 def vector3(value: Any) -> list[float]:
@@ -237,7 +273,7 @@ def install_capture(
         "_pfc_live_capture_contacts_path",
         fish_path(run_dir / "raw" / "contact_frames.csv"),
     )
-    itasca.command(
+    run_command(
         """
 fish define _pfc_live_capture_init
   global _pfc_live_capture_enabled = true
@@ -399,7 +435,8 @@ fish define _pfc_live_capture_cycle
     endif
   endif
 end
-"""
+""",
+        label="install_cycle_capture_fish",
     )
     itasca.fish.call_function("_pfc_live_capture_init")
     itasca.fish.set("_pfc_live_capture_stride", int(stride_cycles))
@@ -415,8 +452,14 @@ end
         "_pfc_live_capture_wall_bottom",
         int(roles["bottom"]) if roles["bottom"] is not None else -1,
     )
-    itasca.command(f"fish callback remove {CAPTURE_CALLBACK} {CAPTURE_POSITION}")
-    itasca.command(f"fish callback add {CAPTURE_CALLBACK} {CAPTURE_POSITION}")
+    run_command(
+        f"fish callback remove {CAPTURE_CALLBACK} {CAPTURE_POSITION}",
+        label="remove_cycle_callback",
+    )
+    run_command(
+        f"fish callback add {CAPTURE_CALLBACK} {CAPTURE_POSITION}",
+        label="add_cycle_callback",
+    )
 
 
 def install_fracture_observer(run_dir: Path) -> None:
@@ -424,7 +467,7 @@ def install_fracture_observer(run_dir: Path) -> None:
         "_pfc_live_capture_events_path",
         fish_path(run_dir / "raw" / "fracture_events.csv"),
     )
-    itasca.command(
+    run_command(
         """
 fish define _pfc_live_capture_bond(entries)
   if _pfc_live_capture_enabled = false then
@@ -454,17 +497,30 @@ fish define _pfc_live_capture_bond(entries)
     _pfc_live_capture_frame
   endif
 end
-"""
+""",
+        label="install_bond_capture_fish",
     )
-    itasca.command(f"fish callback remove {CAPTURE_BOND} event bond_break")
-    itasca.command(f"fish callback add {CAPTURE_BOND} event bond_break")
+    run_command(
+        f"fish callback remove {CAPTURE_BOND} event bond_break",
+        label="remove_bond_callback",
+    )
+    run_command(
+        f"fish callback add {CAPTURE_BOND} event bond_break",
+        label="add_bond_callback",
+    )
 
 
 def stop_capture() -> None:
     if itasca.fish.has(CAPTURE_CALLBACK):
-        itasca.command(f"fish callback remove {CAPTURE_CALLBACK} {CAPTURE_POSITION}")
+        run_command(
+            f"fish callback remove {CAPTURE_CALLBACK} {CAPTURE_POSITION}",
+            label="remove_cycle_callback_on_stop",
+        )
     if itasca.fish.has(CAPTURE_BOND):
-        itasca.command(f"fish callback remove {CAPTURE_BOND} event bond_break")
+        run_command(
+            f"fish callback remove {CAPTURE_BOND} event bond_break",
+            label="remove_bond_callback_on_stop",
+        )
     if itasca.fish.has("_pfc_live_capture_enabled"):
         itasca.fish.set("_pfc_live_capture_enabled", False)
 
@@ -579,7 +635,7 @@ def solve_segmented(config: dict[str, Any], started: float) -> dict[str, Any]:
             if max_cycles <= 0
             else "solve command is not 'model solve time <T>'"
         )
-        itasca.command(solve_command)
+        run_command(solve_command, label="solve_unsegmented")
         return result
 
     target_time = float(match.group(1))
@@ -596,7 +652,10 @@ def solve_segmented(config: dict[str, Any], started: float) -> dict[str, Any]:
                 "Check timestep/parameter scaling."
             )
         before = int(itasca.cycle())
-        itasca.command(f"model solve cycles {max_cycles}")
+        run_command(
+            f"model solve cycles {max_cycles}",
+            label="solve_segment",
+        )
         advanced = int(itasca.cycle()) - before
         if advanced <= 0:
             raise RuntimeError("Segmented solve made no cycle progress; refusing to spin.")
@@ -621,10 +680,17 @@ def find_config() -> Path:
 
 
 def main() -> int:
+    global COMMAND_TRACE_PATH
     config = json.loads(find_config().read_text(encoding="utf-8"))
     case_id = int(config["case_id"])
     run_id = str(config["run_id"])
     run_dir = Path(config["run_dir"]).resolve()
+    COMMAND_TRACE_PATH = Path(
+        os.environ.get(
+            "PFC_COMMAND_TRACE_PATH",
+            str(run_dir.parent / "command_trace.jsonl"),
+        )
+    ).resolve()
     stride_cycles = int(config.get("sample_stride_cycles", 500))
     expected_initial = config.get("expected_initial", {})
     source_files = config.get("source_files", {})
@@ -747,10 +813,10 @@ def main() -> int:
                 raise RuntimeError(f"Source hash mismatch: {name}")
 
         if bool(config.get("restore_initial", False)):
-            itasca.command("model restore 'initial'")
+            run_command("model restore 'initial'", label="restore_initial")
 
-        for command in config.get("setup", []):
-            itasca.command(command)
+        for index, command in enumerate(config.get("setup", [])):
+            run_command(command, label="setup_%d" % index)
 
         result["pre_snapshot"] = snapshot()
         for key, expected in expected_initial.items():
@@ -775,6 +841,12 @@ def main() -> int:
             "wall_roles": roles,
             "load_axis": roles["axis"],
         }
+        topology = validate_static_topology(static)
+        if topology.get("status") != "PASS":
+            raise RuntimeError(
+                "STATIC_TOPOLOGY_INVALID:"
+                + json.dumps(topology.get("errors") or [], ensure_ascii=False)
+            )
         write_json(run_dir / "static.json", static)
 
         sample_mode = str(config.get("sample_mode", "cycle"))
@@ -811,8 +883,8 @@ def main() -> int:
             segmentation.get("elapsed_seconds")
             or (time.perf_counter() - started)
         )
-        for command in config.get("post_solve", []):
-            itasca.command(command)
+        for index, command in enumerate(config.get("post_solve", [])):
+            run_command(command, label="post_solve_%d" % index)
         if int(itasca.fish.get("_pfc_live_capture_last_cycle")) < int(itasca.cycle()):
             itasca.fish.call_function(CAPTURE_FRAME)
         stop_capture()
@@ -830,7 +902,7 @@ def main() -> int:
             )
 
         if config.get("save"):
-            itasca.command(config["save"])
+            run_command(config["save"], label="save")
             result["save_executed"] = True
 
         calls = int(itasca.fish.get("_pfc_live_capture_calls"))

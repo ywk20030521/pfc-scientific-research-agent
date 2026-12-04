@@ -17,10 +17,28 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "hooks"))
 
 from pfc_plugin.runtime import WorkflowStore  # noqa: E402
+from pfc_plugin.workflow_integrity import sign_record  # noqa: E402
 import _host  # noqa: E402
 import bridge_probe  # noqa: E402
 import prompt_gate  # noqa: E402
 import stop_guard  # noqa: E402
+
+
+def write_decision_ledger(path: Path, decisions: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = sign_record({
+        "schema_version": "1.1.0",
+        "project_id": "p1",
+        "research_task": {
+            "research_task_id": "p1",
+            "decisions": decisions,
+        },
+    })
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False),
+        encoding="utf-8",
+        newline="\n",
+    )
 
 
 class HookStateAdapterTests(unittest.TestCase):
@@ -133,20 +151,17 @@ class HookStateAdapterTests(unittest.TestCase):
         store.create()
         store.advance("BLOCKED")
         ledger = state_dir / "p1_decisions.json"
-        ledger.write_text(
-            json.dumps({
-                "research_task": {
-                    "decisions": [{
-                        "topic": "P4.绘图授权",
-                        "status": "CONFIRMED",
-                        "user_response": {
-                            "content": "不授权绘图",
-                            "confirmed": True,
-                        },
-                    }]
-                }
-            }, ensure_ascii=False),
-            encoding="utf-8",
+        write_decision_ledger(
+            ledger,
+            [{
+                "interaction_id": "i-plot",
+                "topic": "P4.绘图授权",
+                "status": "CONFIRMED",
+                "user_response": {
+                    "content": "不授权绘图",
+                    "confirmed": True,
+                },
+            }],
         )
         payload = _host.load_workflow_payload(state_dir)
         self.assertEqual(
@@ -164,20 +179,17 @@ class HookStateAdapterTests(unittest.TestCase):
         store.create()
         ledger = state_dir / "state" / "decision_ledger.json"
         ledger.parent.mkdir()
-        ledger.write_text(
-            json.dumps({
-                "research_task": {
-                    "decisions": [{
-                        "topic": "强度目标",
-                        "status": "CONFIRMED",
-                        "user_response": {
-                            "content": "nominal 冻结",
-                            "confirmed": True,
-                        },
-                    }]
-                }
-            }, ensure_ascii=False),
-            encoding="utf-8",
+        write_decision_ledger(
+            ledger,
+            [{
+                "interaction_id": "i-strength",
+                "topic": "强度目标",
+                "status": "CONFIRMED",
+                "user_response": {
+                    "content": "nominal 冻结",
+                    "confirmed": True,
+                },
+            }],
         )
         payload = _host.load_workflow_payload(state_dir)
         self.assertEqual(len(payload["task"]["decisions"]), 1)
@@ -191,31 +203,25 @@ class HookStateAdapterTests(unittest.TestCase):
         store = WorkflowStore(state_dir, project_id="p1", root=ROOT)
         store.create()
         explicit = state_dir / "explicit_decisions.json"
-        explicit.write_text(
-            json.dumps({
-                "research_task": {
-                    "decisions": [{
-                        "topic": "显式账本",
-                        "status": "CONFIRMED",
-                        "user_response": {"content": "explicit"},
-                    }]
-                }
-            }),
-            encoding="utf-8",
+        write_decision_ledger(
+            explicit,
+            [{
+                "interaction_id": "i-explicit",
+                "topic": "显式账本",
+                "status": "CONFIRMED",
+                "user_response": {"content": "explicit"},
+            }],
         )
         default = state_dir / "state" / "decision_ledger.json"
         default.parent.mkdir()
-        default.write_text(
-            json.dumps({
-                "research_task": {
-                    "decisions": [{
-                        "topic": "默认账本",
-                        "status": "CONFIRMED",
-                        "user_response": {"content": "default"},
-                    }]
-                }
-            }),
-            encoding="utf-8",
+        write_decision_ledger(
+            default,
+            [{
+                "interaction_id": "i-default",
+                "topic": "默认账本",
+                "status": "CONFIRMED",
+                "user_response": {"content": "default"},
+            }],
         )
         store.bind_object(
             object_type="decision_ledger",
@@ -248,19 +254,18 @@ class HookStateAdapterTests(unittest.TestCase):
         store.advance("CALIBRATION_READY")
         decisions = [
             {
+                "interaction_id": "i-%s" % index,
                 "topic": topic,
                 "status": "CONFIRMED",
                 "user_response": {"content": "confirmed"},
             }
-            for _, tokens in stop_guard.readiness.required_tokens("P2")
+            for index, (_, tokens) in enumerate(
+                stop_guard.readiness.required_tokens("P2")
+            )
             for topic in [tokens[0]]
         ]
         ledger = state_dir / "state" / "decision_ledger.json"
-        ledger.parent.mkdir()
-        ledger.write_text(
-            json.dumps({"research_task": {"decisions": decisions}}),
-            encoding="utf-8",
-        )
+        write_decision_ledger(ledger, decisions)
         payload = _host.load_workflow_payload(state_dir)
         confirmed = {
             decision["topic"]
@@ -326,6 +331,88 @@ class HookStateAdapterTests(unittest.TestCase):
                 ):
                     allowed = stop_guard.compute_block(Path(tempfile.mkdtemp()))
                 self.assertIsNone(allowed)
+
+    def test_stop_hook_blocks_canonical_display_stage_mismatch(self) -> None:
+        payload = {
+            "task": {
+                "research_task_id": "p1",
+                "current_stage": "P1",
+                "canonical_state": "SIMULATION_READY",
+                "gate_eligible": True,
+                "decisions": [],
+            }
+        }
+        with mock.patch.object(
+            _host,
+            "load_workflow_payload",
+            return_value=payload,
+        ):
+            question = stop_guard.compute_block(Path(tempfile.mkdtemp()))
+        self.assertIn("canonical state 不一致", question)
+
+    def test_stop_hook_blocks_delivery_before_data_ready(self) -> None:
+        workspace = Path(tempfile.mkdtemp())
+        project = workspace / "project"
+        delivery = project / "deliveries" / "run1"
+        delivery.mkdir(parents=True)
+        (delivery / "delivery_manifest.json").write_text("{}", encoding="utf-8")
+        (project / "project.json").write_text(
+            json.dumps({"project_id": "p1"}),
+            encoding="utf-8",
+        )
+        os.environ["PFC_PROJECT_ROOTS"] = str(workspace)
+        payload = {
+            "task": {
+                "research_task_id": "p1",
+                "current_stage": "P3",
+                "canonical_state": "SIMULATION_READY",
+                "gate_eligible": True,
+                "decisions": [],
+            }
+        }
+        with mock.patch.object(
+            _host,
+            "load_workflow_payload",
+            return_value=payload,
+        ):
+            question = stop_guard.compute_block(workspace / "pfc_workflow")
+        self.assertIn("DATA_READY 之前已存在标准交付", question)
+
+    def test_stop_hook_blocks_unconsumed_completed_run(self) -> None:
+        workspace = Path(tempfile.mkdtemp())
+        project = workspace / "project"
+        metadata = project / "runs" / "run1" / "metadata"
+        metadata.mkdir(parents=True)
+        (metadata / "run.json").write_text(
+            json.dumps({
+                "run_id": "run1",
+                "task_status": "COMPLETED",
+                "finalization": {"status": "FAILED"},
+            }),
+            encoding="utf-8",
+        )
+        (project / "project.json").write_text(
+            json.dumps({"project_id": "p1"}),
+            encoding="utf-8",
+        )
+        os.environ["PFC_PROJECT_ROOTS"] = str(workspace)
+        payload = {
+            "task": {
+                "research_task_id": "p1",
+                "current_stage": "P3",
+                "canonical_state": "SIMULATION_READY",
+                "gate_eligible": True,
+                "decisions": [],
+            }
+        }
+        with mock.patch.object(
+            _host,
+            "load_workflow_payload",
+            return_value=payload,
+        ):
+            question = stop_guard.compute_block(workspace / "pfc_workflow")
+        self.assertIn("尚未核验入账的 Run", question)
+        self.assertIn("run1", question)
 
     def test_gate_does_not_reference_removed_driver(self) -> None:
         payload = {

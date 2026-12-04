@@ -23,11 +23,13 @@ projects/
 instances/
 *.sav
 state/workflow.json
+state/decision_ledger.json
 state/ledger.jsonl
 state/ledger_cleanup.jsonl
 state/*_marker.json
 *.log
 *.tmp
+install_manifest.json
 
 # Machine-specific launcher pointer (generated per installation)
 /runtime/

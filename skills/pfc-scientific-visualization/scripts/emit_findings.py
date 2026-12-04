@@ -73,10 +73,14 @@ def _portable_artifacts(
 def build_findings(
     analysis_root: Path,
     *,
+    run_id: str,
     project_root: Path | None = None,
     copy_artifacts: bool | None = None,
 ) -> dict[str, Any]:
     analysis_root = analysis_root.resolve()
+    run_id = str(run_id or "").strip()
+    if not run_id:
+        raise ValueError("FINDINGS_RUN_ID_REQUIRED")
     analysis_path = analysis_root / "03_analysis" / "analysis.json"
     capabilities_path = (
         analysis_root / "07_metadata" / "experiment_capabilities.json"
@@ -89,6 +93,25 @@ def build_findings(
     capabilities = _read(capabilities_path)
     source_contract = _read(source_contract_path)
     source_root = Path(str(source_contract["root"]))
+    if project_root is not None:
+        run_record_path = (
+            project_root.resolve() / "runs" / run_id / "metadata" / "run.json"
+        )
+        if not run_record_path.is_file():
+            raise FileNotFoundError(
+                f"Findings source Run is missing: {run_record_path}"
+            )
+        run_record = _read(run_record_path)
+        if str(run_record.get("run_id") or "") != run_id:
+            raise ValueError("FINDINGS_RUN_ID_MISMATCH")
+        expected_delivery = (
+            project_root.resolve()
+            / str(run_record.get("output_path") or "")
+        ).resolve()
+        if source_root.resolve() != expected_delivery:
+            raise ValueError(
+                "FINDINGS_SOURCE_DELIVERY_DOES_NOT_BELONG_TO_RUN"
+            )
     experiment_path = source_root / "experiment.json"
     experiment = _read(experiment_path) if experiment_path.is_file() else {"cases": []}
 
@@ -105,18 +128,11 @@ def build_findings(
     experiment_id = str(
         source_contract.get("experiment_id") or analysis_root.name
     )
-    feedback_id = f"feedback_{experiment_id}"
+    feedback_id = f"feedback_{run_id}"
     artifact_hashes: dict[str, str] = {}
     should_copy = copy_artifacts
     if should_copy is None:
-        should_copy = bool(
-            project_root is not None
-            and any(
-                _display_path(path, project_root).startswith("/")
-                or ":" in _display_path(path, project_root).split("/")[0]
-                for path in artifact_paths
-            )
-        )
+        should_copy = project_root is not None
     if should_copy:
         if project_root is None:
             raise ValueError("--project-root is required when copying feedback artifacts")
@@ -217,8 +233,8 @@ def build_findings(
     payload = {
         "schema_version": "1.0.0",
         "contract": CONTRACT,
-        "feedback_id": f"feedback_{experiment_id}",
-        "run_id": experiment_id,
+        "feedback_id": feedback_id,
+        "run_id": run_id,
         "source": "pfc-scientific-visualization",
         "referenced_artifacts": referenced,
         "findings": findings,
@@ -250,6 +266,7 @@ def build_findings(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--analysis-root", required=True)
+    parser.add_argument("--run-id", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--project-root")
     parser.add_argument(
@@ -268,6 +285,7 @@ def main() -> int:
     project_root = Path(args.project_root).resolve() if args.project_root else None
     payload = build_findings(
         Path(args.analysis_root),
+        run_id=args.run_id,
         project_root=project_root,
         copy_artifacts=args.copy_artifacts,
     )

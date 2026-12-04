@@ -17,6 +17,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import _host  # noqa: E402  host-agnostic path discovery
+import readiness  # noqa: E402
+from pfc_plugin import stage_policy  # noqa: E402
 from pfc_plugin.workflow_integrity import WorkflowIntegrityError  # noqa: E402
 
 def build_context(workflow_directory: Path | None = None) -> str:
@@ -34,7 +36,19 @@ def build_context(workflow_directory: Path | None = None) -> str:
         driver = _host.driver_file(directory)
         task = data.get("task", {})
         stage = task.get("current_stage", "P1")
+        canonical_state = str(task.get("canonical_state") or "")
         status = task.get("stage_status", {})
+        confirmed_topics = [
+            str(d.get("topic") or "")
+            for d in task.get("decisions", [])
+            if d.get("status") == "CONFIRMED"
+        ]
+        missing = readiness.missing_topics(stage, confirmed_topics)
+        if canonical_state in readiness.STATE_TOPICS:
+            missing = [
+                topic for topic in readiness.STATE_TOPICS[canonical_state]
+                if not any(topic in actual for actual in confirmed_topics)
+            ]
         confirmed = sum(
             1 for d in task.get("decisions", []) if d.get("status") == "CONFIRMED"
         )
@@ -54,15 +68,23 @@ def build_context(workflow_directory: Path | None = None) -> str:
             )
         return (
             "<PFC_WORKFLOW_IGNITION>\n"
-            "检测到进行中的 PFC 科研工作流（任务 %s，当前阶段 %s，已确认决策 %d 项）。\n"
+            "检测到进行中的 PFC 科研工作流（任务 %s，当前阶段 %s，"
+            "canonical_state=%s，已确认决策 %d 项）。\n"
             "这是用户在回路的工作流：先读取 %s 恢复上下文，"
             "然后在第一条回复里向用户报告当前阶段状态，并就下一决策点向用户提问，"
             "等待用户真实回答后再推进。绝不预置用户决策。\n"
-            "阶段状态：%s\n"
+            "阶段状态：%s\n待决事项：%s\n"
+            "技术状态只能由 workflow_verify 或成功工具返回后的自动验证推进；"
+            "不得手工推进 DATA_READY 及其后的状态。\n"
             "</PFC_WORKFLOW_IGNITION>"
-            % (task.get("research_task_id", "?"), stage, confirmed,
+            % (task.get("research_task_id", "?"), stage, canonical_state,
+               sum(
+                   1 for d in task.get("decisions", [])
+                   if d.get("status") == "CONFIRMED"
+               ),
                "workflow_status" if data.get("canonical") is not None else driver,
-               json.dumps(status, ensure_ascii=True))
+               json.dumps(status, ensure_ascii=True),
+               "、".join(missing) if missing else "无；准备执行当前阶段已批准操作")
         )
 
     return (

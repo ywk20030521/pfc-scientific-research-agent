@@ -3,6 +3,7 @@ name: pfc-headless
 description: Manage PFC2D/PFC3D Console environments, instances, projects, simulation Runs, live runtime monitoring and emergency braking, embedded data capture, immutable standardized delivery and analysis-feedback reruns through itasca-mcp. Use for PFC 无头运行、Console 环境发现、Bridge/MCP 连接验证、运行时实时监测与异常刹车、任务中断恢复、原始数据质检、标准数据包交付或反馈再仿真.
 metadata:
   short-description: Traceable PFC Console simulation and data production
+  version: 1.0.0
 ---
 
 # PFC Headless
@@ -106,7 +107,10 @@ override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
    `run interrupt` to obtain the MCP query/interrupt operations, and
    `run record-status` / `run record-interrupt` to persist returned evidence.
    Finalize only completed Runs with `run finalize`; reconcile partial data
-   with `run recover`.
+   with `run recover`. `run prepare` submits a minimal `bridge_entry.py` that
+   imports the copied `capture_case.py`, so the Bridge does not rewrite the
+   full capture source. Every `itasca.command` call is recorded in
+   `command_trace.jsonl` with its exact text and failure status.
 
    **Live runtime monitoring and emergency braking (PFCI-ARCH-6.0)**: HL is the
    sole authority for run control. While a task is cycling, use `run probe` to
@@ -126,7 +130,9 @@ override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
    allow-list of channels and registered events, including Cycle/time/event
    scheduling, Ball fields, Wall data, optional contacts, explicit native
    Histories and optional fracture events. Required unsupported channels and
-   missing source files fail before execution.
+   missing source files fail before execution. Before standardization,
+   `static.json` must contain `balls.balls` and `walls.walls`, with finite Ball
+   positions/radii and valid Wall vertex topology; missing keys fail closed.
 
 7. **Data Manager**
 

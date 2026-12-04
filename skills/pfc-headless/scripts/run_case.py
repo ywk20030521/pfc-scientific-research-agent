@@ -17,7 +17,11 @@ from console_runtime import (
     find_console_engine,
     utc_now,
 )
-from standardize import standardize_experiment
+from capture_preflight import (
+    create_bridge_entry,
+    validate_capture_config,
+    validate_static_file,
+)
 from validate_capture import validate
 
 
@@ -57,16 +61,32 @@ def prepare_run_directory_from_config(
         )
     entry_dir.mkdir(parents=True)
     target_config = dict(config)
+    config_errors = validate_capture_config(target_config)
+    if config_errors:
+        raise ValueError(
+            "CAPTURE_CONFIG_INVALID:" + ",".join(config_errors)
+        )
     target_config["run_dir"] = str(data_dir)
     target_config["execution_mode"] = "CONSOLE"
     config_out = entry_dir / "capture_config.json"
     _json_dump(config_out, target_config)
     shutil.copy2(SCRIPT_DIR / "capture_case.py", entry_dir / "capture_case.py")
+    shutil.copy2(
+        SCRIPT_DIR / "capture_preflight.py",
+        entry_dir / "capture_preflight.py",
+    )
+    bridge_entry = create_bridge_entry(
+        entry_dir,
+        config_out,
+        run_root / "command_trace.jsonl",
+    )
     launch = {
         "transport": None,
-        "entry_script": str(entry_dir / "capture_case.py"),
+        "entry_script": str(bridge_entry),
+        "capture_script": str(entry_dir / "capture_case.py"),
         "config": str(config_out),
         "data_dir": str(data_dir),
+        "command_trace": str(run_root / "command_trace.jsonl"),
         "run_id": str(target_config["run_id"]),
         "case_id": int(target_config["case_id"]),
     }
@@ -285,7 +305,14 @@ def finalize_prepared_run(
     )
     if execution_complete:
         _progress(run_root, "validation_started")
+        topology = validate_static_file(data_dir / "static.json")
+        if topology.get("status") != "PASS":
+            raise ConsoleRuntimeError(
+                "STATIC_TOPOLOGY_INVALID:"
+                + json.dumps(topology.get("errors") or [], ensure_ascii=False)
+            )
         validation = validate(data_dir)
+        validation["static_topology"] = topology
     else:
         validation = {
             "schema_version": 1,
@@ -306,6 +333,8 @@ def finalize_prepared_run(
     result["generated_utc"] = utc_now()
     _json_dump(run_root / "console_run_result.json", result)
     if standardized_output is not None and result["status"] == "COMPLETE":
+        from standardize import standardize_experiment  # noqa: PLC0415
+
         _progress(
             run_root,
             "standardization_started",

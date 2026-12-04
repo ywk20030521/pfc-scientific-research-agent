@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.2.4 - 2026-12-03
+
+- Added a signed `workflow_decide` path and `decision_cli.py` for proposing,
+  answering, inspecting and migrating IT decisions. Hooks now load only
+  integrity-signed decision ledgers; legacy ledgers require explicit migration.
+- Replaced host-specific final-audit discovery with shared Codex, WorkBuddy and
+  filesystem discovery. Missing Codex CLI no longer crashes final audit.
+- Split immutable distribution integrity from post-install runtime binding with
+  a signed `install_manifest.json`; `doctor` now verifies the installed tree.
+- Added `version_matrix.json` and compatibility checks for Skill, host-adapter
+  and dependency versions. HL/SV Skill metadata now declare their versions.
+- Stopped training evaluation from writing into installed plugin trees by
+  default; file output must use an explicit external `--report` path.
+- Added a deterministic verification service and `workflow_verify`. Technical
+  states are now advanced only after re-reading signed artifact evidence;
+  caller-supplied PASS evidence and generic technical-state advancement fail.
+- Wired successful `hl_finalize_run`, `sv_analyze` and `re_register` calls to
+  automatic verification. Execution credentials now require a signed workflow
+  in `SIMULATION_READY` with matching model, parameter and run-config bindings.
+- Extended Stop-hook auditing for canonical/display inconsistency, downstream
+  artifacts produced before their state, completed Runs without verification,
+  and bridge cleanup.
+- Added a minimal Bridge-compatible capture entry, exact command trace, static
+  topology preflight, actual Run IDs in findings, automatic analysis-evidence
+  staging, artifact hash validation on feedback ingest, and provenance classes
+  for formal, manual and ad-hoc numerical data.
+
 ## 1.2.3 - 2026-12-03
 
 - Bound WorkBuddy hooks, MCP startup and the install record to the runtime

@@ -10,6 +10,7 @@ from .common import (
     atomic_write_json,
     ensure_within,
     read_json,
+    sha256_file,
     utc_now,
     validate_id,
 )
@@ -41,6 +42,23 @@ def ingest_feedback(project: Project, source_path: str | Path) -> dict[str, Any]
         raise HeadlessError(
             f"Reference delivery is invalid: {delivery['errors']}"
         )
+    source_contract = feedback.get("source_contract")
+    if not isinstance(source_contract, dict):
+        raise HeadlessError("Feedback source_contract is required")
+    current_manifest_sha = sha256_file(delivery_root / "delivery_manifest.json")
+    expected_manifest_sha = str(source_contract.get("manifest_sha256") or "")
+    normalize = lambda value: str(value or "").lower().removeprefix("sha256:")
+    if normalize(current_manifest_sha) != normalize(expected_manifest_sha):
+        raise HeadlessError("Feedback delivery manifest hash does not match")
+    delivery_experiment_id = str(
+        (delivery.get("experiment") or {}).get("experiment_id") or ""
+    )
+    if str(source_contract.get("experiment_id") or "") != delivery_experiment_id:
+        raise HeadlessError("Feedback experiment_id does not match the delivery")
+    artifact_hashes = source_contract.get("artifact_sha256")
+    if not isinstance(artifact_hashes, dict):
+        raise HeadlessError("Feedback artifact_sha256 map is required")
+    referenced_paths: dict[str, Path] = {}
     for relative in feedback.get("referenced_artifacts", []):
         path = Path(relative)
         if not path.is_absolute():
@@ -52,6 +70,21 @@ def ingest_feedback(project: Project, source_path: str | Path) -> dict[str, Any]
             ensure_within(project.root / "deliveries", path, "Feedback artifact")
         if not path.is_file() and not path.is_dir():
             raise HeadlessError(f"Feedback artifact does not exist: {path}")
+        if not path.is_file():
+            raise HeadlessError(
+                f"Feedback artifact hash requires a file: {path}"
+            )
+        relative_path = path.relative_to(project.root).as_posix()
+        referenced_paths[relative_path] = path
+    if set(artifact_hashes) != set(referenced_paths):
+        raise HeadlessError(
+            "Feedback artifact hash map does not match referenced_artifacts"
+        )
+    for relative, path in referenced_paths.items():
+        if normalize(sha256_file(path)) != normalize(artifact_hashes.get(relative)):
+            raise HeadlessError(
+                f"Feedback artifact hash mismatch: {relative}"
+            )
 
     metadata = delivery["metadata"]
     channels = {

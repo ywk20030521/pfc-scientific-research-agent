@@ -95,10 +95,17 @@ python scripts/plugin_workflow.py --help
 python scripts/mcp_host_smoke.py
 ```
 
-The canonical workflow machine is `workflow/state_machine.json`; state changes
-must go through `workflow_*` gateway tools or `plugin_workflow.py`. The expert
-identity is `profile/pfc_research_expert.yaml`. `agents/openai.yaml` is only
-host display metadata.
+The canonical workflow machine is `workflow/state_machine.json`. P1/P2 stage
+advancement uses `workflow_advance` only after the signed decision ledger
+satisfies `hooks/decision_gates.json`. `DATA_READY`, `ANALYSIS_READY`,
+`EVIDENCE_REVIEW`, and `REPORT_READY` are technical states: only
+`workflow_verify` or a formal tool's post-success verification may write them.
+The expert identity is `profile/pfc_research_expert.yaml`.
+`agents/openai.yaml` is only host display metadata.
+
+User decisions must be written through `workflow_decide` or
+`skills/pfc-interaction/scripts/decision_cli.py`. The decision ledger is signed
+and bound to the workflow; `workflow_assert` is not a decision replacement.
 
 Do not claim a capability is verified unless its declared status and supporting
 evidence agree. `NOT_IMPLEMENTED`, `NOT_VERIFIED`, `NOT_CAPTURED`, and `UNKNOWN`

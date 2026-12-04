@@ -6,7 +6,7 @@ The authoritative executable entrypoint is `scripts/pfc_gateway.py`.
 |---|---|
 | `common.*` | capability discovery, compatibility, installation and dependency status |
 | `research.*` | IT stage routing and decision policy |
-| `workflow.*` | guarded workflow create/status/bind/assert/advance |
+| `workflow.*` | guarded workflow create/status/bind/assert/advance and signed decision propose/answer/status/migrate |
 | `hl.*` | prepared Run execution, status, finalization, interruption and data verification |
 | `sv.*` | scientific analysis |
 | `cv.*` | provenance-linked calibration inspection |

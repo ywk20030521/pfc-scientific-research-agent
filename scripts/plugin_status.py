@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,9 @@ from pathlib import Path
 from typing import Any
 
 from pfc_plugin.runtime import validate_capability_registry
+from pfc_plugin.installation import discover_installation
+from pfc_plugin.install_manifest import verify_install_manifest
+from pfc_plugin.compatibility import check_compatibility, load_matrix
 import mcp_config
 from runtime_python import select_runtime_python
 
@@ -148,6 +152,73 @@ def _fact_source_status() -> dict[str, Any]:
     }
 
 
+def _install_integrity_status() -> dict[str, Any]:
+    manifest = ROOT / "install_manifest.json"
+    if not manifest.is_file():
+        return {
+            "status": "NOT_APPLICABLE",
+            "reason": "source tree has no post-install manifest",
+        }
+    return verify_install_manifest(ROOT)
+
+
+def _version_matrix_status() -> dict[str, Any]:
+    try:
+        matrix = load_matrix(ROOT)
+    except (OSError, ValueError) as exc:
+        return {"status": "FAIL", "error": str(exc)}
+    capabilities = _capability_map()
+    errors: list[str] = []
+    source_version = str(_read(ROOT / "plugin.json").get("version") or "")
+    if str(matrix.get("release_version") or "") != source_version:
+        errors.append(
+            "RELEASE_VERSION_MISMATCH:%s!=%s"
+            % (matrix.get("release_version"), source_version)
+        )
+    for skill, item in (matrix.get("skills") or {}).items():
+        capability_id = str(item.get("capability_id") or "")
+        capability = capabilities.get(capability_id)
+        if capability is None:
+            errors.append("UNKNOWN_CAPABILITY:%s" % capability_id)
+            continue
+        if str(capability.get("version")) != str(item.get("version")):
+            errors.append(
+                "SKILL_VERSION_MISMATCH:%s:%s!=%s"
+                % (skill, item.get("version"), capability.get("version"))
+            )
+        skill_path = ROOT / "skills" / skill / "SKILL.md"
+        if not skill_path.is_file():
+            errors.append("SKILL_FILE_MISSING:%s" % skill)
+            continue
+        text = skill_path.read_text(encoding="utf-8")
+        match = re.search(r"(?m)^\s+version:\s*\"?([^\r\n\"]+)", text)
+        if not match:
+            errors.append("SKILL_METADATA_VERSION_MISSING:%s" % skill)
+        elif match.group(1).strip() != str(item.get("version")):
+            errors.append(
+                "SKILL_METADATA_VERSION_MISMATCH:%s:%s!=%s"
+                % (skill, match.group(1).strip(), item.get("version"))
+            )
+    for adapter, item in (matrix.get("host_adapters") or {}).items():
+        path = ROOT / "host_adapters" / adapter / "adapter.json"
+        if not path.is_file():
+            errors.append("HOST_ADAPTER_FILE_MISSING:%s" % adapter)
+            continue
+        actual = str(_read(path).get("version") or "")
+        if actual != str(item.get("version")):
+            errors.append(
+                "HOST_ADAPTER_VERSION_MISMATCH:%s:%s!=%s"
+                % (adapter, actual, item.get("version"))
+            )
+    return {
+        "status": "PASS" if not errors else "FAIL",
+        "release_version": matrix.get("release_version"),
+        "skill_count": len(matrix.get("skills") or {}),
+        "host_adapter_count": len(matrix.get("host_adapters") or {}),
+        "errors": errors,
+    }
+
+
 def _second_host_status() -> dict[str, Any]:
     candidates = sorted(
         [
@@ -213,106 +284,22 @@ def _second_host_status() -> dict[str, Any]:
 
 
 def _installation_status() -> dict[str, Any]:
-    override = os.environ.get("PFC_PLUGIN_INSTALL_TARGET")
-    if override:
-        target = Path(override).expanduser().resolve()
-        target_manifest = target / "plugin.json"
-        installed = target_manifest.is_file()
-        identity_match = False
-        if installed:
-            try:
-                identity = _read(target_manifest).get("name")
-                identity_match = identity == "pfc-scientific-research-agent"
-            except (OSError, ValueError):
-                identity_match = False
-        return {
-            "mode": "filesystem_override",
-            "target": str(target),
-            "installed": installed,
-            "identity_match": identity_match,
-            "status": "PASS" if installed and identity_match else "NOT_VERIFIED",
-        }
-
-    workbuddy_registry = Path.home() / ".workbuddy" / "plugins" / "installed_plugins.json"
-    if workbuddy_registry.is_file():
-        try:
-            registry = _read(workbuddy_registry)
-            plugin_key = "pfc-scientific-research-agent@workbuddy-plugins-local"
-            entries = (registry.get("plugins") or {}).get(plugin_key) or []
-            settings_path = Path.home() / ".workbuddy" / "settings.json"
-            enabled_plugins = (
-                _read(settings_path).get("enabledPlugins", {})
-                if settings_path.is_file()
-                else {}
-            )
-            matches = []
-            for item in entries:
-                install_path = Path(str(item.get("installPath") or ""))
-                manifest_path = install_path / ".workbuddy-plugin" / "plugin.json"
-                if not manifest_path.is_file():
-                    continue
-                manifest = _read(manifest_path)
-                if manifest.get("name") != "pfc-scientific-research-agent":
-                    continue
-                matches.append({
-                    **item,
-                    "enabled": enabled_plugins.get(plugin_key) is True,
-                    "manifest_version": manifest.get("version"),
-                })
-            if matches:
-                enabled = any(item.get("enabled") for item in matches)
-                return {
-                    "mode": "workbuddy_plugin",
-                    "installed": True,
-                    "enabled": enabled,
-                    "matches": matches,
-                    "status": "PASS" if enabled else "NOT_VERIFIED",
-                }
-        except (OSError, ValueError):
-            pass
-
-    codex = shutil.which("codex")
-    if not codex:
-        return {
-            "mode": "codex_plugin",
-            "installed": False,
-            "status": "NOT_VERIFIED",
-            "reason": "codex CLI not found",
-        }
-    process = subprocess.run(
-        [codex, "plugin", "list", "--json"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=30,
+    result = discover_installation(
+        host=os.environ.get("PFC_INSTALL_HOST", "auto"),
+        explicit_root=os.environ.get("PFC_PLUGIN_INSTALL_TARGET"),
     )
-    if process.returncode != 0:
-        return {
-            "mode": "codex_plugin",
-            "installed": False,
-            "status": "NOT_VERIFIED",
-            "reason": process.stderr.strip() or process.stdout.strip(),
-        }
-    try:
-        payload = json.loads(process.stdout)
-    except json.JSONDecodeError:
-        return {
-            "mode": "codex_plugin",
-            "installed": False,
-            "status": "NOT_VERIFIED",
-            "reason": "codex plugin list returned invalid JSON",
-        }
-    matches = [
-        item for item in payload.get("installed", [])
-        if "pfc-scientific-research-agent" in json.dumps(item, ensure_ascii=False)
-    ]
-    return {
-        "mode": "codex_plugin",
-        "installed": bool(matches),
-        "matches": matches,
-        "status": "PASS" if matches else "NOT_VERIFIED",
+    expected_version = str(_read(ROOT / "plugin.json").get("version") or "")
+    versions = {
+        str(item.get("manifest_version") or item.get("version") or "")
+        for item in result.get("matches", [])
     }
+    version_match = result.get("status") == "PASS" and expected_version in versions
+    result["expected_version"] = expected_version
+    result["version_match"] = version_match
+    if result.get("status") == "PASS" and not version_match:
+        result["status"] = "NOT_VERIFIED"
+        result["reason"] = "installed version does not match source package version"
+    return result
 
 
 def _dependency_status() -> dict[str, Any]:
@@ -516,6 +503,7 @@ def doctor() -> dict[str, Any]:
         "internal_manifest": (ROOT / "manifest.yaml").is_file(),
         "portable_mcp": not mcp_config.validate(ROOT),
         "deployment_profiles": (ROOT / "deployment_profiles.json").is_file(),
+        "version_matrix": (ROOT / "version_matrix.json").is_file(),
         "evaluation_scenarios": (ROOT / "evaluation" / "scenarios.json").is_file(),
         "fact_sources": (ROOT / "context" / "fact_sources.json").is_file(),
         "legacy_compatibility_manifest": (ROOT / "plugin.yaml").is_file(),
@@ -532,10 +520,14 @@ def doctor() -> dict[str, Any]:
     behavior_eval = _behavior_eval_status()
     deployment_boundary = _deployment_boundary_status()
     fact_sources = _fact_source_status()
+    install_integrity = _install_integrity_status()
+    version_matrix = _version_matrix_status()
     quality_checks = {
         "behavior_eval_contract": behavior_eval["status"],
         "deployment_boundary": deployment_boundary["status"],
         "fact_sources": fact_sources["status"],
+        "installed_tree_integrity": install_integrity["status"],
+        "version_matrix": version_matrix["status"],
     }
     structure_pass = (
         len(capability_checks) == 5
@@ -544,7 +536,10 @@ def doctor() -> dict[str, Any]:
             for item in capability_checks.values()
         )
         and all(package_checks.values())
-        and all(value == "PASS" for value in quality_checks.values())
+        and all(
+            value in {"PASS", "NOT_APPLICABLE"}
+            for value in quality_checks.values()
+        )
         and not registry_issues
     )
     acceptance = _acceptance_summary()
@@ -591,6 +586,8 @@ def doctor() -> dict[str, Any]:
         "behavior_eval": behavior_eval,
         "deployment_boundary": deployment_boundary,
         "fact_sources": fact_sources,
+        "install_integrity": install_integrity,
+        "version_matrix": version_matrix,
         "registry_issues": registry_issues,
         "capability_checks": capability_checks,
         "dependencies": dependencies,
@@ -618,21 +615,38 @@ def get_capability(capability_id: str) -> dict[str, Any]:
     return capabilities[capability_id]
 
 
-def check_capability(capability_id: str, operation: str | None = None) -> dict[str, Any]:
+def check_capability(
+    capability_id: str,
+    operation: str | None = None,
+    *,
+    host_adapter: str | None = None,
+    host_adapter_version: str | None = None,
+    dependency_versions: dict[str, str] | None = None,
+    skill_versions: dict[str, str] | None = None,
+) -> dict[str, Any]:
     capability = get_capability(capability_id)
     operation_supported = None
     if operation is not None:
         operation_supported = operation in capability.get("supported_operations", [])
+    compatibility = check_compatibility(
+        load_matrix(ROOT),
+        host_adapter=host_adapter,
+        host_adapter_version=host_adapter_version,
+        dependency_versions=dependency_versions,
+        skill_versions=skill_versions,
+    )
     return {
         "status": (
             "PASS"
             if capability.get("implementation_status") != "NOT_IMPLEMENTED"
             and operation_supported is not False
+            and not compatibility["blocked"]
             else "FAIL"
         ),
         "capability": capability,
         "operation": operation,
         "operation_supported": operation_supported,
+        "compatibility": compatibility,
     }
 
 
@@ -668,6 +682,10 @@ def main() -> int:
     check = commands.add_parser("check")
     check.add_argument("capability_id")
     check.add_argument("--operation")
+    check.add_argument("--host-adapter")
+    check.add_argument("--host-adapter-version")
+    check.add_argument("--dependency-version", action="append", default=[])
+    check.add_argument("--skill-version", action="append", default=[])
     args = parser.parse_args()
 
     try:
@@ -684,7 +702,26 @@ def main() -> int:
         elif args.command == "get":
             result = get_capability(args.capability_id)
         elif args.command == "check":
-            result = check_capability(args.capability_id, args.operation)
+            dependency_versions = {}
+            for item in args.dependency_version:
+                name, separator, value = item.partition("=")
+                if not separator or not name or not value:
+                    raise ValueError("--dependency-version must be NAME=VERSION")
+                dependency_versions[name] = value
+            skill_versions = {}
+            for item in args.skill_version:
+                name, separator, value = item.partition("=")
+                if not separator or not name or not value:
+                    raise ValueError("--skill-version must be NAME=VERSION")
+                skill_versions[name] = value
+            result = check_capability(
+                args.capability_id,
+                args.operation,
+                host_adapter=args.host_adapter,
+                host_adapter_version=args.host_adapter_version,
+                dependency_versions=dependency_versions,
+                skill_versions=skill_versions,
+            )
         else:  # pragma: no cover
             raise KeyError(args.command)
     except (KeyError, OSError, ValueError) as exc:

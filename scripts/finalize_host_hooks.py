@@ -136,6 +136,9 @@ def main() -> int:
         )
         if preflight.get("status") != "PASS":
             raise RuntimeError("hook preflight failed after host installation")
+        from pfc_plugin.install_manifest import write_install_manifest
+
+        install_manifest = write_install_manifest(layout_root, host=args.host)
     except (OSError, ValueError, RuntimeError, hook_config.HookConfigError) as exc:
         print(json.dumps({"status": "FAIL", "error": str(exc)}, ensure_ascii=False, indent=2))
         return 1
@@ -147,6 +150,7 @@ def main() -> int:
         "mcp_config": str(mcp_path),
         "binding": binding,
         "preflight": preflight,
+        "install_manifest": install_manifest,
     }, ensure_ascii=False, indent=2))
     return 0
 

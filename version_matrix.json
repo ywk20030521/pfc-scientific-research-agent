@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0.0",
+  "release_version": "1.2.4",
+  "package_manifest_version": "1.0.0",
+  "skills": {
+    "pfc-interaction": {
+      "capability_id": "research.interaction",
+      "version": "6.0.0"
+    },
+    "pfc-headless": {
+      "capability_id": "hl.execution",
+      "version": "1.0.0"
+    },
+    "pfc-calibration-validation": {
+      "capability_id": "cv.calibration",
+      "version": "6.0.0"
+    },
+    "pfc-scientific-visualization": {
+      "capability_id": "sv.visualization",
+      "version": "1.0.0"
+    },
+    "pfc-research-evidence": {
+      "capability_id": "re.evidence",
+      "version": "6.0.0"
+    }
+  },
+  "host_adapters": {
+    "codex": {
+      "version": "1.0.0"
+    },
+    "generic-mcp": {
+      "version": "1.0.0"
+    }
+  },
+  "contracts": {
+    "invocation": "1.0.0",
+    "result": "1.0.0",
+    "mcp_tools": "1.1.0"
+  },
+  "dependencies": {
+    "itasca-mcp": {
+      "minimum": "0.8.1",
+      "maximum_exclusive": "0.12.0",
+      "tested_versions": [
+        "0.8.1",
+        "0.11.8"
+      ]
+    },
+    "itasca-mcp-bridge": {
+      "version_policy": "RUNTIME_CAPABILITY_PROBE_ONLY"
+    },
+    "PFC Console": {
+      "version_policy": "RUNTIME_IDENTITY_PROBE_ONLY"
+    }
+  }
+}
