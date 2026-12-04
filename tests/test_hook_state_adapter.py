@@ -452,6 +452,24 @@ class HookStateAdapterTests(unittest.TestCase):
         self.assertEqual(len(pending), 1)
         self.assertEqual(pending[0]["instance_id"], "pfc3d_9001")
 
+    def test_stop_hook_skips_unreadable_project_roots(self) -> None:
+        workspace = Path(tempfile.mkdtemp())
+        task = {"research_task_id": "p1"}
+        with mock.patch.object(
+            _host,
+            "project_roots",
+            return_value=[],
+        ), mock.patch.object(
+            Path,
+            "iterdir",
+            side_effect=PermissionError("denied"),
+        ):
+            projects = stop_guard._matching_projects(
+                task,
+                workspace / "pfc_workflow",
+            )
+        self.assertEqual(projects, [])
+
     def test_non_research_prompt_skips_workflow_discovery(self) -> None:
         output = io.StringIO()
         with mock.patch.object(

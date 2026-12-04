@@ -150,17 +150,36 @@ def _matching_projects(
     candidates: list[Path] = []
     seen: set[str] = set()
     for base in roots:
-        if not base.is_dir():
+        try:
+            is_directory = base.is_dir()
+        except OSError:
+            continue
+        if not is_directory:
             continue
         search = [base]
-        search.extend(child for child in base.iterdir() if child.is_dir())
+        try:
+            children = list(base.iterdir())
+        except OSError:
+            children = []
+        for child in children:
+            try:
+                if child.is_dir():
+                    search.append(child)
+            except OSError:
+                continue
         for candidate in search:
             try:
                 resolved = candidate.resolve()
             except OSError:
                 continue
             key = str(resolved)
-            if key in seen or not (resolved / "project.json").is_file():
+            if key in seen:
+                continue
+            try:
+                has_project = (resolved / "project.json").is_file()
+            except OSError:
+                continue
+            if not has_project:
                 continue
             seen.add(key)
             try:

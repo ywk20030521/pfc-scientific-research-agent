@@ -509,7 +509,14 @@ class WorkflowStore:
                 "BOUND_OBJECT_UNVERIFIED: %s (%s)"
                 % (object_type, obj.get("verification_reason"))
             )
-        if str(report_object_ref) != str(obj.get("object_ref")):
+        try:
+            report_path_ref = Path(str(report_object_ref)).resolve()
+            object_path_ref = Path(
+                str(obj.get("resolved_path") or obj.get("object_ref"))
+            ).resolve()
+        except OSError as exc:
+            raise ValueError("EVIDENCE_OBJECT_REF_INVALID") from exc
+        if report_path_ref != object_path_ref:
             raise ValueError("EVIDENCE_OBJECT_REF_MISMATCH")
         if self._normalize_hash(str(report_content_hash)) != self._normalize_hash(
             str(obj.get("content_hash"))

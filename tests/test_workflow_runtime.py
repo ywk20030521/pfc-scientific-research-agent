@@ -94,6 +94,31 @@ class WorkflowRuntimeTests(unittest.TestCase):
                 evidence={"report_ref": str(self.report_path)},
             )
 
+    def test_equivalent_resolved_object_paths_are_accepted(self) -> None:
+        self.store.bind_object(
+            object_type="simulation_run",
+            object_ref="object.json",
+        )
+        report = sign_record({
+            "schema_version": "1.0.0",
+            "producer": "pfc_verification_service",
+            "assertion": "run_status",
+            "object_type": "simulation_run",
+            "object_ref": str(self.object_path.resolve()),
+            "content_hash": "sha256:"
+            + __import__("hashlib").sha256(
+                self.object_path.read_bytes()
+            ).hexdigest(),
+            "status": "PASS",
+        })
+        self.report_path.write_text(json.dumps(report), encoding="utf-8")
+        workflow = self.store.set_verified_assertion(
+            "run_status",
+            "completed",
+            evidence={"report_ref": str(self.report_path)},
+        )
+        self.assertEqual(workflow["assertions"]["run_status"], "completed")
+
     def test_unsigned_verification_report_is_rejected(self) -> None:
         self.store.bind_object(
             object_type="simulation_run",

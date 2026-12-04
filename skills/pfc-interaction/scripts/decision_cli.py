@@ -15,7 +15,7 @@ from pfc_plugin.decision_ledger import DecisionLedgerError, DecisionLedgerStore 
 
 
 def _print(value: dict) -> None:
-    print(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False))
+    print(json.dumps(value, ensure_ascii=True, indent=2, allow_nan=False))
 
 
 def main() -> int:

@@ -155,6 +155,9 @@ class DecisionLedgerTests(unittest.TestCase):
 
     def test_cli_propose_and_answer(self) -> None:
         cli = ROOT / "skills" / "pfc-interaction" / "scripts" / "decision_cli.py"
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "cp1252"
+        env["PYTHONUTF8"] = "0"
         base = [
             sys.executable,
             str(cli),
@@ -173,7 +176,7 @@ class DecisionLedgerTests(unittest.TestCase):
             capture_output=True,
             text=True,
             encoding="utf-8",
-            env=os.environ.copy(),
+            env=env,
             timeout=20,
         )
         self.assertEqual(proposed.returncode, 0, proposed.stderr)
@@ -187,7 +190,7 @@ class DecisionLedgerTests(unittest.TestCase):
             capture_output=True,
             text=True,
             encoding="utf-8",
-            env=os.environ.copy(),
+            env=env,
             timeout=20,
         )
         self.assertEqual(answered.returncode, 0, answered.stderr)
