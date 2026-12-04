@@ -15,6 +15,8 @@ PLUGIN_SCRIPTS = ROOT / "scripts"
 sys.path[:0] = [str(HEADLESS_SCRIPTS), str(PLUGIN_SCRIPTS)]
 
 from issue_execution_credential import issue  # noqa: E402
+from pfc_plugin.runtime import WorkflowStore  # noqa: E402
+from pfc_plugin.workflow_integrity import sign_record  # noqa: E402
 from pfc_headless.cli_authorization import (  # noqa: E402
     build_request_from_cli,
     load_credential_file,
@@ -37,6 +39,12 @@ class ExecutionAuthorizationTests(unittest.TestCase):
         self.parameters.write_text("{\"emod\": 1}\n", encoding="utf-8")
         self.ledger = self.root / "p1_decisions.json"
         self.run_config = {"case_id": 1, "run_id": "r1"}
+        self.run_config_path = self.project / "run_config.json"
+        self.run_config_path.write_text(
+            json.dumps(self.run_config),
+            encoding="utf-8",
+        )
+        self.state_dir = self.root / "workflow"
         import hashlib
 
         self.model_hash = "sha256:" + hashlib.sha256(self.model.read_bytes()).hexdigest()
@@ -54,6 +62,31 @@ class ExecutionAuthorizationTests(unittest.TestCase):
             ROOT / "policies" / "execution_boundary.json"
         )
         os.environ["PFC_PROJECT_ROOTS"] = str(self.root)
+        self.store = WorkflowStore(
+            self.state_dir,
+            project_id="p1",
+            experiment_id="exp1",
+            root=ROOT,
+        )
+        self.store.create()
+        for name in ("research_question", "hypothesis", "evidence_requirements"):
+            self.store.bind_object(object_type=name, object_ref=str(self.model))
+        self.store.advance("RESEARCH_PLANNING")
+        self.store.bind_object(
+            object_type="calibration_plan",
+            object_ref=str(self.model),
+        )
+        self.store.advance("CALIBRATION_READY")
+        self.store.bind_object(object_type="model", object_ref=str(self.model))
+        self.store.bind_object(
+            object_type="parameter_set",
+            object_ref=str(self.parameters),
+        )
+        self.store.bind_object(
+            object_type="run_config",
+            object_ref=str(self.run_config_path),
+        )
+        self.store.advance("SIMULATION_READY")
         self._write_ledger()
 
     def tearDown(self) -> None:
@@ -71,7 +104,8 @@ class ExecutionAuthorizationTests(unittest.TestCase):
             datetime.now(timezone.utc) + timedelta(minutes=10)
         ).isoformat(timespec="seconds")
         self.ledger.write_text(
-            json.dumps({
+            json.dumps(sign_record({
+                "project_id": "p1",
                 "research_task": {
                     "research_task_id": "p1",
                     "context_version": context_version,
@@ -110,14 +144,19 @@ class ExecutionAuthorizationTests(unittest.TestCase):
                         "revoked": False,
                     }],
                 }
-            }, ensure_ascii=False),
+            }), ensure_ascii=False),
             encoding="utf-8",
+        )
+        self.store.bind_object(
+            object_type="decision_ledger",
+            object_ref=str(self.ledger),
         )
 
     def _credential(self) -> tuple[Path, dict]:
         output = self.root / "credential.json"
         issue(
             ledger_path=self.ledger,
+            state_dir=self.state_dir,
             authorization_id="auth-exec",
             operation="run.execute",
             project_path=self.project,

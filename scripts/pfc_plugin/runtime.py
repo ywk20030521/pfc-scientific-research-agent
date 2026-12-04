@@ -357,9 +357,20 @@ class WorkflowStore:
         ):
             raise ValueError("OBJECT_HASH_INVALID: %s" % content_hash)
         entry["content_hash"] = content_hash
-        changed = previous is not None and any(
-            previous.get(key) != entry.get(key)
-            for key in ("object_ref", "version", "content_hash")
+        same_ref = False
+        if previous is not None:
+            previous_ref = previous.get("resolved_path") or previous.get("object_ref")
+            try:
+                if resolved is not None:
+                    same_ref = Path(str(previous_ref)).resolve() == resolved
+                else:
+                    same_ref = str(previous_ref) == str(entry.get("object_ref"))
+            except OSError:
+                same_ref = str(previous_ref) == str(entry.get("object_ref"))
+        changed = previous is not None and (
+            not same_ref
+            or previous.get("version") != entry.get("version")
+            or previous.get("content_hash") != entry.get("content_hash")
         )
         record["objects"][object_type] = entry
         entry["verified"] = verified

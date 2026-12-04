@@ -118,6 +118,14 @@ class WorkflowRuntimeTests(unittest.TestCase):
             evidence={"report_ref": str(self.report_path)},
         )
         self.assertEqual(workflow["assertions"]["run_status"], "completed")
+        self.store.bind_object(
+            object_type="simulation_run",
+            object_ref=str(self.object_path.resolve()),
+        )
+        self.assertEqual(
+            self.store.status()["assertions"]["run_status"],
+            "completed",
+        )
 
     def test_unsigned_verification_report_is_rejected(self) -> None:
         self.store.bind_object(

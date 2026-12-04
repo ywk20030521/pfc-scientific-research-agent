@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 689,
-  "sha256": "sha256:11967bc6ab04026897c273d3405368188beefb1cc947cb365d94e0c9c172379a",
+  "sha256": "sha256:515eeebe0bec9ca57eaeafc235c56859057e5a61478a5df55d1ebca33d4e3a0a",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -378,8 +378,8 @@
     },
     {
       "path": "scripts/pfc_plugin/runtime.py",
-      "size_bytes": 26582,
-      "sha256": "d93fc3ca0445ca6ce814fb8248baafcdd767677eff410ebe01e64ecf61fc0f91"
+      "size_bytes": 27115,
+      "sha256": "e481abd771f1f3694024e31671d07ef149ab59a20921c1018a7c68f25d3eb72d"
     },
     {
       "path": "scripts/pfc_plugin/stage_policy.py",
