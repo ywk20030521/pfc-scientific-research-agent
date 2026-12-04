@@ -28,7 +28,7 @@ class EvidenceProvenanceTests(unittest.TestCase):
             json.dumps({
                 "run_id": "r1",
                 "mcp_task_id": "task1",
-                "execution_nonce": "exec1",
+                "execution_nonce": "run-exec1",
                 "task_status": "COMPLETED",
                 "finalization": {"status": "VALIDATED"},
             }),
@@ -44,8 +44,13 @@ class EvidenceProvenanceTests(unittest.TestCase):
         (audit / "execution_authorization.jsonl").write_text(
             json.dumps({
                 "event": "EXECUTION_AUTHORIZATION_CONSUMED",
-                "nonce": "exec1",
+                "nonce": "credential1",
                 "authorization_id": "a1",
+            }) + "\n" + json.dumps({
+                "event": "EXECUTION_OPERATION_COMPLETED",
+                "credential_nonce": "credential1",
+                "authorization_id": "a1",
+                "run_id": "r1",
             }) + "\n",
             encoding="utf-8",
         )

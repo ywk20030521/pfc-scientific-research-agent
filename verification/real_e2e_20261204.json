@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0.0",
+  "status": "PASS",
+  "scope": "TECHNICAL_BRIDGE_CAPTURE_AND_WORKFLOW_CHAIN_ONLY",
+  "scientific_validation": "NOT_VERIFIED",
+  "date_utc": "2026-12-04",
+  "environment": {
+    "pfc": "PFC3D 9.0.0 Console",
+    "bridge": "itasca-mcp-bridge 0.6.18",
+    "python": "3.10.5",
+    "host": "isolated temporary project",
+    "manual_json_edits": false
+  },
+  "run": {
+    "run_id": "bridge_e2e_r7",
+    "mcp_task_id": "195b0d",
+    "provenance_class": "FORMAL_AUTHORIZED_RUN",
+    "task_status": "COMPLETED",
+    "finalization_status": "VALIDATED",
+    "validation_status": "PASS",
+    "frames": 15,
+    "ball_count": 396,
+    "wall_count": 2,
+    "wall_vertex_rows": 84
+  },
+  "workflow": {
+    "run_data_verification": "DATA_READY",
+    "sv_verification": "ANALYSIS_READY",
+    "scientific_status": "NOT_VERIFIED"
+  },
+  "bridge_capture": {
+    "entry": "bridge_entry.py",
+    "module_loading": "unique per Run",
+    "command_trace": "command_trace.jsonl",
+    "eval_fallback_observed": true,
+    "eval_fallback_treated_as_failure": false,
+    "static_topology_mode": "VARIABLE",
+    "initial_wall_count": 0,
+    "final_wall_count": 2
+  },
+  "artifact_hashes": {
+    "delivery_manifest_sha256": "D4CF522A44D64F8E3EFE7D51574F3A5D424993CF974D6D04FFD15D5CC59BCBF0",
+    "manifest_sha256": "6642B8C0ABC7469D3FE1BBC88BB3763B0E12A13CEEDD01D4D4D6087CEBE8A0F5",
+    "sv_output_index_sha256": "1E95654A5A6350B6DCF3D7741625882FAF0D7B1CEBEC68B00EF1C8566D332322"
+  },
+  "limitations": [
+    "The temporary project is a numerical compatibility specimen, not a laboratory validation.",
+    "No calibration, independent condition, or scientific Finding is claimed.",
+    "The optional CV-to-RE continuation was not used to promote the scientific conclusion."
+  ]
+}

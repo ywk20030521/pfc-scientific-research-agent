@@ -58,6 +58,12 @@ class VerificationServiceTests(unittest.TestCase):
                 "nonce": "exec1",
                 "authorization_id": "auth1",
                 "operation": "run.execute",
+            }) + "\n" + json.dumps({
+                "event": "EXECUTION_OPERATION_COMPLETED",
+                "credential_nonce": "exec1",
+                "authorization_id": "auth1",
+                "run_id": "run1",
+                "operation": "run.execute",
             }) + "\n",
             encoding="utf-8",
         )

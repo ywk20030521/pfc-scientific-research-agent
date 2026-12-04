@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "hooks"))
 
 from pfc_plugin.runtime import WorkflowStore  # noqa: E402
 from pfc_plugin.decision_ledger import DecisionLedgerError, DecisionLedgerStore  # noqa: E402
+from pfc_plugin.workflow_integrity import sign_record  # noqa: E402
 import _host  # noqa: E402
 
 
@@ -126,6 +127,31 @@ class DecisionLedgerTests(unittest.TestCase):
         migrated = self.store.migrate()
         self.assertEqual(migrated["status"], "PASS")
         self.assertEqual(self.store.status()["confirmed_count"], 1)
+
+    def test_signed_legacy_decision_id_is_accepted(self) -> None:
+        self.store.path.parent.mkdir(parents=True, exist_ok=True)
+        self.store.path.write_text(
+            json.dumps(sign_record({
+                "schema_version": "1.1.0",
+                "project_id": "p1",
+                "research_task": {
+                    "research_task_id": "p1",
+                    "decisions": [{
+                        "decision_id": "legacy-decision",
+                        "topic": "P3.执行授权",
+                        "status": "CONFIRMED",
+                        "user_response": {
+                            "content": "yes",
+                            "confirmed": True,
+                            "source": "USER_INPUT",
+                        },
+                    }],
+                },
+            })),
+            encoding="utf-8",
+        )
+        decisions = self.store.load()["research_task"]["decisions"]
+        self.assertEqual(decisions[0]["interaction_id"], "legacy-decision")
 
     def test_cli_propose_and_answer(self) -> None:
         cli = ROOT / "skills" / "pfc-interaction" / "scripts" / "decision_cli.py"

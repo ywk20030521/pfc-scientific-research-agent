@@ -290,12 +290,6 @@ class VerificationService:
             raise VerificationError("RUN_NOT_COMPLETED")
         if (run_record.get("finalization") or {}).get("status") != "VALIDATED":
             raise VerificationError("RUN_NOT_FINALIZED_VALIDATED")
-        provenance = classify_run(project_path, run_id)
-        if provenance.get("provenance_class") != FORMAL:
-            raise VerificationError(
-                "RUN_PROVENANCE_NOT_FORMAL:%s"
-                % provenance.get("provenance_class")
-            )
         delivery_path = _require_directory(Path(delivery), "DELIVERY")
         expected_delivery = (project_path / str(run_record.get("output_path") or "")).resolve()
         if delivery_path != expected_delivery:
@@ -312,6 +306,12 @@ class VerificationService:
         if str(metadata.get("run_id") or "") != str(run_id):
             raise VerificationError("DELIVERY_RUN_ID_MISMATCH")
         delivery_check = _verify_delivery(delivery_path)
+        provenance = classify_run(project_path, run_id)
+        if provenance.get("provenance_class") != FORMAL:
+            raise VerificationError(
+                "RUN_PROVENANCE_NOT_FORMAL:%s"
+                % provenance.get("provenance_class")
+            )
         checks = {
             "run_id": str(run_id),
             "task_status": run_record.get("task_status"),

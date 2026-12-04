@@ -462,6 +462,19 @@ end
     )
 
 
+def update_capture_wall_roles(roles: dict[str, Any]) -> None:
+    if not itasca.fish.has(CAPTURE_CALLBACK):
+        return
+    itasca.fish.set(
+        "_pfc_live_capture_wall_top",
+        int(roles["top"]) if roles["top"] is not None else -1,
+    )
+    itasca.fish.set(
+        "_pfc_live_capture_wall_bottom",
+        int(roles["bottom"]) if roles["bottom"] is not None else -1,
+    )
+
+
 def install_fracture_observer(run_dir: Path) -> None:
     itasca.fish.set(
         "_pfc_live_capture_events_path",
@@ -619,7 +632,16 @@ def solve_segmented(config: dict[str, Any], started: float) -> dict[str, Any]:
     ``model solve time <T>`` form is segmented).  Other solve forms are run
     as-is and ``segmented=False`` is reported.
     """
-    solve_command = str(config["solve"]).strip()
+    configured_solve = config.get("solve", [])
+    if isinstance(configured_solve, str):
+        solve_commands = [configured_solve]
+    elif isinstance(configured_solve, list) and all(
+        isinstance(item, str) for item in configured_solve
+    ):
+        solve_commands = list(configured_solve)
+    else:
+        raise ValueError("solve must be a string or a list of strings")
+    solve_command = "\n".join(solve_commands).strip()
     max_cycles = int(config.get("solve_segment_cycles", 0) or 0)
     result: dict[str, Any] = {
         "segmented": False,
@@ -633,9 +655,21 @@ def solve_segmented(config: dict[str, Any], started: float) -> dict[str, Any]:
         result["reason"] = (
             "solve_segment_cycles not set"
             if max_cycles <= 0
-            else "solve command is not 'model solve time <T>'"
+            else (
+                "solve is a command list"
+                if len(solve_commands) > 1
+                else "solve command is not 'model solve time <T>'"
+            )
         )
-        run_command(solve_command, label="solve_unsegmented")
+        for index, command in enumerate(solve_commands):
+            run_command(
+                command,
+                label=(
+                    "solve_command_%d" % index
+                    if len(solve_commands) > 1
+                    else "solve_unsegmented"
+                ),
+            )
         return result
 
     target_time = float(match.group(1))
@@ -879,6 +913,53 @@ def main() -> int:
         started = time.perf_counter()
         segmentation = solve_segmented(config, started)
         result["solve_segmentation"] = segmentation
+        final_walls = read_wall_static()
+        final_wall_count = int(itasca.wall.count())
+        result["topology_after_solve"] = {
+            "initial_wall_count": int(result["pre_snapshot"].get("walls", 0)),
+            "final_wall_count": final_wall_count,
+            "final_wall_records": len(final_walls["walls"]),
+        }
+        if final_wall_count > 0 and not final_walls["walls"]:
+            raise RuntimeError(
+                "WALL_TOPOLOGY_READ_FAILED: PFC reports Walls but wall.list() "
+                "returned no records"
+            )
+        initial_wall_ids = {
+            int(wall["id"]) for wall in walls_static["walls"]
+        }
+        final_wall_ids = {
+            int(wall["id"]) for wall in final_walls["walls"]
+        }
+        initial_vertex_count = sum(
+            len(wall.get("vertices", [])) for wall in walls_static["walls"]
+        )
+        final_vertex_count = sum(
+            len(wall.get("vertices", [])) for wall in final_walls["walls"]
+        )
+        if (
+            initial_wall_ids != final_wall_ids
+            or initial_vertex_count != final_vertex_count
+        ):
+            static["walls_initial"] = walls_static
+            static["walls"] = final_walls
+            static["wall_topology"] = {
+                "mode": "VARIABLE",
+                "initial_wall_count": len(walls_static["walls"]),
+                "final_wall_count": len(final_walls["walls"]),
+                "initial_wall_vertex_count": initial_vertex_count,
+                "final_wall_vertex_count": final_vertex_count,
+                "policy": (
+                    "Wall IDs were created or changed during solve commands. "
+                    "Each frame must use a subset of final Wall vertices; early "
+                    "frames may legitimately contain the initial topology."
+                ),
+            }
+            roles = resolve_wall_roles(config, final_walls["walls"])
+            static["wall_roles"] = roles
+            static["load_axis"] = roles["axis"]
+            write_json(run_dir / "static.json", static)
+            update_capture_wall_roles(roles)
         solve_elapsed = float(
             segmentation.get("elapsed_seconds")
             or (time.perf_counter() - started)

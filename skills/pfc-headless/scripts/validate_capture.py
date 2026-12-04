@@ -175,12 +175,27 @@ def validate(run_dir: Path) -> dict[str, Any]:
         for wall in json.loads(static_path.read_text(encoding="utf-8"))["walls"]["walls"]
         for vertex in wall["vertices"]
     }
+    static_payload = json.loads(static_path.read_text(encoding="utf-8"))
+    topology = static_payload.get("wall_topology") or {}
+    allowed_wall_counts: set[int] = set()
+    if topology.get("mode") == "VARIABLE":
+        allowed_wall_counts = {
+            int(topology["initial_wall_vertex_count"]),
+            int(topology["final_wall_vertex_count"]),
+        }
+    expected_final_wall_rows = sum(
+        len(wall["vertices"])
+        for wall in json.loads(static_path.read_text(encoding="utf-8"))["walls"]["walls"]
+    )
     for row in index_rows:
         fid = row["frame_id"]
-        expected_wall_rows = sum(
-            len(wall["vertices"])
-            for wall in json.loads(static_path.read_text(encoding="utf-8"))["walls"]["walls"]
-        )
+        if not wall_ids[fid] <= expected_wall_ids:
+            errors.append(
+                f"Frame {fid} contains Wall vertices outside final topology"
+            )
+        expected_wall_rows = expected_final_wall_rows
+        if allowed_wall_counts and wall_counts[fid] in allowed_wall_counts:
+            continue
         if wall_counts[fid] != expected_wall_rows:
             errors.append(
                 f"Frame {fid} Wall vertex data incomplete: "

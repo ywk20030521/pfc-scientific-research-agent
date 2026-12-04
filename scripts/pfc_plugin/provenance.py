@@ -43,11 +43,18 @@ def classify_run(project: str | Path, run_id: str) -> dict[str, Any]:
     project_path = Path(project).resolve()
     run_root = project_path / "runs" / run_id
     run_record = _read_json(run_root / "metadata" / "run.json")
-    nonce = str(run_record.get("execution_nonce") or "")
-    matching = [
+    consumed_events = [
         event for event in _authorization_events(project_path)
-        if nonce and str(event.get("nonce") or "") == nonce
-        and event.get("event") == "EXECUTION_AUTHORIZATION_CONSUMED"
+        if event.get("event") == "EXECUTION_AUTHORIZATION_CONSUMED"
+    ]
+    operation_links = [
+        event for event in _authorization_events(project_path)
+        if event.get("event") == "EXECUTION_OPERATION_COMPLETED"
+        and str(event.get("run_id") or "") == str(run_id)
+        and any(
+            str(event.get("credential_nonce") or "") == str(consumed.get("nonce") or "")
+            for consumed in consumed_events
+        )
     ]
     formal = (
         bool(run_record)
@@ -55,7 +62,7 @@ def classify_run(project: str | Path, run_id: str) -> dict[str, Any]:
         and run_record.get("task_status") == "COMPLETED"
         and (run_record.get("finalization") or {}).get("status") == "VALIDATED"
         and bool(run_record.get("mcp_task_id"))
-        and bool(matching)
+        and bool(operation_links)
     )
     if formal:
         classification = FORMAL
@@ -75,6 +82,13 @@ def classify_run(project: str | Path, run_id: str) -> dict[str, Any]:
         "scientific_validation": "NOT_VERIFIED",
         "reason": reason,
         "run_id": str(run_id),
-        "execution_nonce": nonce or None,
-        "authorization_events": matching,
+        "execution_nonce": str(run_record.get("execution_nonce") or "") or None,
+        "authorization_events": [
+            consumed for consumed in consumed_events
+            if any(
+                str(consumed.get("nonce") or "") == str(link.get("credential_nonce") or "")
+                for link in operation_links
+            )
+        ],
+        "operation_links": operation_links,
     }

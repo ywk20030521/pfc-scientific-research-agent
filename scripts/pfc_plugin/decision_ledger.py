@@ -52,7 +52,11 @@ class DecisionLedgerStore:
         }
 
     @staticmethod
-    def _validate_shape(payload: dict[str, Any]) -> None:
+    def _validate_shape(
+        payload: dict[str, Any],
+        *,
+        normalize_legacy: bool = False,
+    ) -> None:
         task = payload.get("research_task")
         decisions = task.get("decisions") if isinstance(task, dict) else None
         if not isinstance(decisions, list):
@@ -61,6 +65,13 @@ class DecisionLedgerStore:
         for decision in decisions:
             if not isinstance(decision, dict):
                 raise DecisionLedgerError("DECISION_ENTRY_INVALID")
+            if (
+                normalize_legacy
+                and not decision.get("interaction_id")
+                and decision.get("decision_id")
+            ):
+                # Legacy signed ledgers used decision_id as the stable handle.
+                decision["interaction_id"] = str(decision["decision_id"])
             interaction_id = str(decision.get("interaction_id") or "")
             if not interaction_id:
                 raise DecisionLedgerError("DECISION_INTERACTION_ID_REQUIRED")
@@ -79,7 +90,6 @@ class DecisionLedgerStore:
             raise DecisionLedgerError("DECISION_LEDGER_INVALID:%s" % exc) from exc
         if not isinstance(payload, dict):
             raise DecisionLedgerError("DECISION_LEDGER_SHAPE_INVALID")
-        self._validate_shape(payload)
         if payload.get("integrity"):
             try:
                 verify_record(payload)
@@ -91,6 +101,7 @@ class DecisionLedgerStore:
             raise DecisionLedgerError(
                 "DECISION_LEDGER_UNSIGNED: run decision_cli.py migrate"
             )
+        self._validate_shape(payload, normalize_legacy=True)
         if str(payload.get("project_id") or "") != self.project_id:
             raise DecisionLedgerError("DECISION_LEDGER_PROJECT_MISMATCH")
         return payload

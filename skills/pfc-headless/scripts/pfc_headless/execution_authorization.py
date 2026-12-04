@@ -14,7 +14,7 @@ from .cli_authorization import (
     configure_cli_authorization,
     load_credential_file,
 )
-from .common import HeadlessError
+from .common import HeadlessError, append_audit, utc_now
 from .controlled_execution import VerificationResult
 from .policy_authorization import authorize
 
@@ -297,7 +297,7 @@ def execution_dispatch(args: Any, executor: Callable[[], Any]) -> Any:
     credential = load_credential_file(credential_path)
     request = build_request_from_cli(args, credential)
     service = configure_cli_authorization(verify_execution_authorization)
-    return service.dispatch(
+    result = service.dispatch(
         request,
         executor,
         context={
@@ -305,3 +305,16 @@ def execution_dispatch(args: Any, executor: Callable[[], Any]) -> Any:
             "policy_sha256": grant["policy_sha256"],
         },
     )
+    run_id = str(getattr(args, "run_id", "") or "")
+    if run_id:
+        project_path = Path(str(grant["project_path"]))
+        append_audit(
+            project_path / "audit" / "execution_authorization.jsonl",
+            "EXECUTION_OPERATION_COMPLETED",
+            run_id=run_id,
+            authorization_id=str(credential.get("authorization_id") or ""),
+            credential_nonce=str(credential.get("nonce") or ""),
+            operation=str(request.operation),
+            completed_utc=utc_now(),
+        )
+    return result

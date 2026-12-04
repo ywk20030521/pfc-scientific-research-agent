@@ -53,7 +53,9 @@ class CapturePreflightTests(unittest.TestCase):
             ast.parse(source)
             self.assertNotIn("from __future__", source)
             self.assertNotIn("import argparse", source)
-            self.assertIn("from capture_case import main", source)
+            self.assertIn("spec_from_file_location", source)
+            self.assertIn("sys.dont_write_bytecode = True", source)
+            self.assertNotIn("raise SystemExit", source)
             self.assertEqual(Path(launch["command_trace"]).name, "command_trace.jsonl")
 
     def test_bridge_entry_escapes_windows_paths(self) -> None:
@@ -119,6 +121,31 @@ class CapturePreflightTests(unittest.TestCase):
         self.assertEqual(entry["status"], "FAIL")
         self.assertEqual(entry["command"], "fish define bad\nend")
         self.assertEqual(entry["error_type"], "ValueError")
+
+    def test_solve_command_list_is_executed_item_by_item(self) -> None:
+        calls: list[str] = []
+        fake_itasca = types.SimpleNamespace(
+            command=lambda value: calls.append(value)
+        )
+        with mock.patch.dict(sys.modules, {"itasca": fake_itasca}):
+            module = _load_capture_module()
+        with tempfile.TemporaryDirectory() as temp:
+            module.COMMAND_TRACE_PATH = Path(temp) / "command_trace.jsonl"
+            result = module.solve_segmented(
+                {
+                    "solve": [
+                        "wall create vertices (0,0,0) (1,0,0) (1,1,0) id=1",
+                        "model solve cycle 10",
+                    ],
+                    "solve_segment_cycles": 0,
+                },
+                0.0,
+            )
+        self.assertEqual(calls, [
+            "wall create vertices (0,0,0) (1,0,0) (1,1,0) id=1",
+            "model solve cycle 10",
+        ])
+        self.assertEqual(result["reason"], "solve_segment_cycles not set")
 
 
 if __name__ == "__main__":

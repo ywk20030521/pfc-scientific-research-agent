@@ -34,20 +34,31 @@ def create_bridge_entry(
     """Write a minimal submitted entry so Bridge never rewrites capture_case."""
     entry_dir = entry_dir.resolve()
     path = entry_dir / "bridge_entry.py"
+    capture_path = entry_dir / "capture_case.py"
     source = f"""# -*- coding: utf-8 -*-
+import importlib.util
 import os
 import sys
 
 ENTRY_DIR = r'{entry_dir}'
 CONFIG = r'{config_path.resolve()}'
 TRACE = r'{trace_path.resolve()}'
+CAPTURE = r'{capture_path.resolve()}'
 sys.path.insert(0, ENTRY_DIR)
 os.environ['PFC_LIVE_CAPTURE_CONFIG'] = CONFIG
 os.environ['PFC_COMMAND_TRACE_PATH'] = TRACE
+sys.dont_write_bytecode = True
 
-from capture_case import main as capture_main
+_spec = importlib.util.spec_from_file_location('pfc_capture_run_entry', CAPTURE)
+if _spec is None or _spec.loader is None:
+    raise RuntimeError('Unable to load capture_case.py for this Run')
+_capture_module = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = _capture_module
+_spec.loader.exec_module(_capture_module)
 
-raise SystemExit(int(capture_main()))
+_capture_status = int(_capture_module.main())
+if _capture_status != 0:
+    raise RuntimeError(f"PFC capture returned status {{_capture_status}}")
 """
     path.write_text(source, encoding="utf-8", newline="\n")
     return path
