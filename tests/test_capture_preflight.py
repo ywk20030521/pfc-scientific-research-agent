@@ -78,6 +78,7 @@ class CapturePreflightTests(unittest.TestCase):
         self.assertIn("STATIC_BALLS_LIST_MISSING", missing["errors"])
         self.assertIn("STATIC_WALLS_LIST_MISSING", missing["errors"])
         valid = validate_static_topology({
+            "dimension": 3,
             "balls": {
                 "count": 1,
                 "balls": [{
@@ -92,14 +93,63 @@ class CapturePreflightTests(unittest.TestCase):
                 "count": 1,
                 "walls": [{
                     "id": 1,
-                    "vertices": [{
-                        "id": 10,
-                        "position": [0.0, 0.0, 0.0],
+                    "vertices": [
+                        {"id": 10, "position": [0.0, 0.0, 0.0]},
+                        {"id": 11, "position": [1.0, 0.0, 0.0]},
+                        {"id": 12, "position": [1.0, 1.0, 0.0]},
+                    ],
+                    "facets": [{
+                        "id": 20,
+                        "position": [2.0 / 3.0, 1.0 / 3.0, 0.0],
+                        "normal": [0.0, 0.0, 1.0],
+                        "vertex_ids": [10, 11, 12],
                     }],
                 }],
             },
         })
         self.assertEqual(valid["status"], "PASS", valid)
+
+    def test_static_topology_rejects_missing_facets_and_ambiguous_vertices(self) -> None:
+        result = validate_static_topology({
+            "dimension": 3,
+            "balls": {
+                "count": 1,
+                "balls": [{
+                    "id": 1,
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "radius": 0.01,
+                }],
+            },
+            "walls": {
+                "count": 2,
+                "walls": [
+                    {
+                        "id": 1,
+                        "vertices": [
+                            {"id": 10, "position": [0.0, 0.0, 0.0]},
+                            {"id": 11, "position": [1.0, 0.0, 0.0]},
+                            {"id": 12, "position": [1.0, 1.0, 0.0]},
+                        ],
+                        "facets": [],
+                    },
+                    {
+                        "id": 2,
+                        "vertices": [
+                            {"id": 10, "position": [0.0, 0.0, 0.0]},
+                            {"id": 11, "position": [1.0, 0.0, 0.0]},
+                            {"id": 12, "position": [1.0, 1.0, 0.0]},
+                        ],
+                        "facets": [],
+                    },
+                ],
+            },
+        })
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("STATIC_WALL_FACETS_MISSING:1", result["errors"])
+        self.assertIn("STATIC_WALL_FACETS_MISSING:2", result["errors"])
+        self.assertIn("STATIC_WALL_VERTEX_AMBIGUOUS:10:1,2", result["errors"])
 
     def test_failed_command_is_recorded_with_exact_source(self) -> None:
         calls: list[str] = []

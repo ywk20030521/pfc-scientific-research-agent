@@ -91,6 +91,14 @@ async function main() {
     const dataBoundary = await page.evaluate(
       () => window.PFC_VIEWER_DATA.catalog.meta.dataBoundary
     );
+    const wallGeometry = await page.evaluate(() => ({
+      dimension: Number(window.PFC_VIEWER_DATA.catalog.meta.dimension),
+      status: document.body.dataset.wallGeometryStatus || "",
+      faces: Number(document.body.dataset.wallFaces || 0),
+      noticeHidden: document.querySelector("#wallGeometryNotice")?.hidden,
+      facetCount: (window.PFC_VIEWER_DATA.static?.walls || [])
+        .reduce((count, wall) => count + (wall.facets?.length || 0), 0)
+    }));
 
     const formatting = await page.evaluate(() => ({
       nullNumber: window.PFCViewer.formatting.number(null),
@@ -487,6 +495,22 @@ async function main() {
 
     const failures = [];
     if (dataBoundary !== "REAL_PFC") failures.push("Viewer data boundary is not REAL_PFC");
+    if (
+      wallGeometry.dimension === 3 &&
+      wallGeometry.facetCount > 0 &&
+      (wallGeometry.status !== "GENERATED" || wallGeometry.faces <= 0)
+    ) {
+      failures.push("PFC3D wall facets did not produce rendered wall surfaces");
+    }
+    if (
+      wallGeometry.dimension === 3 &&
+      wallGeometry.facetCount === 0 &&
+      (wallGeometry.status !== "NOT_CAPTURED" ||
+        wallGeometry.faces !== 0 ||
+        wallGeometry.noticeHidden !== false)
+    ) {
+      failures.push("PFC3D wall topology loss is not marked NOT_CAPTURED");
+    }
     if (
       formatting.nullNumber !== "—" ||
       formatting.undefinedNumber !== "—" ||

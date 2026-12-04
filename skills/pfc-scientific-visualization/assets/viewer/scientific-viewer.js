@@ -1237,7 +1237,20 @@
   // fabrication. Extrusion depth is a display parameter, not a physical wall
   // thickness, and is never used for physical calculations.
   // Falls back to the rod/line rendering when facet topology is absent
-  // (PFC2D or old deliveries).
+  // for PFC2D. A PFC3D delivery without facet topology is NOT_CAPTURED:
+  // drawing its loose vertices as rods would invent wall geometry.
+  function setWallGeometryStatus(status) {
+    document.body.dataset.wallGeometryStatus = status;
+    const notice = byId("wallGeometryNotice");
+    if (notice) notice.hidden = status !== "NOT_CAPTURED";
+    const control = byId("wallControl");
+    if (control) {
+      control.title = status === "NOT_CAPTURED"
+        ? "墙面 facet 拓扑未采集，三维墙体几何已隐藏"
+        : "";
+    }
+  }
+
   function updateWallFaces(wallIds, vertexIds, xyz) {
     const caseStatic = staticCases[String(runtime.caseId)] || DATA.static;
     const walls = caseStatic.walls || [];
@@ -1245,6 +1258,7 @@
       if (wallFaces) wallFaces.visible = false;
       if (wallEdgeLines) wallEdgeLines.visible = false;
       document.body.dataset.wallFaces = "0";
+      setWallGeometryStatus(walls.length ? "NOT_CAPTURED" : "NOT_APPLICABLE");
       return;
     }
     const idToVertex = new Map();
@@ -1344,7 +1358,13 @@
     if (!positions.length) {
       wallFaces.visible = false;
       if (wallEdgeLines) wallEdgeLines.visible = false;
+      if (!is2D) {
+        if (wallLines) wallLines.visible = false;
+        if (wallPoints) wallPoints.visible = false;
+        if (wallSolids) wallSolids.visible = false;
+      }
       document.body.dataset.wallFaces = "0";
+      setWallGeometryStatus(is2D ? "VECTOR_FALLBACK" : "NOT_CAPTURED");
       return;
     }
     const geo = wallFaces.geometry;
@@ -1362,6 +1382,7 @@
     if (wallLines) wallLines.visible = false;
     if (wallPoints) wallPoints.visible = false;
     document.body.dataset.wallFaces = String(positions.length / 9);
+    setWallGeometryStatus("GENERATED");
   }
 
   function updateWalls(frame) {
@@ -1372,6 +1393,7 @@
       if (wallFaces) wallFaces.visible = false;
       if (wallEdgeLines) wallEdgeLines.visible = false;
       document.body.dataset.wallFaces = "0";
+      setWallGeometryStatus("NOT_CAPTURED");
       return;
     }
     const wallIds = decodeU32(frame.wallIds);
@@ -3754,15 +3776,17 @@
     byId("showParticles").addEventListener("change", (event) => { particles.visible = event.target.checked; });
     byId("showWalls").addEventListener("change", (event) => {
       const on = event.target.checked && !!currentFrameData && !!currentFrameData.wallIds;
-      // With real facet topology the closed thin slab is the wall; show only
-      // that. Without it (PFC2D / old data) the rod/line fallback is correct.
+      // With real facet topology the closed thin slab is the wall. PFC2D
+      // keeps the line fallback; PFC3D without topology stays hidden.
       const hasSlab = wallFaces && wallFaces.geometry.getAttribute("position")
         && Number(document.body.dataset.wallFaces || 0) > 0;
+      const rodFallback = is2D
+        && document.body.dataset.wallGeometryStatus !== "NOT_CAPTURED";
       if (wallFaces) wallFaces.visible = on && !!hasSlab;
       if (wallEdgeLines) wallEdgeLines.visible = on && !!hasSlab;
-      if (wallLines) wallLines.visible = on && !hasSlab;
-      if (wallPoints) wallPoints.visible = on && !hasSlab;
-      if (wallSolids) wallSolids.visible = on && !hasSlab;
+      if (wallLines) wallLines.visible = on && !hasSlab && rodFallback;
+      if (wallPoints) wallPoints.visible = on && !hasSlab && rodFallback;
+      if (wallSolids) wallSolids.visible = on && !hasSlab && rodFallback;
     });
     byId("showCracks").addEventListener("change", () => updateCracks(store.get().currentCycle));
     byId("showContacts").addEventListener("change", () => {

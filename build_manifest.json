@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 689,
-  "sha256": "sha256:420e835757356b0072d0847a579b613fc55697cfbd304409ac7d47922dfa2ce5",
+  "sha256": "sha256:ad87fc84e9400571f84c75d89391b660f21b7bd3dfa3dfab153a340d968a8ab8",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -13,8 +13,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 11310,
-      "sha256": "bf44b26ad99bf46866e4cacd0757a48f3690c9eb9a9de36edec753eab6634601"
+      "size_bytes": 11737,
+      "sha256": "2626027debf859bd2061d69b472600746d8ac2c8f45fed06fd2568407f25f8f8"
     },
     {
       "path": "LICENSE",
@@ -893,8 +893,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/capture_preflight.py",
-      "size_bytes": 6091,
-      "sha256": "ee4536619e6ace296ce0cccafb429cf3c86c4e435b882faf52f933b2e1f9eb26"
+      "size_bytes": 11782,
+      "sha256": "06256037a1f41b03cc4d2a2f5d594f3438966ea12d490402846c17cd2667b58d"
     },
     {
       "path": "skills/pfc-headless/scripts/capture_store.py",
@@ -1123,8 +1123,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/standardize/legacy.py",
-      "size_bytes": 26644,
-      "sha256": "fc79c730bcd7f89b5bf3337f263bdd5b0e2a1242d5949a342d0f1c97e0170064"
+      "size_bytes": 28490,
+      "sha256": "7603933664b2469535846d5c0a3d2fe5e3adf21df5b08eb51840baec1a8f7581"
     },
     {
       "path": "skills/pfc-headless/scripts/start-bridge.ps1",
@@ -1583,8 +1583,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/assets/scientific-viewer-shell.html",
-      "size_bytes": 12366,
-      "sha256": "9a2364364f016c627624efbca75db2dd4ec0d509fcecac39a2eec93c410b077e"
+      "size_bytes": 12512,
+      "sha256": "fd1a1da199556bb83cf388e8108c5a62a4add1089d771cd3fef5e933257d2370"
     },
     {
       "path": "skills/pfc-scientific-visualization/assets/scientific-viewer-template.html",
@@ -1638,13 +1638,13 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/assets/viewer/scientific-viewer.css",
-      "size_bytes": 15684,
-      "sha256": "0b300af4b4a3fa01b45cfcab6b632387b305094184c389cdbaff498c4b0c298d"
+      "size_bytes": 16079,
+      "sha256": "8c0ec5597181c17389deab89664931be0335ff9d71249e022e9132e00cee6c3d"
     },
     {
       "path": "skills/pfc-scientific-visualization/assets/viewer/scientific-viewer.js",
-      "size_bytes": 167961,
-      "sha256": "d4562cce2fea21c3b7844bc165906254f7c08c9701f5c2338b8e0f630d4ed5c7"
+      "size_bytes": 169031,
+      "sha256": "fb07d7a12b890053f6a3e23ad857f86c1b860ee8aaed4c6aadae335bb683ba8d"
     },
     {
       "path": "skills/pfc-scientific-visualization/examples/build_fullcapability_mock.py",
@@ -3358,8 +3358,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/verify_real_frame_contract.mjs",
-      "size_bytes": 28916,
-      "sha256": "f43e8dfb5035e11aed7a872e6264ac8fa10209f73bcb8c3e06a52b1b0947544a"
+      "size_bytes": 29938,
+      "sha256": "08a69584df6823fea9e6e6ddddc5707ecb919a7b57a060fb5bed46666e76a837"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/verify_viewer.mjs",

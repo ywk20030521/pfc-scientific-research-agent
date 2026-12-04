@@ -72,8 +72,54 @@ def _finite_vector(value: Any, dimensions: int = 3) -> bool:
     return len(numbers) >= dimensions and all(math.isfinite(item) for item in numbers[:dimensions])
 
 
+def _facet_geometry_error(
+    wall_id: int,
+    facet_id: Any,
+    positions: list[list[float]],
+    fpos: list[float],
+    normal: list[float],
+) -> str | None:
+    a, b, c = positions
+    edge1 = [b[i] - a[i] for i in range(3)]
+    edge2 = [c[i] - a[i] for i in range(3)]
+    cross = [
+        edge1[1] * edge2[2] - edge1[2] * edge2[1],
+        edge1[2] * edge2[0] - edge1[0] * edge2[2],
+        edge1[0] * edge2[1] - edge1[1] * edge2[0],
+    ]
+    cross_length = math.sqrt(sum(value * value for value in cross))
+    normal_length = math.sqrt(sum(value * value for value in normal))
+    edge_scale = max(
+        math.sqrt(sum(value * value for value in edge))
+        for edge in (edge1, edge2)
+    )
+    if edge_scale == 0 or cross_length <= edge_scale * edge_scale * 1.0e-12:
+        return "STATIC_WALL_FACET_DEGENERATE:%s:%s" % (wall_id, facet_id)
+    if normal_length == 0:
+        return "STATIC_WALL_FACET_NORMAL_INVALID:%s:%s" % (wall_id, facet_id)
+    alignment = abs(
+        sum(cross[i] * normal[i] for i in range(3))
+    ) / (cross_length * normal_length)
+    if alignment < 1.0 - 1.0e-6:
+        return "STATIC_WALL_FACET_NORMAL_MISMATCH:%s:%s" % (wall_id, facet_id)
+    plane_distance = abs(
+        sum((fpos[i] - a[i]) * cross[i] for i in range(3))
+    ) / cross_length
+    if plane_distance > edge_scale * 1.0e-6:
+        return "STATIC_WALL_FACET_POSITION_OFF_PLANE:%s:%s" % (
+            wall_id,
+            facet_id,
+        )
+    return None
+
+
 def validate_static_topology(static: dict[str, Any]) -> dict[str, Any]:
     errors: list[str] = []
+    dimension = static.get("dimension")
+    if isinstance(dimension, bool) or (
+        dimension is not None and dimension not in {2, 3}
+    ):
+        errors.append("STATIC_DIMENSION_INVALID:%s" % dimension)
     balls_section = static.get("balls")
     walls_section = static.get("walls")
     balls = balls_section.get("balls") if isinstance(balls_section, dict) else None
@@ -114,6 +160,8 @@ def validate_static_topology(static: dict[str, Any]) -> dict[str, Any]:
         ):
             errors.append("STATIC_BALL_RADIUS_INVALID:%s" % ball_id)
     seen_walls: set[int] = set()
+    vertex_owners: dict[int, set[int]] = {}
+    facet_count = 0
     for index, wall in enumerate(walls):
         if not isinstance(wall, dict):
             errors.append("STATIC_WALL_NOT_OBJECT:%d" % index)
@@ -129,12 +177,107 @@ def validate_static_topology(static: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(vertices, list):
             errors.append("STATIC_WALL_VERTICES_MISSING:%s" % wall_id)
             continue
+        vertex_positions: dict[int, list[float]] = {}
         for vertex in vertices:
-            if not isinstance(vertex, dict) or not isinstance(vertex.get("id"), int):
+            if (
+                not isinstance(vertex, dict)
+                or isinstance(vertex.get("id"), bool)
+                or not isinstance(vertex.get("id"), int)
+            ):
                 errors.append("STATIC_WALL_VERTEX_ID_INVALID:%s" % wall_id)
                 continue
-            if not _finite_vector((vertex.get("position") or []), 3):
+            vertex_id = int(vertex["id"])
+            if vertex_id in vertex_positions:
+                errors.append(
+                    "STATIC_WALL_VERTEX_ID_DUPLICATE:%s:%s"
+                    % (wall_id, vertex_id)
+                )
+                continue
+            position = vertex.get("position") or []
+            if not _finite_vector(position, 3):
                 errors.append("STATIC_WALL_VERTEX_POSITION_INVALID:%s" % wall_id)
+                continue
+            vertex_positions[vertex_id] = [float(value) for value in position[:3]]
+            if not isinstance(wall_id, int) or isinstance(wall_id, bool):
+                continue
+            vertex_owners.setdefault(vertex_id, set()).add(wall_id)
+
+        facets = wall.get("facets")
+        if facets is None:
+            facets = []
+        if not isinstance(facets, list):
+            errors.append("STATIC_WALL_FACETS_INVALID:%s" % wall_id)
+            continue
+        facet_count += len(facets)
+        if dimension == 3 and vertex_positions and not facets:
+            errors.append("STATIC_WALL_FACETS_MISSING:%s" % wall_id)
+        facet_vertices: set[int] = set()
+        for facet_index, facet in enumerate(facets):
+            if not isinstance(facet, dict):
+                errors.append(
+                    "STATIC_WALL_FACET_NOT_OBJECT:%s:%d"
+                    % (wall_id, facet_index)
+                )
+                continue
+            facet_id = facet.get("id", facet_index + 1)
+            vertex_ids = facet.get("vertex_ids")
+            if (
+                not isinstance(vertex_ids, list)
+                or len(vertex_ids) != 3
+                or any(
+                    isinstance(vertex_id, bool)
+                    or not isinstance(vertex_id, int)
+                    for vertex_id in vertex_ids
+                )
+                or len(set(vertex_ids)) != 3
+            ):
+                errors.append(
+                    "STATIC_WALL_FACET_VERTICES_INVALID:%s:%s"
+                    % (wall_id, facet_id)
+                )
+                continue
+            referenced = {int(vertex_id) for vertex_id in vertex_ids}
+            facet_vertices.update(referenced)
+            missing = referenced - set(vertex_positions)
+            if missing:
+                errors.append(
+                    "STATIC_WALL_FACET_VERTEX_NOT_OWNED:%s:%s:%s"
+                    % (wall_id, facet_id, ",".join(map(str, sorted(missing))))
+                )
+                continue
+            fpos = facet.get("position") or []
+            normal = facet.get("normal") or []
+            if not _finite_vector(fpos, 3):
+                errors.append(
+                    "STATIC_WALL_FACET_POSITION_INVALID:%s:%s"
+                    % (wall_id, facet_id)
+                )
+                continue
+            if not _finite_vector(normal, 3):
+                errors.append(
+                    "STATIC_WALL_FACET_NORMAL_INVALID:%s:%s"
+                    % (wall_id, facet_id)
+                )
+                continue
+            geometry_error = _facet_geometry_error(
+                wall_id if isinstance(wall_id, int) and not isinstance(wall_id, bool) else index,
+                facet_id,
+                [vertex_positions[vertex_id] for vertex_id in vertex_ids],
+                [float(value) for value in fpos[:3]],
+                [float(value) for value in normal[:3]],
+            )
+            if geometry_error:
+                errors.append(geometry_error)
+        if facets and facet_vertices != set(vertex_positions):
+            errors.append(
+                "STATIC_WALL_FACET_VERTEX_UNION_MISMATCH:%s" % wall_id
+            )
+    for vertex_id, wall_ids in sorted(vertex_owners.items()):
+        if len(wall_ids) > 1:
+            errors.append(
+                "STATIC_WALL_VERTEX_AMBIGUOUS:%s:%s"
+                % (vertex_id, ",".join(map(str, sorted(wall_ids))))
+            )
     return {
         "status": "PASS" if not errors else "FAIL",
         "errors": errors,
@@ -145,6 +288,7 @@ def validate_static_topology(static: dict[str, Any]) -> dict[str, Any]:
             for wall in walls
             if isinstance(wall, dict)
         ),
+        "wall_facet_count": facet_count,
     }
 
 

@@ -26,6 +26,12 @@
   topology preflight, actual Run IDs in findings, automatic analysis-evidence
   staging, artifact hash validation on feedback ingest, and provenance classes
   for formal, manual and ad-hoc numerical data.
+- Hardened PFC3D wall geometry from capture through rendering: static topology
+  checks now reject missing facets, invalid facet ownership, degenerate faces,
+  inconsistent normals and ambiguous cross-Wall vertex ownership. Offline
+  standardization fails on the same ambiguity instead of resolving it to the
+  last Wall, and the Viewer marks PFC3D wall topology loss as `NOT_CAPTURED`
+  while keeping the PFC2D line fallback.
 
 ## 1.2.3 - 2026-12-03
 

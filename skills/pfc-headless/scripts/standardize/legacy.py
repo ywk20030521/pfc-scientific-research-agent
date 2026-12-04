@@ -437,6 +437,35 @@ def load_legacy_case(case_dir: Path, *, fast_reader: bool = False, columnar: boo
     balls = _static_balls(static)
     walls = _static_walls(static)
     dimension = infer_dimension(static, balls, walls)
+    static_vertex_owners: dict[int, set[int]] = {}
+    static_wall_ids: set[int] = set()
+    for wall in walls:
+        wall_id = int(wall["id"])
+        static_wall_ids.add(wall_id)
+        vertex_ids = [int(vertex["id"]) for vertex in wall["vertices"]]
+        if len(set(vertex_ids)) != len(vertex_ids):
+            raise LegacyDataError(
+                f"Wall {wall_id} contains duplicate vertex IDs in static.json"
+            )
+        vertex_set = set(vertex_ids)
+        facet_vertex_ids: set[int] = set()
+        for facet in wall["facets"]:
+            facet_ids = [int(value) for value in facet["vertex_ids"]]
+            if (
+                len(facet_ids) != 3
+                or len(set(facet_ids)) != 3
+                or not set(facet_ids) <= vertex_set
+            ):
+                raise LegacyDataError(
+                    f"Wall {wall_id} facet {facet['id']} has invalid vertex topology"
+                )
+            facet_vertex_ids.update(facet_ids)
+        if wall["facets"] and facet_vertex_ids != vertex_set:
+            raise LegacyDataError(
+                f"Wall {wall_id} facet vertices do not cover its vertex set"
+            )
+        for vertex_id in vertex_set:
+            static_vertex_owners.setdefault(vertex_id, set()).add(wall_id)
     result_path = case_dir / "data" / "metadata" / "result.json"
     validation_path = case_dir / "data" / "metadata" / "validation.json"
     result = read_json(result_path) if result_path.is_file() else {}
@@ -533,10 +562,23 @@ def load_legacy_case(case_dir: Path, *, fast_reader: bool = False, columnar: boo
         frame_id = int(row["frame_id"])
         if frame_id not in wall_frames:
             raise LegacyDataError(f"Wall row references unknown frame {frame_id}")
-        wall_id = int(row.get("wall_id", -1))
+        vertex_id = int(row["vertex_id"])
+        wall_id = _optional_int(row.get("wall_id"))
+        owners = static_vertex_owners.get(vertex_id, set())
+        if wall_id < 0:
+            if len(owners) != 1:
+                raise LegacyDataError(
+                    f"Wall vertex {vertex_id} has ambiguous Wall identity: "
+                    f"{sorted(owners)}"
+                )
+            wall_id = next(iter(owners))
+        elif wall_id not in static_wall_ids or wall_id not in owners:
+            raise LegacyDataError(
+                f"Wall vertex {vertex_id} is not owned by declared Wall {wall_id}"
+            )
         wall_frames[frame_id].setdefault(wall_id, []).append(
             {
-                "vertex_id": int(row["vertex_id"]),
+                "vertex_id": vertex_id,
                 "position": [
                     _finite(row["x"], "vertex x"),
                     _finite(row["y"], "vertex y"),
