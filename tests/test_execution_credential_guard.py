@@ -81,7 +81,7 @@ class ExecutionCredentialGuardTests(unittest.TestCase):
         self.store.bind_object(object_type="run_config", object_ref=str(self.run_config))
         self.store.advance("SIMULATION_READY")
 
-    def _write_signed_ledger(self) -> None:
+    def _write_signed_ledger(self, project_path: str | None = None) -> None:
         now = datetime.now(timezone.utc)
         run_config_hash = self.module._canonical_hash(self.run_config_data)
         ledger = {
@@ -109,7 +109,7 @@ class ExecutionCredentialGuardTests(unittest.TestCase):
                     "operation": "run.prepare",
                     "context_version": "cv1",
                     "project_id": "p1",
-                    "project_path": str(self.project),
+                    "project_path": project_path or str(self.project),
                     "experiment_id": "exp1",
                     "model_ref": "model.dat",
                     "model_hash": self.module._sha256(self.model),
@@ -210,6 +210,36 @@ class ExecutionCredentialGuardTests(unittest.TestCase):
         self.assertEqual(workflow["record_path"], str(self.store.record_path))
         self.assertEqual(receipt["from_state"], "CALIBRATION_READY")
         self.assertEqual(receipt["to_state"], "SIMULATION_READY")
+        result = verify_execution_authorization(
+            authorization_credential=credential,
+            target_object_ref="model.dat",
+            target_object_version="",
+            target_object_hash=self.module._sha256(self.model),
+            run_config=self.run_config_data,
+            request_hash=credential["binding"]["request_hash"],
+            actor_context={
+                "operation": "run.prepare",
+                "experiment_id": "exp1",
+                "project_path": str(self.project),
+                "parameter_set_ref": "parameters.json",
+                "parameter_set_version": "",
+            },
+            execution_mode="controlled",
+        )
+        self.assertTrue(result.authorized, result.reason_codes)
+
+    def test_equivalent_project_path_spelling_is_authorized(self) -> None:
+        self._reach_simulation_ready()
+        equivalent_path = (
+            f"{self.project.parent}{os.sep}{self.project.name}"
+            f"{os.sep}..{os.sep}{self.project.name}"
+        )
+        self._write_signed_ledger(project_path=equivalent_path)
+        credential = self._issue()
+        self.assertNotEqual(
+            credential["authorization"]["project_path"],
+            credential["binding"]["project_path"],
+        )
         result = verify_execution_authorization(
             authorization_credential=credential,
             target_object_ref="model.dat",

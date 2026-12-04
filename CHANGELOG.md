@@ -22,6 +22,10 @@
   scope artifacts produced too early, and existing downstream-artifact checks.
 - Added transaction, concurrency, credential invalidation, decision-kind,
   Gateway guard, Hook fallback, and P1→P4 continuity regression tests.
+- Fixed Windows execution-credential verification to compare equivalent
+  project directory spellings by resolved path semantics instead of raw
+  strings, covering short/long paths, case normalization and redundant path
+  segments without weakening the remaining strict binding fields.
 
 ## 1.2.5 - 2026-12-04
 

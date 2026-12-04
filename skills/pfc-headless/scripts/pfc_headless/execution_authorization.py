@@ -36,7 +36,9 @@ def _same_path(left: Any, right: Any) -> bool:
     if not left or not right:
         return False
     try:
-        return Path(str(left)).expanduser().resolve() == Path(str(right)).expanduser().resolve()
+        left_path = os.path.normcase(str(Path(str(left)).expanduser().resolve()))
+        right_path = os.path.normcase(str(Path(str(right)).expanduser().resolve()))
+        return left_path == right_path
     except OSError:
         return False
 
@@ -214,12 +216,14 @@ def verify_execution_authorization(
     for key in (
         "model_version", "parameter_version", "matrix_version",
         "assumption_version", "context_version", "project_id",
-        "project_path", "experiment_id", "model_ref", "model_hash",
+        "experiment_id", "model_ref", "model_hash",
         "parameter_set_ref", "parameter_set_hash", "run_config_hash",
         "expires_utc",
     ):
         if str(binding.get(key) or "") != str(auth.get(key) or ""):
             reasons.append("EXECUTION_BINDING_AUTH_MISMATCH:" + key)
+    if not _same_path(auth.get("project_path"), binding.get("project_path")):
+        reasons.append("EXECUTION_BINDING_AUTH_MISMATCH:project_path")
     if str(target_object_ref or "") != str(binding.get("model_ref") or ""):
         reasons.append("EXECUTION_MODEL_REF_MISMATCH")
     if str(target_object_version or "") != str(binding.get("model_version") or ""):

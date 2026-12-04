@@ -30,6 +30,17 @@ def _project_file(project_path: Path, reference: Any) -> Path:
     return resolved
 
 
+def _same_path(left: Any, right: Any) -> bool:
+    if not left or not right:
+        return False
+    try:
+        left_path = os.path.normcase(str(Path(str(left)).expanduser().resolve()))
+        right_path = os.path.normcase(str(Path(str(right)).expanduser().resolve()))
+        return left_path == right_path
+    except OSError:
+        return False
+
+
 def _canonical_hash(value: Any) -> str:
     raw = json.dumps(
         value,
@@ -155,7 +166,7 @@ def issue(
         if "EXECUTION_AUTHORIZATION_EXPIRED" in str(exc):
             raise
         raise ValueError("EXECUTION_AUTHORIZATION_EXPIRY_INVALID") from exc
-    if Path(str(auth["project_path"])).resolve() != project_path:
+    if not _same_path(auth["project_path"], project_path):
         raise ValueError("EXECUTION_PROJECT_MISMATCH")
     for label, ref_key, hash_key in (
         ("MODEL", "model_ref", "model_hash"),

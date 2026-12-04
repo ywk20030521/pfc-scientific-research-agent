@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 691,
-  "sha256": "sha256:769fbbdd01633f7af9769c0ef15558332964fb2c1a7277d9b97ad35ec071c6ef",
+  "sha256": "sha256:fe69bb1d312b051fec3130611dfc123a46fc2e9540ad446a8999835c93d1f265",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -13,8 +13,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 13945,
-      "sha256": "93fbc231aae61172b4ead018f7cfdcc67a66953ee2f2f2df3a9c2982b4b00db3"
+      "size_bytes": 14231,
+      "sha256": "376c519b43130bad6cc7eccf8d760a48da42d3d968d14973102fafc00746b28f"
     },
     {
       "path": "LICENSE",
@@ -328,8 +328,8 @@
     },
     {
       "path": "scripts/issue_execution_credential.py",
-      "size_bytes": 13845,
-      "sha256": "3d12ca15d5a616022f94fa60bb17ad35c67b870cf110d81f543af75ebbb1d41a"
+      "size_bytes": 14193,
+      "sha256": "b15383f334bdcb151f2388c207a6c295a7b304071c9ffcd97c319a16c4c35552"
     },
     {
       "path": "scripts/mcp_config.py",
@@ -983,8 +983,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/execution_authorization.py",
-      "size_bytes": 13476,
-      "sha256": "09ad15f611863a6423ff709d00a9c3d268fce64d825f4a3046b3fd4ce751bff3"
+      "size_bytes": 13717,
+      "sha256": "af22be17a297d21da90dabcb4d0cb1228b543793b46a5b544a8c849b303a3d98"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/feedback.py",
