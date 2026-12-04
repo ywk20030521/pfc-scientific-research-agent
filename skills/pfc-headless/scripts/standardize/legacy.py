@@ -17,6 +17,8 @@ from typing import Any, Iterable
 
 import numpy as np
 
+from capture_preflight import validate_static_topology
+
 
 class LegacyDataError(RuntimeError):
     pass
@@ -437,34 +439,24 @@ def load_legacy_case(case_dir: Path, *, fast_reader: bool = False, columnar: boo
     balls = _static_balls(static)
     walls = _static_walls(static)
     dimension = infer_dimension(static, balls, walls)
+    topology = validate_static_topology(
+        {
+            "dimension": dimension,
+            "balls": {"count": len(balls), "balls": balls},
+            "walls": {"count": len(walls), "walls": walls},
+        }
+    )
+    if topology["status"] != "PASS":
+        raise LegacyDataError(
+            "STATIC_TOPOLOGY_INVALID:"
+            + json.dumps(topology["errors"], ensure_ascii=False)
+        )
     static_vertex_owners: dict[int, set[int]] = {}
     static_wall_ids: set[int] = set()
     for wall in walls:
         wall_id = int(wall["id"])
         static_wall_ids.add(wall_id)
-        vertex_ids = [int(vertex["id"]) for vertex in wall["vertices"]]
-        if len(set(vertex_ids)) != len(vertex_ids):
-            raise LegacyDataError(
-                f"Wall {wall_id} contains duplicate vertex IDs in static.json"
-            )
-        vertex_set = set(vertex_ids)
-        facet_vertex_ids: set[int] = set()
-        for facet in wall["facets"]:
-            facet_ids = [int(value) for value in facet["vertex_ids"]]
-            if (
-                len(facet_ids) != 3
-                or len(set(facet_ids)) != 3
-                or not set(facet_ids) <= vertex_set
-            ):
-                raise LegacyDataError(
-                    f"Wall {wall_id} facet {facet['id']} has invalid vertex topology"
-                )
-            facet_vertex_ids.update(facet_ids)
-        if wall["facets"] and facet_vertex_ids != vertex_set:
-            raise LegacyDataError(
-                f"Wall {wall_id} facet vertices do not cover its vertex set"
-            )
-        for vertex_id in vertex_set:
+        for vertex_id in {int(vertex["id"]) for vertex in wall["vertices"]}:
             static_vertex_owners.setdefault(vertex_id, set()).add(wall_id)
     result_path = case_dir / "data" / "metadata" / "result.json"
     validation_path = case_dir / "data" / "metadata" / "validation.json"

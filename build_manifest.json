@@ -4,17 +4,17 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 689,
-  "sha256": "sha256:ad87fc84e9400571f84c75d89391b660f21b7bd3dfa3dfab153a340d968a8ab8",
+  "sha256": "sha256:530d4114b83a925657db1baf2de89bb9ae2afc1a5f2243e9470f1f7389b7e134",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
       "size_bytes": 1924,
-      "sha256": "86bf35e97e4bb367cd11882784228591d45217d0480d9b9a99ba143b4fccd338"
+      "sha256": "c188c0a5b3ea7ce7db753675ed2a06742c42e7f19e752a87f1753e571d3fe545"
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 11737,
-      "sha256": "2626027debf859bd2061d69b472600746d8ac2c8f45fed06fd2568407f25f8f8"
+      "size_bytes": 12459,
+      "sha256": "7df92a29618796f1084e7c6d1dba04a68473750e9ffba1b72903dcad5d8a3e19"
     },
     {
       "path": "LICENSE",
@@ -24,7 +24,7 @@
     {
       "path": "README.md",
       "size_bytes": 20160,
-      "sha256": "2c515b06c93cc83572303887cb62921d1ec0e334fd5249bc9510b7afa357f20e"
+      "sha256": "c13e37690089ff96f82ca3b3b1ca9fcaa7bb92056b9ac8a97b751906cdcdeec6"
     },
     {
       "path": "SKILL.md",
@@ -244,7 +244,7 @@
     {
       "path": "plugin.json",
       "size_bytes": 2045,
-      "sha256": "67ed700df66a91629bead7aafe02b7e6919874452ca36a66dcd5297aaaf7ffe2"
+      "sha256": "deed5f564bbc7f518f082d55b83c02d43af8420a404175a7a97b1d849d82be8f"
     },
     {
       "path": "plugin.yaml",
@@ -1118,13 +1118,13 @@
     },
     {
       "path": "skills/pfc-headless/scripts/standardize/converter.py",
-      "size_bytes": 63302,
-      "sha256": "7c2787c82bd0e4eae7b1f0a20b1e50c9032ae263471200286195a68818f8f996"
+      "size_bytes": 64255,
+      "sha256": "3eca14819c9282b5b029e84a8fa05148a106898d98716f75f3117b0a0001f36e"
     },
     {
       "path": "skills/pfc-headless/scripts/standardize/legacy.py",
-      "size_bytes": 28490,
-      "sha256": "7603933664b2469535846d5c0a3d2fe5e3adf21df5b08eb51840baec1a8f7581"
+      "size_bytes": 28010,
+      "sha256": "7dac8ba6bf50c8783521c51ee2aea8f43a5ddd8b7d9a20c8808dc0d0f97775c0"
     },
     {
       "path": "skills/pfc-headless/scripts/start-bridge.ps1",
@@ -3439,7 +3439,7 @@
     {
       "path": "version_matrix.json",
       "size_bytes": 1216,
-      "sha256": "fd4de8dd86233eef831aca2dd8e87588de2d2a6994d23ff76dcc8cc36e7d0df4"
+      "sha256": "678e5d0bd47795989fd3ed6a3b405da5626822a529c951711ef1c29aa0d0c2e9"
     },
     {
       "path": "workflow/research_workflow.yaml",

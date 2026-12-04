@@ -13,6 +13,7 @@ from typing import Any, Iterable
 
 import numpy as np
 
+from capture_preflight import validate_static_topology
 from schema import (
     SCHEMA_VERSION,
     make_case,
@@ -1301,6 +1302,22 @@ def standardize_experiment(
     validation_checks = []
     for case, conversion in zip(case_records, conversion_records):
         arrays_path = output_root / case["arrays_path"]
+        case_static = json.loads(
+            (arrays_path.parent / "static.json").read_text(encoding="utf-8")
+        )
+        topology = validate_static_topology(
+            {
+                "dimension": case_static["dimension"],
+                "balls": {
+                    "count": len(case_static["balls"]),
+                    "balls": case_static["balls"],
+                },
+                "walls": {
+                    "count": len(case_static["walls"]),
+                    "walls": case_static["walls"],
+                },
+            }
+        )
         with np.load(arrays_path, allow_pickle=False) as arrays:
             frame_count = int(case["frame_count"])
             checks = {
@@ -1320,6 +1337,9 @@ def standardize_experiment(
                 ),
                 "real_pfc_boundary": case["provenance"]["source"]
                 in {"REAL_PFC", "CONFIG"},
+                "wall_topology_contract": topology["status"] == "PASS",
+                "wall_facet_count_matches": len(arrays["wall_facet_id"])
+                == topology["wall_facet_count"],
             }
             validation_checks.append(
                 {
@@ -1329,6 +1349,8 @@ def standardize_experiment(
                     "frame_count": frame_count,
                     "ball_observations": int(len(arrays["ball_id"])),
                     "wall_observations": int(len(arrays["wall_id"])),
+                    "wall_facet_count": int(len(arrays["wall_facet_id"])),
+                    "wall_topology_errors": topology["errors"],
                 }
             )
     validation_report = {

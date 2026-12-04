@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.5 - 2026-12-04
+
+- Made wall-topology validation fail closed across the complete standardized
+  pipeline, not only in the capture preflight. Offline conversion now reuses
+  the same topology contract for every case and independently validates the
+  emitted `static.json` in `validation_report.json`.
+- PFC3D wall geometry with duplicated cross-Wall vertices or missing facets is
+  rejected even when `wall_vertices.csv` explicitly declares `wall_id`, closing
+  the path that previously produced `validation=PASS` for malformed geometry.
+- Added regression coverage for the explicit-`wall_id` bypass, valid explicit
+  ownership, output-contract checks, and full standardization of a legitimate
+  two-platen fixture.
+
 ## 1.2.4 - 2026-12-03
 
 - Added a signed `workflow_decide` path and `decision_cli.py` for proposing,
