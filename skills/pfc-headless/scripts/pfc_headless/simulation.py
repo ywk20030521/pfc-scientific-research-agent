@@ -18,6 +18,11 @@ from .common import (
     validate_id,
 )
 from .instance import load_instance, verified_instance_identity
+from .model_build import (
+    ModelBuildError,
+    apply_compiled_build,
+    compile_spec,
+)
 from .preflight import preflight_config
 from .mcp_evidence import (
     EXECUTION_TOOLS,
@@ -99,6 +104,8 @@ def prepare_project_case(
     instance_id: str,
     collection_plan: dict[str, Any] | None = None,
     feedback_id: str | None = None,
+    build_spec: dict[str, Any] | None = None,
+    allow_freeform_model: bool = False,
 ) -> dict[str, Any]:
     instance = load_instance(project, instance_id)
     if instance.get("state") != "READY":
@@ -109,6 +116,23 @@ def prepare_project_case(
     from .common import read_json as _read_json
     _case = project.get_case(case_id)
     _cfg = _read_json(project.root / _case["config_path"])
+    compiled: dict[str, Any] | None = None
+    if build_spec is not None:
+        try:
+            compiled = compile_spec(build_spec)
+        except ModelBuildError as exc:
+            raise HeadlessError(str(exc)) from exc
+        _cfg = apply_compiled_build(_cfg, compiled)
+    elif (
+        not bool(_cfg.get("restore_initial", False))
+        and not allow_freeform_model
+    ):
+        raise HeadlessError(
+            "MODEL_BUILD_SPEC_REQUIRED: formal Runs must supply build_spec "
+            "(recipe_id='bonded_specimen') or set restore_initial; pass "
+            "parameters.allow_freeform_model=true only for a reviewed legacy "
+            "script"
+        )
     _preflight = preflight_config(_cfg)
     created = project.new_run(
         case_id,
@@ -118,6 +142,8 @@ def prepare_project_case(
         instance_id=instance_id,
         collection_plan=collection_plan,
         feedback_id=feedback_id,
+        build_patch=compiled["config_patch"] if compiled else None,
+        build_manifest=compiled["manifest"] if compiled else None,
     )
     project.update_run(
         str(created["record"]["run_id"]),

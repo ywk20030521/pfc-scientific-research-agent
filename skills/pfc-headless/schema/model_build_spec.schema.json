@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/pfc-headless/model_build_spec.schema.json",
+  "title": "PFC Model Build Spec",
+  "type": "object",
+  "required": [
+    "spec_version",
+    "recipe_id",
+    "dimension",
+    "geometry",
+    "particles",
+    "contact_model",
+    "loading",
+    "solve",
+    "sampling",
+    "seed"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "spec_version": {"const": "1.0.0"},
+    "recipe_id": {"const": "bonded_specimen"},
+    "dimension": {"const": 3},
+    "seed": {"type": "integer", "minimum": 0},
+    "geometry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["shape", "radius_m", "height_m"],
+          "additionalProperties": false,
+          "properties": {
+            "shape": {"const": "cylinder"},
+            "radius_m": {"type": "number", "minimum": 0},
+            "height_m": {"type": "number", "minimum": 0}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["shape", "width_m", "depth_m", "height_m"],
+          "additionalProperties": false,
+          "properties": {
+            "shape": {"const": "box"},
+            "width_m": {"type": "number", "minimum": 0},
+            "depth_m": {"type": "number", "minimum": 0},
+            "height_m": {"type": "number", "minimum": 0}
+          }
+        }
+      ]
+    },
+    "particles": {
+      "type": "object",
+      "required": ["radius_m", "density_kg_m3", "damping"],
+      "additionalProperties": false,
+      "properties": {
+        "radius_m": {"type": "number", "minimum": 0},
+        "density_kg_m3": {"type": "number", "minimum": 0},
+        "damping": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "contact_model": {
+      "type": "object",
+      "required": ["type", "emod_pa", "kratio", "friction"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"enum": ["linearpbond", "linear"]},
+        "emod_pa": {"type": "number", "minimum": 0},
+        "kratio": {"type": "number", "minimum": 0},
+        "friction": {"type": "number", "minimum": 0, "maximum": 1},
+        "pb_tensile_pa": {"type": "number", "minimum": 0},
+        "pb_cohesion_pa": {"type": "number", "minimum": 0},
+        "pb_friction_deg": {"type": "number", "minimum": 0, "maximum": 90}
+      }
+    },
+    "loading": {
+      "type": "object",
+      "required": ["axis", "target_strain", "duration_s"],
+      "additionalProperties": false,
+      "properties": {
+        "axis": {"type": "string"},
+        "target_strain": {"type": "number", "minimum": 0},
+        "duration_s": {"type": "number", "minimum": 0}
+      }
+    },
+    "solve": {
+      "type": "object",
+      "required": ["settle_cycles", "segment_cycles", "max_segments"],
+      "additionalProperties": false,
+      "properties": {
+        "settle_cycles": {"type": "integer", "minimum": 0},
+        "segment_cycles": {"type": "integer", "minimum": 1},
+        "max_segments": {"type": "integer", "minimum": 1}
+      }
+    },
+    "sampling": {
+      "type": "object",
+      "required": ["interval_cycles", "capture_contacts", "fracture_observer"],
+      "additionalProperties": false,
+      "properties": {
+        "interval_cycles": {"type": "integer", "minimum": 1},
+        "capture_contacts": {"type": "boolean"},
+        "fracture_observer": {"type": "boolean"}
+      }
+    }
+  }
+}

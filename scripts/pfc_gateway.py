@@ -595,6 +595,17 @@ TOOLS: list[dict[str, Any]] = [
         ),
     },
     {
+        "name": "hl_compile_model",
+        "description": "Compile a ModelBuildSpec into deterministic PFC commands without executing PFC.",
+        "inputSchema": _object_schema(
+            {
+                "spec": {"type": "object"},
+                "output": {"type": "string"},
+            },
+            ["spec"],
+        ),
+    },
+    {
         "name": "hl_prepare_run",
         "description": "Prepare an immutable PFC Run inside the confirmed project boundary.",
         "inputSchema": _object_schema(
@@ -606,6 +617,7 @@ TOOLS: list[dict[str, Any]] = [
                 "run_id": {"type": "string"},
                 "instance_id": {"type": "string"},
                 "parameters": {"type": "object"},
+                "build_spec": {"type": "object"},
                 "authorization_credential": {"type": "string"},
             },
             [
@@ -877,6 +889,7 @@ class Gateway:
             "workflow_reconcile": self.workflow_reconcile,
             "execution_credential_issue": self.execution_credential_issue,
             "hl_prepare_run": self.hl_prepare_run,
+            "hl_compile_model": self.hl_compile_model,
             "hl_execute_run": self.hl_execute_run,
             "hl_run_status": self.hl_run_status,
             "hl_finalize_run": self.hl_finalize_run,
@@ -2089,6 +2102,20 @@ class Gateway:
             cli.extend([flag, str(value)])
         return _run_script(SCRIPTS / "hl_gateway_adapter.py", cli)
 
+    def hl_compile_model(self, args: dict[str, Any]) -> dict[str, Any]:
+        cli = [
+            "compile",
+            "--spec",
+            json.dumps(args["spec"], ensure_ascii=False, sort_keys=True),
+        ]
+        if args.get("output"):
+            cli.extend(["--output", str(args["output"])])
+        return _run_script(
+            SCRIPTS / "hl_gateway_adapter.py",
+            cli,
+            timeout=60,
+        )
+
     def hl_prepare_run(self, args: dict[str, Any]) -> dict[str, Any]:
         return self._run_formal_operation(
             args,
@@ -2102,6 +2129,7 @@ class Gateway:
                 "run_id": "--run-id",
                 "instance_id": "--instance-id",
                 "parameters": "--parameters",
+                "build_spec": "--build-spec",
                 "authorization_credential": "--authorization-credential",
             }),
         )

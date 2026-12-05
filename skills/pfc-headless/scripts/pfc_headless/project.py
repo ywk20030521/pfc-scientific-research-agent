@@ -227,6 +227,8 @@ class Project:
         instance_id: str | None = None,
         collection_plan: dict[str, Any] | None = None,
         feedback_id: str | None = None,
+        build_patch: dict[str, Any] | None = None,
+        build_manifest: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         case = self.get_case(case_id)
         run_id = validate_id(run_id or new_id("run"), "run_id")
@@ -246,6 +248,9 @@ class Project:
             rendered = substitute_parameters(
                 copy.deepcopy(raw_config), effective_parameters
             )
+            if build_patch is not None:
+                rendered.update(build_patch)
+                rendered["build_provenance"] = build_manifest
             effective_sampling = {
                 **case.get("data_collection_config", {}),
                 **(sampling or {}),
@@ -270,6 +275,7 @@ class Project:
                 "run_id": run_id,
                 "parameters": effective_parameters,
                 "source_case_config": case["config_path"],
+                "build_provenance": build_manifest,
             }
             config_snapshot = input_root / "config.json"
             atomic_write_text(
@@ -285,6 +291,27 @@ class Project:
                     "sha256": sha256_file(config_snapshot),
                 }
             ]
+            if build_manifest is not None:
+                build_snapshot = input_root / "build_manifest.json"
+                atomic_write_text(
+                    build_snapshot,
+                    json.dumps(
+                        build_manifest,
+                        ensure_ascii=False,
+                        indent=2,
+                        allow_nan=False,
+                    )
+                    + "\n",
+                )
+                snapshots.append(
+                    {
+                        "kind": "build_manifest",
+                        "source": "build_spec",
+                        "snapshot": build_snapshot.name,
+                        "size_bytes": build_snapshot.stat().st_size,
+                        "sha256": sha256_file(build_snapshot),
+                    }
+                )
             for kind, value in (
                 ("model", case.get("model_path")),
                 ("script", case.get("script_path")),
@@ -338,6 +365,7 @@ class Project:
                     "parameters": effective_parameters,
                     "data_collection_config": effective_sampling,
                     "collection_plan": effective_plan,
+                    "build_provenance": build_manifest,
                     "missing_inputs": [],
                     "files": snapshots,
                     "created_utc": utc_now(),
@@ -357,6 +385,7 @@ class Project:
                     "execution_nonce": new_id("exec"),
                     "collection_plan": effective_plan,
                     "feedback_id": feedback_id,
+                    "build_provenance": build_manifest,
                     "preflight": rendered.get("preflight") or {"status": "NOT_RUN"},
                 }
             )

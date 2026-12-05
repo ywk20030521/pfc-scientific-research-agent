@@ -23,6 +23,7 @@ sys.path.insert(0, str(HEADLESS_SCRIPTS))
 from pfc_headless.common import read_json  # noqa: E402
 from pfc_headless.mcp_evidence import EVIDENCE_SCHEMA_VERSION  # noqa: E402
 from pfc_headless.execution_authorization import execution_dispatch  # noqa: E402
+from pfc_headless.model_build import compile_spec  # noqa: E402
 from pfc_headless.policy_authorization import policy_dispatch  # noqa: E402
 from pfc_headless.project import Project  # noqa: E402
 from pfc_headless.runtime.itasca_mcp_execution import (  # noqa: E402
@@ -139,6 +140,11 @@ def prepare_run(args: argparse.Namespace) -> dict[str, Any]:
     parameters = json.loads(args.parameters or "{}")
     if not isinstance(parameters, dict):
         raise ValueError("--parameters must be a JSON object")
+    build_spec = None
+    if getattr(args, "build_spec", None):
+        build_spec = json.loads(args.build_spec)
+        if not isinstance(build_spec, dict):
+            raise ValueError("--build-spec must be a JSON object")
     operation = _operation_args(
         domain="run",
         command="prepare",
@@ -154,6 +160,8 @@ def prepare_run(args: argparse.Namespace) -> dict[str, Any]:
             run_id=args.run_id,
             parameters=parameters,
             instance_id=args.instance_id,
+            build_spec=build_spec,
+            allow_freeform_model=bool(parameters.get("allow_freeform_model", False)),
         )
 
     return execution_dispatch(args, execute)
@@ -320,6 +328,28 @@ def interrupt(args: argparse.Namespace) -> dict[str, Any]:
     return execution_dispatch(args, lambda: interrupt_operation(project, args.run_id))
 
 
+def compile_model(args: argparse.Namespace) -> dict[str, Any]:
+    """Compile a ModelBuildSpec without executing or preparing a Run."""
+    if args.spec_file:
+        spec = json.loads(Path(args.spec_file).read_text(encoding="utf-8"))
+    else:
+        spec = json.loads(args.spec or "{}")
+    if not isinstance(spec, dict):
+        raise ValueError("--spec must be a JSON object")
+    compiled = compile_spec(spec)
+    if args.output:
+        output = Path(args.output).resolve()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(
+            json.dumps(compiled, ensure_ascii=False, indent=2, allow_nan=False)
+            + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        compiled["output"] = str(output)
+    return compiled
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -330,7 +360,13 @@ def main() -> int:
     prepare.add_argument("--run-id", required=True)
     prepare.add_argument("--instance-id", required=True)
     prepare.add_argument("--parameters", default="{}")
+    prepare.add_argument("--build-spec")
     prepare.add_argument("--authorization-credential", required=True)
+
+    compile_parser = commands.add_parser("compile")
+    compile_parser.add_argument("--spec")
+    compile_parser.add_argument("--spec-file")
+    compile_parser.add_argument("--output")
 
     execute = commands.add_parser("execute")
     execute.add_argument("--project", required=True)
@@ -355,6 +391,7 @@ def main() -> int:
     args.domain = "run"
     handlers = {
         "prepare": prepare_run,
+        "compile": compile_model,
         "execute": execute_run,
         "status": run_status,
         "finalize": finalize,

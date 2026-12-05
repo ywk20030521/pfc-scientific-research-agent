@@ -19,6 +19,7 @@ SCHEMAS = {
     "manifest": "manifest.schema.json",
     "metadata": "metadata.schema.json",
     "feedback": "feedback.schema.json",
+    "model_build_spec": "model_build_spec.schema.json",
 }
 
 

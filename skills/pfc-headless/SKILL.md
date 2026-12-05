@@ -270,12 +270,16 @@ user's GUI.
 - [references/troubleshooting.md](references/troubleshooting.md)
 - [references/pfc3d9_command_pitfalls.md](references/pfc3d9_command_pitfalls.md) — live-verified PFC3D 9.0 command/API spellings (pb_fa vs pb_fric, ball radius attribute/Python setter, contact introspection, compact-and-cure specimen forming, large-strain/wall/ballarray differences). Read before authoring any PFC3D model command.
 
-For specimen generation, prefer `scripts/specimen_builder.py` — it emits the
-verified compact-and-cure command sequence (no radius inflation, walls matched
-to actual specimen extents, bonds installed on the settled contact network,
-quasi-static loading) instead of hand-authoring the fragile recipe that caused
-the L3 "slumped specimen / plate gap" anomaly. It produces a reviewable script
-+ manifest; it never executes PFC (execution stays with HL/itasca-mcp).
+For specimen generation, do not hand-author PFC commands. Supply a
+`ModelBuildSpec` to `hl_prepare_run` (`build_spec`) or inspect the compiled
+commands first with `hl_compile_model`. The compiler owns the verified
+compact-and-cure sequence (cubic packing, cylinder trim, matched platens,
+bonded contact network, segmented loading) and records the spec hash, recipe
+version and command hash in the Run. `scripts/specimen_builder.py` remains as
+a legacy review helper; its output is not a formal model source.
+
+See [references/model-build-spec.md](references/model-build-spec.md) for the
+schema, recipes and error taxonomy.
 
 ## Completion rule
 

@@ -1,0 +1,633 @@
+"""Deterministic ModelBuildSpec -> PFC command compiler.
+
+The operator (or Agent) supplies scientific decisions only.  This module owns
+the PFC command form, ordering and unit handling.  It never executes PFC and
+it never asks the caller to author a command.
+
+The first recipe is a PFC3D bonded specimen built with the verified
+compact-and-cure sequence:
+
+    cubic packing -> optional cylinder trim -> density/damp -> clean ->
+    matched top/bottom platens -> bond ball-ball contacts -> settle ->
+    velocity loading
+
+The cubic packing is deliberately deterministic.  It is not a calibrated
+geological fabric; recipes that need a target porosity belong in a separate,
+versioned recipe.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from typing import Any
+
+from .contracts import validate_document
+
+RECIPE_ID = "bonded_specimen"
+RECIPE_VERSION = "1.0.0"
+SPEC_VERSION = "1.0.0"
+ENGINE = "pfc3d"
+ENGINE_VERSION = "9.0"
+
+_GEOMETRY_CYLINDER_KEYS = {"shape", "radius_m", "height_m"}
+_GEOMETRY_BOX_KEYS = {"shape", "width_m", "depth_m", "height_m"}
+_PARTICLE_KEYS = {"radius_m", "density_kg_m3", "damping"}
+_CONTACT_KEYS = {
+    "type",
+    "emod_pa",
+    "kratio",
+    "friction",
+    "pb_tensile_pa",
+    "pb_cohesion_pa",
+    "pb_friction_deg",
+}
+_LOADING_KEYS = {"axis", "target_strain", "duration_s"}
+_SOLVE_KEYS = {"settle_cycles", "segment_cycles", "max_segments"}
+_SAMPLING_KEYS = {"interval_cycles", "capture_contacts", "fracture_observer"}
+_SPEC_KEYS = {
+    "spec_version",
+    "recipe_id",
+    "dimension",
+    "geometry",
+    "particles",
+    "contact_model",
+    "loading",
+    "solve",
+    "sampling",
+    "seed",
+}
+
+
+class ModelBuildError(RuntimeError):
+    """A scientific-input error that must be resolved before compilation."""
+
+    def __init__(self, code: str, message: str, details: Any = None):
+        super().__init__(f"{code}: {message}")
+        self.code = code
+        self.message = message
+        self.details = details
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "code": self.code,
+            "message": self.message,
+            "details": self.details,
+        }
+
+
+def _reject_unknown(
+    section: str, value: dict[str, Any], allowed: set[str]
+) -> None:
+    unknown = sorted(set(value) - allowed)
+    if unknown:
+        raise ModelBuildError(
+            "MODEL_SPEC_UNKNOWN_FIELD",
+            f"{section} contains unknown fields: {', '.join(unknown)}",
+            {"section": section, "unknown": unknown, "allowed": sorted(allowed)},
+        )
+
+
+def _number(
+    section: str,
+    key: str,
+    value: Any,
+    *,
+    minimum: float | None = None,
+    maximum: float | None = None,
+) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ModelBuildError(
+            "MODEL_SPEC_TYPE",
+            f"{section}.{key} must be a number",
+            {"section": section, "key": key},
+        )
+    result = float(value)
+    if not math.isfinite(result):
+        raise ModelBuildError(
+            "MODEL_SPEC_TYPE",
+            f"{section}.{key} must be finite",
+            {"section": section, "key": key},
+        )
+    if minimum is not None and result < minimum:
+        raise ModelBuildError(
+            "MODEL_SPEC_RANGE",
+            f"{section}.{key} must be >= {minimum}",
+            {"section": section, "key": key, "value": result, "minimum": minimum},
+        )
+    if maximum is not None and result > maximum:
+        raise ModelBuildError(
+            "MODEL_SPEC_RANGE",
+            f"{section}.{key} must be <= {maximum}",
+            {"section": section, "key": key, "value": result, "maximum": maximum},
+        )
+    return result
+
+
+def _integer(
+    section: str,
+    key: str,
+    value: Any,
+    *,
+    minimum: int = 0,
+    maximum: int | None = None,
+) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ModelBuildError(
+            "MODEL_SPEC_TYPE",
+            f"{section}.{key} must be an integer",
+            {"section": section, "key": key},
+        )
+    if value < minimum:
+        raise ModelBuildError(
+            "MODEL_SPEC_RANGE",
+            f"{section}.{key} must be >= {minimum}",
+            {"section": section, "key": key, "value": value, "minimum": minimum},
+        )
+    if maximum is not None and value > maximum:
+        raise ModelBuildError(
+            "MODEL_SPEC_RANGE",
+            f"{section}.{key} must be <= {maximum}",
+            {"section": section, "key": key, "value": value, "maximum": maximum},
+        )
+    return int(value)
+
+
+def _canonical_sha256(value: Any) -> str:
+    payload = json.dumps(
+        value,
+        ensure_ascii=True,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _geometry(spec: dict[str, Any], ball_radius: float) -> dict[str, Any]:
+    geometry = spec["geometry"]
+    if not isinstance(geometry, dict):
+        raise ModelBuildError("MODEL_SPEC_TYPE", "geometry must be an object")
+    shape = geometry.get("shape")
+    if shape == "cylinder":
+        _reject_unknown("geometry", geometry, _GEOMETRY_CYLINDER_KEYS)
+        radius = _number("geometry", "radius_m", geometry.get("radius_m"), minimum=0)
+        height = _number("geometry", "height_m", geometry.get("height_m"), minimum=0)
+        if radius < 5 * ball_radius:
+            raise ModelBuildError(
+                "MODEL_GEOMETRY_INVALID",
+                "radius_m must be at least 5 ball radii across",
+                {"radius_m": radius, "ball_radius_m": ball_radius},
+            )
+        if height < 4 * ball_radius:
+            raise ModelBuildError(
+                "MODEL_GEOMETRY_INVALID",
+                "height_m must be at least 2 ball diameters",
+                {"height_m": height, "ball_radius_m": ball_radius},
+            )
+        return {
+            "shape": "cylinder",
+            "radius_m": radius,
+            "height_m": height,
+            "x_half": radius,
+            "y_half": radius,
+            "box_count": (
+                math.floor((2 * radius) / (2 * ball_radius)) ** 2
+                * math.floor(height / (2 * ball_radius))
+            ),
+        }
+    if shape == "box":
+        _reject_unknown("geometry", geometry, _GEOMETRY_BOX_KEYS)
+        width = _number("geometry", "width_m", geometry.get("width_m"), minimum=0)
+        depth = _number("geometry", "depth_m", geometry.get("depth_m"), minimum=0)
+        height = _number("geometry", "height_m", geometry.get("height_m"), minimum=0)
+        for key, value in (("width_m", width), ("depth_m", depth), ("height_m", height)):
+            if value < 4 * ball_radius:
+                raise ModelBuildError(
+                    "MODEL_GEOMETRY_INVALID",
+                    f"{key} must be at least 2 ball diameters",
+                    {key: value, "ball_radius_m": ball_radius},
+                )
+        return {
+            "shape": "box",
+            "width_m": width,
+            "depth_m": depth,
+            "height_m": height,
+            "x_half": width / 2.0,
+            "y_half": depth / 2.0,
+            "box_count": (
+                math.floor(width / (2 * ball_radius))
+                * math.floor(depth / (2 * ball_radius))
+                * math.floor(height / (2 * ball_radius))
+            ),
+        }
+    raise ModelBuildError(
+        "MODEL_GEOMETRY_INVALID",
+        "geometry.shape must be 'cylinder' or 'box'",
+        {"shape": shape},
+    )
+
+
+def _contact_model(spec: dict[str, Any]) -> dict[str, Any]:
+    contact = spec["contact_model"]
+    if not isinstance(contact, dict):
+        raise ModelBuildError("MODEL_SPEC_TYPE", "contact_model must be an object")
+    _reject_unknown("contact_model", contact, _CONTACT_KEYS)
+    model_type = contact.get("type")
+    if model_type not in {"linearpbond", "linear"}:
+        raise ModelBuildError(
+            "MODEL_CONTACT_MODEL_INVALID",
+            "contact_model.type must be 'linearpbond' or 'linear'",
+            {"type": model_type},
+        )
+    emod = _number("contact_model", "emod_pa", contact.get("emod_pa"), minimum=0)
+    kratio = _number("contact_model", "kratio", contact.get("kratio"), minimum=0)
+    friction = _number(
+        "contact_model", "friction", contact.get("friction"), minimum=0, maximum=1
+    )
+    if emod <= 0 or kratio <= 0:
+        raise ModelBuildError(
+            "MODEL_CONTACT_MODEL_INVALID",
+            "emod_pa and kratio must be positive",
+        )
+    result: dict[str, Any] = {
+        "type": model_type,
+        "emod_pa": emod,
+        "kratio": kratio,
+        "friction": friction,
+    }
+    if model_type == "linearpbond":
+        result["pb_tensile_pa"] = _number(
+            "contact_model",
+            "pb_tensile_pa",
+            contact.get("pb_tensile_pa"),
+            minimum=0,
+        )
+        result["pb_cohesion_pa"] = _number(
+            "contact_model",
+            "pb_cohesion_pa",
+            contact.get("pb_cohesion_pa"),
+            minimum=0,
+        )
+        result["pb_friction_deg"] = _number(
+            "contact_model",
+            "pb_friction_deg",
+            contact.get("pb_friction_deg"),
+            minimum=0,
+            maximum=90,
+        )
+        if result["pb_tensile_pa"] <= 0:
+            raise ModelBuildError(
+                "MODEL_CONTACT_MODEL_INVALID",
+                "pb_tensile_pa must be positive for linearpbond",
+            )
+    return result
+
+
+def _loading(
+    spec: dict[str, Any], geometry: dict[str, Any]
+) -> dict[str, Any]:
+    loading = spec["loading"]
+    if not isinstance(loading, dict):
+        raise ModelBuildError("MODEL_SPEC_TYPE", "loading must be an object")
+    _reject_unknown("loading", loading, _LOADING_KEYS)
+    axis = loading.get("axis", "z")
+    if axis != "z":
+        raise ModelBuildError(
+            "MODEL_RECIPE_UNSUPPORTED_AXIS",
+            "recipe 1.0.0 builds the specimen axis along z; loading.axis must be 'z'",
+            {"axis": axis},
+        )
+    target_strain = _number(
+        "loading", "target_strain", loading.get("target_strain"), minimum=0
+    )
+    duration = _number(
+        "loading", "duration_s", loading.get("duration_s"), minimum=0
+    )
+    if target_strain <= 0 or duration <= 0:
+        raise ModelBuildError(
+            "MODEL_LOADING_INVALID",
+            "target_strain and duration_s must be positive",
+        )
+    height = float(geometry["height_m"])
+    velocity = target_strain * height / duration
+    return {
+        "axis": "z",
+        "target_strain": target_strain,
+        "duration_s": duration,
+        "top_velocity_m_s": velocity,
+        "strain_rate_per_s": target_strain / duration,
+    }
+
+
+def _solve(spec: dict[str, Any]) -> dict[str, Any]:
+    solve = spec["solve"]
+    if not isinstance(solve, dict):
+        raise ModelBuildError("MODEL_SPEC_TYPE", "solve must be an object")
+    _reject_unknown("solve", solve, _SOLVE_KEYS)
+    settle = _integer("solve", "settle_cycles", solve.get("settle_cycles", 1000))
+    segment = _integer(
+        "solve", "segment_cycles", solve.get("segment_cycles", 5000), minimum=1
+    )
+    maximum = _integer(
+        "solve", "max_segments", solve.get("max_segments", 10000), minimum=1
+    )
+    return {
+        "settle_cycles": settle,
+        "segment_cycles": segment,
+        "max_segments": maximum,
+    }
+
+
+def _sampling(spec: dict[str, Any], segment_cycles: int) -> dict[str, Any]:
+    sampling = spec["sampling"]
+    if not isinstance(sampling, dict):
+        raise ModelBuildError("MODEL_SPEC_TYPE", "sampling must be an object")
+    _reject_unknown("sampling", sampling, _SAMPLING_KEYS)
+    interval = _integer(
+        "sampling",
+        "interval_cycles",
+        sampling.get("interval_cycles", segment_cycles),
+        minimum=1,
+    )
+    capture_contacts = sampling.get("capture_contacts", False)
+    fracture_observer = sampling.get("fracture_observer", True)
+    if not isinstance(capture_contacts, bool):
+        raise ModelBuildError(
+            "MODEL_SPEC_TYPE", "sampling.capture_contacts must be boolean"
+        )
+    if not isinstance(fracture_observer, bool):
+        raise ModelBuildError(
+            "MODEL_SPEC_TYPE", "sampling.fracture_observer must be boolean"
+        )
+    return {
+        "interval_cycles": interval,
+        "capture_contacts": capture_contacts,
+        "fracture_observer": fracture_observer,
+    }
+
+
+def _commands(
+    geometry: dict[str, Any],
+    particles: dict[str, Any],
+    contact: dict[str, Any],
+    loading: dict[str, Any],
+    solve: dict[str, Any],
+    seed: int,
+) -> list[str]:
+    br = float(particles["radius_m"])
+    height = float(geometry["height_m"])
+    x_half = float(geometry["x_half"])
+    y_half = float(geometry["y_half"])
+    domain_x = 2.5 * x_half
+    domain_y = 2.5 * y_half
+
+    def vec(x: float, y: float, z: float) -> str:
+        return "(%g,%g,%g)" % (x, y, z)
+
+    commands = [
+        "model new",
+        "model domain extent %g %g %g %g %g %g"
+        % (-domain_x, domain_x, -domain_y, domain_y, -5 * br, height + 10 * br),
+        "model random %d" % seed,
+        "model large-strain on",
+        (
+            "contact cmat default model linearpbond method deformability "
+            "emod %g kratio %g property pb_ten %g pb_coh %g pb_fa %g fric %g "
+            "dp_nratio 0.7"
+            % (
+                contact["emod_pa"],
+                contact["kratio"],
+                contact["pb_tensile_pa"],
+                contact["pb_cohesion_pa"],
+                contact["pb_friction_deg"],
+                contact["friction"],
+            )
+        ),
+        "ball generate radius %g cubic box %g %g %g %g 0 %g"
+        % (br, -x_half, x_half, -y_half, y_half, height),
+    ]
+    if geometry["shape"] == "cylinder":
+        commands.append(
+            "ball delete range cylinder end-1 0 0 0 end-2 0 0 %g radius %g not"
+            % (height, x_half)
+        )
+    commands.extend(
+        [
+            "ball attribute density %g damp %g"
+            % (particles["density_kg_m3"], particles["damping"]),
+            "model clean",
+            (
+                "wall generate name 'bottom' polygon %s %s %s %s make-planar"
+                % (
+                    vec(-x_half, -y_half, 0.0),
+                    vec(x_half, -y_half, 0.0),
+                    vec(x_half, y_half, 0.0),
+                    vec(-x_half, y_half, 0.0),
+                )
+            ),
+            (
+                "wall generate name 'top' polygon %s %s %s %s make-planar"
+                % (
+                    vec(-x_half, -y_half, height),
+                    vec(-x_half, y_half, height),
+                    vec(x_half, y_half, height),
+                    vec(x_half, -y_half, height),
+                )
+            ),
+            "contact cmat apply",
+            "contact method bond gap 0.0 range contact type 'ball-ball'",
+            "cycle %d" % solve["settle_cycles"],
+            "wall attribute velocity (0,0,0) range name 'bottom'",
+            "wall attribute velocity-z -%g range name 'top'"
+            % loading["top_velocity_m_s"],
+        ]
+    )
+    return commands
+
+
+def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
+    """Compile a ModelBuildSpec into a run-config patch and audit manifest."""
+    if not isinstance(spec, dict):
+        raise ModelBuildError("MODEL_SPEC_TYPE", "build_spec must be an object")
+    _reject_unknown("build_spec", spec, _SPEC_KEYS)
+    try:
+        validate_document("model_build_spec", spec)
+    except Exception as exc:  # HeadlessError carries structural details
+        raise ModelBuildError("MODEL_SPEC_SCHEMA", str(exc)) from exc
+    if spec.get("spec_version") != SPEC_VERSION:
+        raise ModelBuildError(
+            "MODEL_SPEC_VERSION_UNSUPPORTED",
+            f"spec_version must be {SPEC_VERSION}",
+            {"spec_version": spec.get("spec_version")},
+        )
+    if spec.get("recipe_id") != RECIPE_ID:
+        raise ModelBuildError(
+            "MODEL_RECIPE_UNKNOWN",
+            f"recipe_id must be {RECIPE_ID}",
+            {"recipe_id": spec.get("recipe_id")},
+        )
+    if spec.get("dimension") != 3:
+        raise ModelBuildError(
+            "MODEL_RECIPE_UNSUPPORTED_DIMENSION",
+            "recipe 1.0.0 is PFC3D only; dimension must be 3",
+            {"dimension": spec.get("dimension")},
+        )
+    particles_in = spec["particles"]
+    if not isinstance(particles_in, dict):
+        raise ModelBuildError("MODEL_SPEC_TYPE", "particles must be an object")
+    _reject_unknown("particles", particles_in, _PARTICLE_KEYS)
+    ball_radius = _number(
+        "particles", "radius_m", particles_in.get("radius_m"), minimum=0
+    )
+    if ball_radius <= 0:
+        raise ModelBuildError(
+            "MODEL_PARTICLE_SIZE_INVALID", "particles.radius_m must be positive"
+        )
+    particles = {
+        "radius_m": ball_radius,
+        "density_kg_m3": _number(
+            "particles",
+            "density_kg_m3",
+            particles_in.get("density_kg_m3"),
+            minimum=0,
+        ),
+        "damping": _number(
+            "particles",
+            "damping",
+            particles_in.get("damping"),
+            minimum=0,
+            maximum=1,
+        ),
+    }
+    if particles["density_kg_m3"] <= 0:
+        raise ModelBuildError(
+            "MODEL_PARTICLE_SIZE_INVALID", "particles.density_kg_m3 must be positive"
+        )
+    geometry = _geometry(spec, ball_radius)
+    contact = _contact_model(spec)
+    loading = _loading(spec, geometry)
+    solve = _solve(spec)
+    sampling = _sampling(spec, solve["segment_cycles"])
+    if contact["type"] != "linearpbond" and sampling["fracture_observer"]:
+        raise ModelBuildError(
+            "MODEL_SAMPLING_INVALID",
+            "fracture_observer requires linearpbond; set it to false for linear",
+        )
+    seed = _integer("build_spec", "seed", spec.get("seed"))
+
+    commands = _commands(
+        geometry, particles, contact, loading, solve, seed
+    )
+    commands_sha = _canonical_sha256(commands)
+    spec_sha = _canonical_sha256(spec)
+    estimated_balls = int(geometry["box_count"])
+    if geometry["shape"] == "cylinder":
+        estimated_balls = int(round(estimated_balls * math.pi / 4.0))
+
+    warnings: list[str] = [
+        "cubic packing is deterministic but anisotropic; it is a mechanical "
+        "baseline, not a calibrated geological fabric",
+        "the recipe is command-form verified against PFC9 documentation; it is "
+        "not a scientific validation of the chosen parameters",
+    ]
+    if estimated_balls < 100:
+        warnings.append(
+            "estimated ball count < 100; the specimen may be too small to "
+            "represent a statistical material volume"
+        )
+    if estimated_balls > 200_000:
+        warnings.append(
+            "estimated ball count > 200000; use segment-boundary capture and "
+            "expect long solve times"
+        )
+    if loading["target_strain"] > 0.05:
+        warnings.append(
+            "target_strain > 0.05; verify that large-strain loading is intended"
+        )
+    if loading["top_velocity_m_s"] > 0.5:
+        warnings.append(
+            "top velocity > 0.5 m/s; this is likely dynamic rather than "
+            "quasi-static loading"
+        )
+    if sampling["interval_cycles"] < solve["segment_cycles"]:
+        warnings.append(
+            "sampling.interval_cycles is smaller than solve.segment_cycles; "
+            "the capture engine samples at segment boundaries, so the effective "
+            "interval is solve.segment_cycles"
+        )
+
+    config_patch = {
+        "setup": commands,
+        "solve": "model solve time %g" % loading["duration_s"],
+        "solve_segment_cycles": solve["segment_cycles"],
+        "solve_max_segments": solve["max_segments"],
+        "sample_mode": "cycle",
+        "sample_stride_cycles": max(
+            sampling["interval_cycles"], solve["segment_cycles"]
+        ),
+        "sample_interval": max(
+            sampling["interval_cycles"], solve["segment_cycles"]
+        ),
+        "capture_contacts": sampling["capture_contacts"],
+        "fracture_observer": sampling["fracture_observer"],
+        "capture_engine": "python",
+        "load_axis": "z",
+        "top_wall_id": None,
+        "bottom_wall_id": None,
+        "save": "model save 'final'",
+    }
+    manifest = {
+        "manifest_version": "1.0.0",
+        "status": "COMPILED",
+        "recipe_id": RECIPE_ID,
+        "recipe_version": RECIPE_VERSION,
+        "spec_version": SPEC_VERSION,
+        "engine": ENGINE,
+        "engine_version": ENGINE_VERSION,
+        "command_source": "itasca-pfc-9.0-command-docs",
+        "dimension": 3,
+        "spec_sha256": spec_sha,
+        "commands_sha256": commands_sha,
+        "command_count": len(commands),
+        "commands": commands,
+        "solve": config_patch["solve"],
+        "solve_segment_cycles": solve["segment_cycles"],
+        "estimated_ball_count": estimated_balls,
+        "geometry": {
+            key: geometry[key]
+            for key in geometry
+            if key not in {"box_count"}
+        },
+        "particles": particles,
+        "contact_model": contact,
+        "loading": loading,
+        "sampling": sampling,
+        "seed": seed,
+        "warnings": warnings,
+    }
+    return {
+        "status": "PASS",
+        "recipe_id": RECIPE_ID,
+        "recipe_version": RECIPE_VERSION,
+        "spec_sha256": spec_sha,
+        "commands_sha256": commands_sha,
+        "config_patch": config_patch,
+        "manifest": manifest,
+        "warnings": warnings,
+        "errors": [],
+    }
+
+
+def apply_compiled_build(
+    config: dict[str, Any], compiled: dict[str, Any]
+) -> dict[str, Any]:
+    """Return a copy of ``config`` with the compiled build applied."""
+    result = dict(config)
+    patch = compiled.get("config_patch")
+    if not isinstance(patch, dict):
+        raise ModelBuildError("MODEL_BUILD_COMPILE_FAILED", "missing config_patch")
+    result.update(patch)
+    result["build_provenance"] = compiled["manifest"]
+    return result

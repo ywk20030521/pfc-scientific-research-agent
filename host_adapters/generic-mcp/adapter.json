@@ -46,6 +46,7 @@
     "workflow_decide",
     "workflow_verify",
     "execution_credential_issue",
+    "hl_compile_model",
     "hl_prepare_run",
     "hl_execute_run",
     "hl_run_status",

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Added a deterministic `ModelBuildSpec` compiler for the `bonded_specimen`
+  recipe. `hl_compile_model` turns scientific parameters into a versioned PFC
+  command sequence without executing PFC; `hl_prepare_run` accepts
+  `build_spec` and records `spec_sha256`, `commands_sha256`, the recipe
+  version, warnings and the full command list in the Run and
+  `input/build_manifest.json`. Formal Runs without a build spec now fail with
+  `MODEL_BUILD_SPEC_REQUIRED` unless they restore an existing model or set the
+  diagnostic `allow_freeform_model` flag. The Agent no longer authors PFC
+  syntax for the supported specimen workflow.
 - Formal Runs now reject an empty model build before execution. A config must
   provide non-empty `setup`, `restore_initial: true`, or the explicit
   diagnostic flag `allow_empty_model`; a solve is required unless
