@@ -17,15 +17,15 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-DEFAULT_SERVER_COMMAND = ["uvx", "itasca-mcp@0.8.1"]
+DEFAULT_SERVER_COMMAND = ["uvx", "itasca-mcp@0.11.8"]
 
 
 def default_server_command() -> List[str]:
     """Return the upstream MCP command, allowing an operator override.
 
     Set PFC_ITASCA_MCP_COMMAND to a shell-like command line, e.g.
-    ``uvx itasca-mcp@0.11.8`` or an absolute path to an installed executable.
-    With no override the pinned stable 0.8.1 command is used.
+    ``uvx itasca-mcp@0.8.1`` or an absolute path to an installed executable.
+    With no override the tested 0.11.8 command is used.
     """
     override = os.environ.get("PFC_ITASCA_MCP_COMMAND")
     if not override:

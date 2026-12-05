@@ -57,13 +57,13 @@ uv sync                      # recommended: creates .venv from pyproject.toml
 python -m pip install "numpy>=2.0" "psutil>=7.0" "PyYAML>=6.0"
 ```
 
-The upstream MCP server defaults to the pinned stable `uvx itasca-mcp@0.8.1`.
+The upstream MCP server defaults to the tested `uvx itasca-mcp@0.11.8`.
 To run against another upstream version or an explicit executable, set
 `PFC_ITASCA_MCP_COMMAND` (shell-like, quoted arguments allowed), for example:
 
 ```bash
-export PFC_ITASCA_MCP_COMMAND="uvx itasca-mcp@0.11.8"
-# Windows PowerShell: $env:PFC_ITASCA_MCP_COMMAND = 'uvx itasca-mcp@0.11.8'
+export PFC_ITASCA_MCP_COMMAND="uvx itasca-mcp@0.8.1"
+# Windows PowerShell: $env:PFC_ITASCA_MCP_COMMAND = 'uvx itasca-mcp@0.8.1'
 ```
 
 An explicit `MCPStdioTransport(command=...)` still takes precedence.

@@ -12,7 +12,7 @@ Own the workflow from verified PFC Console discovery to an immutable,
 scientifically consumable experiment package. This Skill is the management
 layer; `itasca-mcp` and `itasca-mcp-bridge` remain the execution layer, while
 `pfc-scientific-visualization` owns analysis, charts, Viewer and publication.
-The upstream MCP command defaults to `uvx itasca-mcp@0.8.1`; operators may
+The upstream MCP command defaults to `uvx itasca-mcp@0.11.8`; operators may
 override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
 `MCPStdioTransport(command=...)` still takes precedence. Formal Runs append
 `--bridge-port` from the registered instance, so a second instance on another

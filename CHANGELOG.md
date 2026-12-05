@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The default upstream command is now `uvx itasca-mcp@0.11.8`, the tested
+  current surface (7 tools). 0.8.1 remains allowlisted in the frozen contract
+  and can be selected with `PFC_ITASCA_MCP_COMMAND`. Both versions pass the
+  runtime `tools/list` validation.
+- Corrected the itasca-mcp boundary reference: 0.8.1 exposes five
+  documentation tools (not four), 0.11.8 exposes two, and `_context` is
+  attached to execution responses only on 0.11.8 when Bridge context is
+  available.
 - Upstream `tools/call` replies are now unwrapped at the private gateway
   boundary. A business failure such as `{"ok": false, "error": {"code":
   "bridge_unavailable"}}` raises `UpstreamToolError` with the code and message

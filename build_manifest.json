@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 705,
-  "sha256": "sha256:f5f233d105316255d946eb555bbac0fa123bee24a5dbf1f12c618fc80ece93dc",
+  "sha256": "sha256:d1c3729e95ca9fc5099c34b3cd9a00dc00057ed84f6e7b1c576dd54609d85f70",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -18,8 +18,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 22521,
-      "sha256": "a0c902e80ea8697ec07de4875a9a58b553cb52b37e8e027b63992fe5ea6a811f"
+      "size_bytes": 23007,
+      "sha256": "a03d083c487ba0267e3a2f8a7c054ce4bcc94ee4938948fe54ca75d8d2e11413"
     },
     {
       "path": "LICENSE",
@@ -28,8 +28,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 25009,
-      "sha256": "3cbb256c5a9fddbdff553b26a8a74788864df3af34df772ec3c602b44d4e51c7"
+      "size_bytes": 25001,
+      "sha256": "9ee686e93a1ea4e914e6a39207d34d3f43e94bc08fa0e85d8b490d4e1361cf70"
     },
     {
       "path": "SKILL.md",
@@ -773,8 +773,8 @@
     },
     {
       "path": "skills/pfc-headless/SKILL.md",
-      "size_bytes": 15072,
-      "sha256": "2f0b2edd5a708cb859698abe4af344e929d3a8ab9f4c8ce87f7f77ab85575cbe"
+      "size_bytes": 15073,
+      "sha256": "73d406e28fa2db757a47c30fe2b41bf88e766f849825cab6f1907bbc50883531"
     },
     {
       "path": "skills/pfc-headless/agents/openai.yaml",
@@ -1103,8 +1103,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/runtime/itasca_mcp_execution.py",
-      "size_bytes": 14405,
-      "sha256": "2106ef68496d05c91e5cbf41e6dab11a63acbab7705abefd95815da54b53db9b"
+      "size_bytes": 14399,
+      "sha256": "ba1eebf48ef943fdebacbec4e0e787b9868fb39cde38a726787d852303d971ed"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/runtime/pfc_runtime_bootstrap.py",
@@ -1263,8 +1263,8 @@
     },
     {
       "path": "skills/pfc-interaction/references/itasca_mcp_boundary.md",
-      "size_bytes": 8299,
-      "sha256": "ca1ad9caf524dd86c06d1b52f1f4e55efe23b7d9634bd596691f91e5f7f34d39"
+      "size_bytes": 8636,
+      "sha256": "fa4529eb81eeac900b234d01f00462a6fb3dd6f26cb357194868615e0950af23"
     },
     {
       "path": "skills/pfc-interaction/references/performance_evaluation.md",

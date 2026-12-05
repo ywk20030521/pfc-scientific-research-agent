@@ -2,7 +2,7 @@
 
 ## 1. 稳定依赖面与变化面
 
-**稳定面（本机 0.8.1 与公开 main 均存在，可依赖）**：
+**稳定面（0.8.1 与 0.11.8 均存在，可依赖）**：
 
 | 工具 | 用途 | 关键参数 |
 |---|---|---|
@@ -12,7 +12,7 @@
 | `itasca_interrupt_task` | 请求中断任务 | task_id（中断≠暂停恢复） |
 | `itasca_list_tasks` | 任务历史 | skip_newest、limit(默认32) |
 
-**变化面（必须能力探测，不得写死）**：文档检索工具。本机 0.8.1 暴露 4 个（browse_commands / query_command / browse_reference / query_python_api）；公开 main 只注册 2 个（browse_doc / query_doc，用 `source` 参数选择 commands/python_api/fish/reference）。文档版本默认值也不同（0.8.1 为 7.0，main 为 9.0）。
+**变化面（必须能力探测，不得写死）**：文档检索工具。0.8.1 暴露 5 个（browse_commands / browse_python_api / browse_reference / query_command / query_python_api）；0.11.8（当前默认）只注册 2 个（browse_doc / query_doc，用 `source` 参数选择 commands/python_api/fish/reference）。文档版本默认值也不同（0.8.1 为 7.0，0.11.8 为 9.0）。
 
 **探测做法**：先查看宿主实际暴露的工具清单；调用时显式传 `version`，不依赖默认值；若工具名不符，按实际工具调整，不虚构调用。
 
@@ -23,7 +23,7 @@
 - FISH 定义块整块传入一个 `itasca.command` 字符串；
 - 长任务用 `execute_task`（可轮询/可中断），短查询用 `execute_code`；
 - 运行中可用 `execute_code` 在 cycle 间隙检查/调参，但修改是否安全必须结合具体模型验证；
-- **GUI 用户操作感知走独立的 `console_history` 端点**（0.6.17 实测，见 `examples/GUI_DYNAMIC_ACCEPTANCE.md`）：`POST /console_history {"limit":20}` → `data.entries[]`（`source=python` 用户输入 / `source=view` 视图与对话框）+ `cursor`/`has_more` + `state.unsaved`。**执行工具响应不再附加 `_context`**；旧版文档"响应附加 `_context`"的表述已过时。覆盖任何数据文件前必须拉取 `console_history` 并确认目标不在 `state.unsaved`。
+- **GUI 用户操作感知走独立的 `console_history` 端点**（0.6.17 实测，见 `examples/GUI_DYNAMIC_ACCEPTANCE.md`）：`POST /console_history {"limit":20}` → `data.entries[]`（`source=python` 用户输入 / `source=view` 视图与对话框）+ `cursor`/`has_more` + `state.unsaved`。**`_context` 取决于上游版本**：0.8.1 的执行工具响应不附加 `_context`；0.11.8 对 `execute_code`、`execute_task`、`check_task_status`、`interrupt_task`、`list_tasks` 附加 `_context`（Bridge 可用且存在新事件时），其中 `user_console` 是用户输入、`gui` 是视图/文件/对话框变化。它是交互上下文，不是任务结果；正式证据保留原始响应，存在时一并保存。覆盖任何数据文件前必须拉取 `console_history` 并确认目标不在 `state.unsaved`。
 
 **Console 模式下用户直接输入感知 = unsupported（源码级定论 0.6.11 + 实测 0.6.17）**：bridge 的 console 捕获器（`install_console_capture` / `install_view_tracking`）只在有 Qt 事件循环的 GUI 模式下安装；console 模式走阻塞泵，不安装任何捕获器。因此：
 
@@ -43,7 +43,7 @@
 
 ## 3.1 PoC 实测补充的 PFC2D 操作要点（2026-11-25，一手证据）
 
-1. **Domain 命令**：建立计算域用 `model domain extent -2 2 -2 2`（不是 `domain create`）；不确定时用 `itasca_query_command(query="domain create", software="pfc", version="9.0")` 查证，不猜命令。
+1. **Domain 命令**：建立计算域用 `model domain extent -2 2 -2 2`（不是 `domain create`）；不确定时用 `itasca_query_doc(software="pfc", query="domain create", version="9.0")` 查证，不猜命令。
 2. **2D/3D 坐标维度不同**：PFC2D 的 `ball create position=(x,y)` 是二维；PFC3D 才是三维。脚本跨维度复用时需注意。
 3. **球必须有质量才能 cycle**：创建球后需 `ball attribute density 2500 range id 1 2`，否则 `model cycle` 报 `zero inertial mass`。
 4. **ball 列表 API**：`itasca.ball.list()` 返回单个 Ball 对象（不可 `len()`），统计用 `len(list(itasca.ball.list()))`。
