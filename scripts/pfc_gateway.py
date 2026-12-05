@@ -740,10 +740,20 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "bridge_session",
-        "description": "Idempotent Bridge connect, single-session status query, or long-lived run watch.",
+        "description": "Idempotent Bridge connect, status query, foreground watch, or detached watch start/status/stop.",
         "inputSchema": _object_schema(
             {
-                "action": {"type": "string", "enum": ["connect", "status", "watch"]},
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "connect",
+                        "status",
+                        "watch",
+                        "watch_start",
+                        "watch_status",
+                        "watch_stop",
+                    ],
+                },
                 "project": {"type": "string"},
                 "run_id": {"type": "string"},
                 "instance_id": {"type": "string"},
@@ -2273,7 +2283,12 @@ class Gateway:
 
     def bridge_session(self, args: dict[str, Any]) -> dict[str, Any]:
         action = str(args.get("action", ""))
-        cli: list[str] = [action, "--project", str(args["project"])]
+        cli_action = {
+            "watch_start": "watch-start",
+            "watch_status": "watch-status",
+            "watch_stop": "watch-stop",
+        }.get(action, action)
+        cli: list[str] = [cli_action, "--project", str(args["project"])]
         if action == "connect":
             cli.extend([
                 "--instance-id", str(args.get("instance_id", "pfc3d_9001")),
@@ -2288,22 +2303,45 @@ class Gateway:
             cli.extend([
                 "--run-id", str(args["run_id"]),
                 "--instance-id", str(args.get("instance_id", "pfc3d_9001")),
-                "--evidence", str(args.get("evidence", "")),
-                "--output", str(args.get("output", "")),
                 "--timeout-s", str(args.get("timeout_s", 1800)),
                 "--interval-s", str(args.get("interval_s", 5)),
                 "--max-interval-s", str(args.get("max_interval_s", 30)),
             ])
+            if args.get("evidence"):
+                cli.extend(["--evidence", str(args["evidence"])])
+            if args.get("output"):
+                cli.extend(["--output", str(args["output"])])
             if args.get("task_id"):
                 cli.extend(["--task-id", str(args["task_id"])])
             if args.get("ensure"):
                 cli.append("--ensure")
+        elif action == "watch_start":
+            cli.extend([
+                "--run-id", str(args["run_id"]),
+                "--instance-id", str(args.get("instance_id", "pfc3d_9001")),
+                "--timeout-s", str(args.get("timeout_s", 1800)),
+                "--interval-s", str(args.get("interval_s", 5)),
+                "--max-interval-s", str(args.get("max_interval_s", 30)),
+            ])
+            if args.get("evidence"):
+                cli.extend(["--evidence", str(args["evidence"])])
+            if args.get("output"):
+                cli.extend(["--output", str(args["output"])])
+            if args.get("task_id"):
+                cli.extend(["--task-id", str(args["task_id"])])
+            if args.get("ensure"):
+                cli.append("--ensure")
+        elif action in {"watch_status", "watch_stop"}:
+            cli.extend(["--run-id", str(args["run_id"])])
         else:
             return {"status": "FAIL", "error": "UNKNOWN_BRIDGE_SESSION_ACTION"}
+        timeout = 60.0 if action in {"watch_start", "watch_status", "watch_stop"} else (
+            float(args.get("timeout_s", 1800)) + 180
+        )
         return _run_script(
             ROOT / "scripts" / "bridge_session.py",
             cli,
-            timeout=float(args.get("timeout_s", 1800)) + 180,
+            timeout=timeout,
         )
 
     def re_register(self, args: dict[str, Any]) -> dict[str, Any]:

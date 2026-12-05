@@ -125,7 +125,9 @@ def preflight_config(config: dict[str, Any]) -> dict[str, Any]:
             "mode": "time" if time_match else ("cycles" if cycles_match else "other"),
             "target_time": float(time_match.group(1)) if time_match else None,
             "target_cycles": int(cycles_match.group(1)) if cycles_match else None,
-            "segmented": bool(config.get("solve_segment_cycles", 0)),
+            "segmented": bool(
+                int(config.get("solve_segment_cycles", 5000) or 0)
+            ),
         }
         if time_match and not budget["segmented"]:
             warnings.append(

@@ -24,6 +24,7 @@ CAPTURE_CALLBACK = "_pfc_live_capture_cycle"
 CAPTURE_FRAME = "_pfc_live_capture_frame"
 CAPTURE_BOND = "_pfc_live_capture_bond"
 CAPTURE_POSITION = 49.5
+DEFAULT_SOLVE_SEGMENT_CYCLES = 5000
 COMMAND_TRACE_PATH: Path | None = None
 
 
@@ -246,6 +247,281 @@ def write_csv(path: Path, header: list[str], rows: list[list[Any]]) -> None:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(header)
         writer.writerows(rows)
+
+
+def append_csv(path: Path, rows: list[list[Any]]) -> None:
+    if not rows:
+        return
+    with path.open("a", encoding="utf-8", newline="") as handle:
+        csv.writer(handle, lineterminator="\n").writerows(rows)
+
+
+def _values(value: Any) -> list[float]:
+    try:
+        return [float(item) for item in value]
+    except TypeError:
+        return [float(value)]
+
+
+def _xyz(value: Any) -> list[float]:
+    values = _values(value)
+    if len(values) >= 3:
+        return values[:3]
+    if len(values) == 2:
+        return [values[0], values[1], 0.0]
+    if len(values) == 1:
+        return [values[0], 0.0, 0.0]
+    return [0.0, 0.0, 0.0]
+
+
+def _spin_xyz(value: Any) -> list[float]:
+    values = _values(value)
+    if len(values) >= 3:
+        return values[:3]
+    if len(values) == 1:
+        # PFC2D has a single out-of-plane angular velocity.
+        return [0.0, 0.0, values[0]]
+    if len(values) == 2:
+        return [0.0, 0.0, values[1]]
+    return [0.0, 0.0, 0.0]
+
+
+def _magnitude(value: Any) -> float:
+    values = _xyz(value)
+    return math.sqrt(sum(item * item for item in values))
+
+
+def _endpoint_type(piece: Any) -> str:
+    name = type(piece).__name__.lower()
+    if name == "ball":
+        return "ball"
+    if "wall" in name or "facet" in name:
+        return "facet"
+    return name
+
+
+def _endpoint_ball_id(piece: Any) -> int:
+    if _endpoint_type(piece) != "ball":
+        return -1
+    try:
+        return int(piece.id())
+    except (AttributeError, TypeError, ValueError):
+        return -1
+
+
+_PY_CAPTURE_STATE: dict[str, Any] = {}
+
+
+def adjust_platens_to_ball_extents(config: dict[str, Any]) -> dict[str, Any]:
+    """Place top/bottom platens on the actual particle envelope.
+
+    A cubic packing can end below the nominal box height by up to one ball
+    diameter.  Leaving the platen at the nominal height creates the BUG-005
+    gap (zero load).  This deterministic post-build step uses ballarray and
+    then re-applies the loading velocity so the requested strain remains
+    defined on the actual specimen height.
+    """
+    positions = itasca.ballarray.pos()
+    radii = _values(itasca.ballarray.radius())
+    if not radii:
+        raise RuntimeError("MODEL_BUILD_EMPTY: no balls to place platens against")
+    z_values = [_xyz(position)[2] for position in positions]
+    bottom = min(z - radius for z, radius in zip(z_values, radii))
+    top = max(z + radius for z, radius in zip(z_values, radii))
+    if top <= bottom:
+        raise RuntimeError("MODEL_BUILD_PLATEN_INVALID: non-positive specimen height")
+
+    for name, target in (("bottom", bottom), ("top", top)):
+        wall = itasca.wall.find(name)
+        if wall is None:
+            raise RuntimeError(f"MODEL_BUILD_WALL_MISSING: wall named {name!r}")
+        position = _xyz(wall.pos())
+        wall.set_pos([position[0], position[1], target])
+
+    loading = config.get("build_loading") or {}
+    strain = loading.get("target_strain")
+    duration = loading.get("duration_s")
+    if strain is not None and duration:
+        velocity = float(strain) * (top - bottom) / float(duration)
+        run_command(
+            f"wall attribute velocity-z -{velocity:g} range name 'top'",
+            label="build_reapply_loading_velocity",
+        )
+    return {
+        "bottom_z": bottom,
+        "top_z": top,
+        "actual_height_m": top - bottom,
+        "loading_velocity_m_s": (
+            float(strain) * (top - bottom) / float(duration)
+            if strain is not None and duration
+            else None
+        ),
+    }
+
+
+def init_python_capture(
+    run_dir: Path,
+    roles: dict[str, Any],
+    *,
+    capture_contacts: bool,
+    sample_mode: str,
+    sample_value: float,
+) -> None:
+    _PY_CAPTURE_STATE.clear()
+    _PY_CAPTURE_STATE.update(
+        {
+            "run_dir": run_dir,
+            "roles": roles,
+            "capture_contacts": capture_contacts,
+            "sample_mode": sample_mode,
+            "sample_value": sample_value,
+            "frames": 0,
+            "last_cycle": -1,
+            "last_time": -1.0,
+        }
+    )
+
+
+def _init_python_capture_fish_globals() -> None:
+    """Define the counters the fracture observer and result record expect."""
+    run_command(
+        """
+fish define _pfc_python_capture_globals
+  global _pfc_live_capture_enabled = true
+  global _pfc_live_capture_events = 0
+  global _pfc_live_capture_mode = 'cycle'
+  global _pfc_live_capture_value = 1.0
+  global _pfc_live_capture_frame_id = 0
+  global _pfc_live_capture_last_cycle = -1
+  global _pfc_live_capture_last_time = -1.0
+  global _pfc_live_capture_calls = 0
+end
+""",
+        label="install_python_capture_globals",
+    )
+    itasca.fish.call_function("_pfc_python_capture_globals")
+
+
+def capture_python_frame_if_due() -> None:
+    state = _PY_CAPTURE_STATE
+    if not state or int(state.get("frames", 0)) == 0:
+        capture_python_frame()
+        return
+    mode = str(state.get("sample_mode", "cycle"))
+    value = float(state.get("sample_value", 0.0) or 0.0)
+    if mode == "cycle":
+        due = int(itasca.cycle()) - int(state["last_cycle"]) >= value
+    elif mode == "time":
+        due = float(itasca.mech_age()) - float(state["last_time"]) >= value
+    else:
+        due = True
+    if due:
+        capture_python_frame()
+
+
+def _wall_position_and_force(wall_id: Any) -> tuple[list[float] | None, float | None]:
+    try:
+        wall = itasca.wall.find(int(wall_id))
+    except (TypeError, ValueError):
+        return None, None
+    if wall is None:
+        return None, None
+    return _xyz(wall.pos()), _magnitude(wall.force_contact())
+
+
+def capture_python_frame() -> None:
+    """Write one frame using ballarray, at a solve segment boundary.
+
+    Per-ball Python callbacks are avoided entirely: positions, radii, velocities
+    and spins arrive as NumPy arrays in one call.  Wall vertices are few and
+    still use object iteration.
+    """
+    state = _PY_CAPTURE_STATE
+    if not state:
+        raise RuntimeError("PYTHON_CAPTURE_NOT_INITIALIZED")
+    cycle = int(itasca.cycle())
+    mechanical_time = float(itasca.mech_age())
+    if (
+        state["frames"] > 0
+        and cycle <= int(state["last_cycle"])
+    ):
+        return
+    state["frames"] += 1
+    frame_id = int(state["frames"])
+    state["last_cycle"] = cycle
+    state["last_time"] = mechanical_time
+
+    run_dir = Path(state["run_dir"])
+    ids = [int(item) for item in _values(itasca.ballarray.ids())]
+    positions = itasca.ballarray.pos()
+    radii = _values(itasca.ballarray.radius())
+    velocities = itasca.ballarray.vel()
+    spins = itasca.ballarray.spin()
+    ball_rows: list[list[Any]] = []
+    for index, ball_id in enumerate(ids):
+        position = _xyz(positions[index])
+        velocity = _xyz(velocities[index])
+        spin = _spin_xyz(spins[index])
+        ball_rows.append(
+            [
+                frame_id,
+                ball_id,
+                *position,
+                radii[index],
+                *velocity,
+                *spin,
+            ]
+        )
+    append_csv(run_dir / "raw" / "ball_frames.csv", ball_rows)
+
+    wall_rows: list[list[Any]] = []
+    for vertex in itasca.wall.vertex.list():
+        position = _xyz(vertex.pos())
+        wall_rows.append(
+            [frame_id, int(vertex.id()), *position]
+        )
+    append_csv(run_dir / "raw" / "wall_vertices.csv", wall_rows)
+
+    if bool(state["capture_contacts"]):
+        contact_rows: list[list[Any]] = []
+        for contact in itasca.contact.list():
+            position = _xyz(contact.pos())
+            force = _xyz(contact.force_global())
+            end1 = contact.end1()
+            end2 = contact.end2()
+            contact_rows.append(
+                [
+                    frame_id,
+                    int(contact.id()),
+                    _endpoint_type(end1),
+                    _endpoint_ball_id(end1),
+                    _endpoint_type(end2),
+                    _endpoint_ball_id(end2),
+                    *position,
+                    *force,
+                    str(contact.model()),
+                ]
+            )
+        append_csv(run_dir / "raw" / "contact_frames.csv", contact_rows)
+
+    top_position, top_force = _wall_position_and_force(state["roles"].get("top"))
+    bottom_position, bottom_force = _wall_position_and_force(
+        state["roles"].get("bottom")
+    )
+    index_row = [
+        frame_id,
+        cycle,
+        mechanical_time,
+        len(ids),
+        *(top_position or ["", "", ""]),
+        *(bottom_position or ["", "", ""]),
+        "" if top_force is None else top_force,
+        "" if bottom_force is None else bottom_force,
+        state["frames"],
+        state["sample_mode"],
+        state["sample_value"],
+    ]
+    append_csv(run_dir / "raw" / "frame_index.csv", [index_row])
 
 
 def install_capture(
@@ -618,19 +894,31 @@ def publish_fractures_final(run_dir: Path) -> int:
     return len(rows)
 
 
-def solve_segmented(config: dict[str, Any], started: float) -> dict[str, Any]:
-    """Run the solve in bounded-cycle segments so the bridge stays responsive.
+def solve_segmented(
+    config: dict[str, Any],
+    started: float,
+    *,
+    on_segment: Any = None,
+) -> dict[str, Any]:
+    """Run a long solve in bounded-cycle segments.
 
-    A single ``model solve time T`` is submitted as one Itasca command; the
-    bridge's FISH callback interrupt can only run between commands, so a long
-    solve makes check_task_status/interrupt_task time out.  When
-    ``solve_segment_cycles`` is a positive integer, the solve command is
-    converted to repeated ``model solve cycles N`` steps.  Between steps the
-    engine returns to the bridge and can accept an interrupt.
+    A single ``model solve`` can run for hours; the bridge cannot service a
+    status or interrupt request until it returns.  This function splits the
+    two forms that can be split without changing their meaning:
 
-    The time target is parsed from the configured solve command (only the
-    ``model solve time <T>`` form is segmented).  Other solve forms are run
-    as-is and ``segmented=False`` is reported.
+    - ``model solve time T`` -> repeated ``model solve cycles N`` until T
+      seconds have accumulated during this solve;
+    - ``model solve cycles N`` -> repeated ``model solve cycles n`` until N
+      cycles have been taken.
+
+    Ratio-based solves are not split, because a ratio limit inside a segment
+    would stop early and change the requested equilibrium criterion.  When
+    ``solve_segment_cycles`` is absent the default is 5000 cycles; an explicit
+    ``0`` disables segmentation.
+
+    ``on_segment`` is called after each segment.  The Python capture engine
+    uses it to write a frame at a segment boundary instead of paying a FISH
+    callback on every cycle.
     """
     configured_solve = config.get("solve", [])
     if isinstance(configured_solve, str):
@@ -642,24 +930,33 @@ def solve_segmented(config: dict[str, Any], started: float) -> dict[str, Any]:
     else:
         raise ValueError("solve must be a string or a list of strings")
     solve_command = "\n".join(solve_commands).strip()
-    max_cycles = int(config.get("solve_segment_cycles", 0) or 0)
+    max_cycles = int(
+        config.get(
+            "solve_segment_cycles", DEFAULT_SOLVE_SEGMENT_CYCLES
+        )
+        or 0
+    )
     result: dict[str, Any] = {
         "segmented": False,
+        "mode": None,
         "segments": 0,
         "cycles": 0,
         "max_cycles_per_segment": max_cycles,
         "reason": None,
     }
-    match = re.match(r"^model\s+solve\s+time\s+([0-9.eE+-]+)\s*$", solve_command)
-    if max_cycles <= 0 or not match:
+    time_match = re.match(
+        r"^model\s+solve\s+time\s+([0-9.eE+-]+)\s*$", solve_command
+    )
+    cycles_match = re.match(
+        r"^model\s+solve\s+cycles\s+([0-9]+)\s*$", solve_command
+    )
+    if len(solve_commands) != 1 or max_cycles <= 0:
         result["reason"] = (
-            "solve_segment_cycles not set"
+            "solve is a command list"
+            if len(solve_commands) > 1
+            else "solve_segment_cycles explicitly disabled"
             if max_cycles <= 0
-            else (
-                "solve is a command list"
-                if len(solve_commands) > 1
-                else "solve command is not 'model solve time <T>'"
-            )
+            else "single solve command"
         )
         for index, command in enumerate(solve_commands):
             run_command(
@@ -671,31 +968,74 @@ def solve_segmented(config: dict[str, Any], started: float) -> dict[str, Any]:
                 ),
             )
         return result
+    if not time_match and not cycles_match:
+        result["reason"] = "solve command is not 'model solve time|cycles <value>'"
+        for index, command in enumerate(solve_commands):
+            run_command(command, label="solve_unsegmented")
+        return result
 
-    target_time = float(match.group(1))
-    initial = float(itasca.mech_age())
-    target = initial + target_time
-    result["segmented"] = True
-    result["target_mechanical_time"] = target
     max_segments = int(config.get("solve_max_segments", 10000) or 10000)
-    while float(itasca.mech_age()) < target - 1.0e-12:
-        if result["segments"] >= max_segments:
-            raise RuntimeError(
-                f"Segmented solve exceeded solve_max_segments={max_segments}: "
-                f"mechanical_time={itasca.mech_age()} target={target}. "
-                "Check timestep/parameter scaling."
+    result["segmented"] = True
+    result["max_segments"] = max_segments
+    if time_match:
+        result["mode"] = "time"
+        target_time = float(time_match.group(1))
+        initial = float(itasca.mech_age())
+        target = initial + target_time
+        result["requested_time"] = target_time
+        result["target_mechanical_time"] = target
+        while float(itasca.mech_age()) < target - 1.0e-12:
+            if result["segments"] >= max_segments:
+                raise RuntimeError(
+                    f"Segmented solve exceeded solve_max_segments={max_segments}: "
+                    f"mechanical_time={itasca.mech_age()} target={target}. "
+                    "Check timestep/parameter scaling."
+                )
+            before = int(itasca.cycle())
+            run_command(
+                f"model solve cycles {max_cycles}",
+                label="solve_segment",
             )
-        before = int(itasca.cycle())
-        run_command(
-            f"model solve cycles {max_cycles}",
-            label="solve_segment",
-        )
-        advanced = int(itasca.cycle()) - before
-        if advanced <= 0:
-            raise RuntimeError("Segmented solve made no cycle progress; refusing to spin.")
-        result["segments"] += 1
-        result["cycles"] += advanced
-        time.sleep(0.0)
+            advanced = int(itasca.cycle()) - before
+            if advanced <= 0:
+                raise RuntimeError(
+                    "Segmented solve made no cycle progress; refusing to spin."
+                )
+            result["segments"] += 1
+            result["cycles"] += advanced
+            if on_segment is not None:
+                on_segment(result)
+            time.sleep(0.0)
+    else:
+        result["mode"] = "cycles"
+        requested_cycles = int(cycles_match.group(1))
+        initial = int(itasca.cycle())
+        target = initial + requested_cycles
+        result["requested_cycles"] = requested_cycles
+        result["target_cycle"] = target
+        while int(itasca.cycle()) < target:
+            if result["segments"] >= max_segments:
+                raise RuntimeError(
+                    f"Segmented solve exceeded solve_max_segments={max_segments}: "
+                    f"cycle={itasca.cycle()} target={target}."
+                )
+            remaining = target - int(itasca.cycle())
+            step = min(max_cycles, max(1, remaining))
+            before = int(itasca.cycle())
+            run_command(
+                f"model solve cycles {step}",
+                label="solve_segment",
+            )
+            advanced = int(itasca.cycle()) - before
+            if advanced <= 0:
+                raise RuntimeError(
+                    "Segmented solve made no cycle progress; refusing to spin."
+                )
+            result["segments"] += 1
+            result["cycles"] += advanced
+            if on_segment is not None:
+                on_segment(result)
+            time.sleep(0.0)
     result["elapsed_seconds"] = time.perf_counter() - started
     return result
 
@@ -852,6 +1192,9 @@ def main() -> int:
         for index, command in enumerate(config.get("setup", [])):
             run_command(command, label="setup_%d" % index)
 
+        if bool(config.get("build_adjust_walls", False)):
+            result["build_adjustment"] = adjust_platens_to_ball_extents(config)
+
         result["pre_snapshot"] = snapshot()
         for key, expected in expected_initial.items():
             actual = result["pre_snapshot"][key]
@@ -906,20 +1249,49 @@ def main() -> int:
         if sample_value < 0:
             raise ValueError("sample_interval cannot be negative")
         capture_contacts = bool(config.get("capture_contacts", False))
-        install_capture(
-            run_dir,
-            stride_cycles,
-            roles,
-            sample_mode=sample_mode,
-            sample_value=sample_value,
-            capture_contacts=capture_contacts,
-        )
+        capture_engine = str(config.get("capture_engine", "fish")).lower()
+        if capture_engine not in {"fish", "python"}:
+            raise ValueError(f"Unsupported capture_engine: {capture_engine}")
+        if capture_engine == "python" and sample_mode == "event":
+            raise ValueError(
+                "capture_engine='python' does not support event sampling; "
+                "use 'fish' or sample_mode='cycle'"
+            )
+        if capture_engine == "python":
+            init_python_capture(
+                run_dir,
+                roles,
+                capture_contacts=capture_contacts,
+                sample_mode=sample_mode,
+                sample_value=sample_value,
+            )
+            _init_python_capture_fish_globals()
+        else:
+            install_capture(
+                run_dir,
+                stride_cycles,
+                roles,
+                sample_mode=sample_mode,
+                sample_value=sample_value,
+                capture_contacts=capture_contacts,
+            )
         if bool(config.get("fracture_observer", False)) or sample_mode == "event":
             install_fracture_observer(run_dir)
 
-        itasca.fish.call_function(CAPTURE_FRAME)
+        if capture_engine == "python":
+            capture_python_frame()
+        else:
+            itasca.fish.call_function(CAPTURE_FRAME)
         started = time.perf_counter()
-        segmentation = solve_segmented(config, started)
+        segmentation = solve_segmented(
+            config,
+            started,
+            on_segment=(
+                (lambda _result: capture_python_frame_if_due())
+                if capture_engine == "python"
+                else None
+            ),
+        )
         result["solve_segmentation"] = segmentation
         final_walls = read_wall_static()
         final_wall_count = int(itasca.wall.count())
@@ -987,7 +1359,9 @@ def main() -> int:
                     "MODEL_SOLVE_NO_PROGRESS: neither cycle nor mechanical "
                     "time advanced; the solve command did no work"
                 )
-        if int(itasca.fish.get("_pfc_live_capture_last_cycle")) < int(itasca.cycle()):
+        if capture_engine == "python":
+            capture_python_frame()
+        elif int(itasca.fish.get("_pfc_live_capture_last_cycle")) < int(itasca.cycle()):
             itasca.fish.call_function(CAPTURE_FRAME)
         stop_capture()
 
@@ -1007,9 +1381,18 @@ def main() -> int:
             run_command(config["save"], label="save")
             result["save_executed"] = True
 
-        calls = int(itasca.fish.get("_pfc_live_capture_calls"))
-        frames = int(itasca.fish.get("_pfc_live_capture_frame_id"))
-        events = int(itasca.fish.get("_pfc_live_capture_events"))
+        if capture_engine == "python":
+            calls = int(_PY_CAPTURE_STATE.get("frames", 0))
+            frames = int(_PY_CAPTURE_STATE.get("frames", 0))
+            events = int(
+                itasca.fish.get("_pfc_live_capture_events")
+                if itasca.fish.has("_pfc_live_capture_events")
+                else 0
+            )
+        else:
+            calls = int(itasca.fish.get("_pfc_live_capture_calls"))
+            frames = int(itasca.fish.get("_pfc_live_capture_frame_id"))
+            events = int(itasca.fish.get("_pfc_live_capture_events"))
         initial_time = float(result["pre_snapshot"]["mechanical_time_total"])
         final_time = float(result["post_snapshot"]["mechanical_time_total"])
         planned_status = dict(config.get("field_status_plan") or {})
@@ -1043,6 +1426,7 @@ def main() -> int:
             "sample_stride_cycles": stride_cycles,
             "sample_mode": sample_mode,
             "sample_value": sample_value,
+            "capture_engine": capture_engine,
             "sample_interval_mode": (
                 "Cycle-stride sampling"
                 if sample_mode == "cycle"

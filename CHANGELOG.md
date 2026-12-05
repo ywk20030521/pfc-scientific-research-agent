@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- Added a detached Bridge watch (`bridge_session` actions `watch_start`,
+  `watch_status`, `watch_stop`). The watcher holds one resident MCP session and
+  writes `metadata/bridge_watch.json`; status polling is a file read, so it no
+  longer blocks the gateway for the solve timeout or pays a new `uvx`
+  handshake per poll.
+- `solve_segment_cycles` now defaults to 5000 for both `model solve time T`
+  and `model solve cycles N`. Ratio-based solves remain unsplit because a
+  ratio limit inside a segment would change the criterion. The result records
+  `mode`, requested target and segment count.
+- Added `capture_engine: "python"`, which writes frames at solve-segment
+  boundaries with `itasca.ballarray` NumPy arrays instead of a per-cycle FISH
+  callback and per-ball object calls. The ModelBuildSpec compiler selects it.
+- The compiled specimen build now moves both platens onto the actual particle
+  envelope after setup and re-derives the loading velocity from the measured
+  height. This closes the cubic-packing plate gap (BUG-005) without a
+  hand-written Python snippet.
+- `run_case.py` now standardizes with `auto=True`, using the columnar path for
+  large captures instead of the legacy estimator.
+- Standardization entity-change reporting and file hashing were vectorized and
+  cached: per-frame ID sets now use NumPy set operations, and SHA-256 is reused
+  for an unchanged `(path, mtime, size)`.
 - Added a deterministic `ModelBuildSpec` compiler for the `bonded_specimen`
   recipe. `hl_compile_model` turns scientific parameters into a versioned PFC
   command sequence without executing PFC; `hl_prepare_run` accepts

@@ -348,6 +348,7 @@ def finalize_prepared_run(
             execution_mode="CONSOLE",
             pfc_version=pfc_version,
             export_npy=export_npy,
+            auto=True,
         )
         _progress(run_root, "standardization_finished")
         _json_dump(run_root / "console_run_result.json", result)

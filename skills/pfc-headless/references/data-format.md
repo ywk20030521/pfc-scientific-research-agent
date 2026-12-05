@@ -56,6 +56,12 @@ engine must contain at least one Ball, and after the solve cycle or mechanical
 time must advance; otherwise the Run fails with `MODEL_BUILD_EMPTY` or
 `MODEL_SOLVE_NO_PROGRESS` before any evidence is produced.
 
+Prefer `build_spec` over hand-authored `setup`; see
+[model-build-spec.md](model-build-spec.md). `capture_engine: "python"` samples
+at solve-segment boundaries using `itasca.ballarray`; `"fish"` keeps the
+per-cycle FISH callback. With the Python engine the effective sampling
+interval is `max(sample_interval, solve_segment_cycles)`.
+
 ## Output
 
 ```text

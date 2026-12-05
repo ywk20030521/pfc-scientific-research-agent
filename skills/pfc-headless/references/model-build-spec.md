@@ -75,9 +75,13 @@ derived from `target_strain * height_m / duration_s`; `duration_s` is the
 4. Cylinder only: `ball delete range cylinder ... not`.
 5. Density/damping, `model clean`.
 6. Two polygonal platens at `z=0` and `z=height_m`.
-7. `contact cmat apply`, `contact method bond gap 0.0` on ball-ball contacts.
-8. Settle cycles, bottom fixed, top velocity applied.
-9. `model solve time duration_s`, segmented by `solve.segment_cycles`.
+7. After setup, `build_adjust_walls` moves both platens onto the actual
+   particle envelope (`min(z-r)`, `max(z+r)`) and re-applies the loading
+   velocity from the measured height. This closes the cubic-packing plate gap
+   without a hand-written Python snippet.
+8. `contact cmat apply`, `contact method bond gap 0.0` on ball-ball contacts.
+9. Settle cycles, bottom fixed, top velocity applied.
+10. `model solve time duration_s`, segmented by `solve.segment_cycles`.
 
 Cubic packing is deterministic but anisotropic. It is a mechanical baseline,
 not a calibrated geological fabric. A target-porosity recipe must be a new

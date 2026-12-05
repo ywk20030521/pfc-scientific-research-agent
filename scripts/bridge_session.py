@@ -15,8 +15,10 @@ Method encoded here:
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -68,11 +70,80 @@ def _load_json(path: Path) -> dict[str, Any]:
 
 def _write_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(
         json.dumps(value, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
         newline="\n",
     )
+    os.replace(temporary, path)
+
+
+def _update_status(path: Path, **fields: Any) -> dict[str, Any]:
+    current: dict[str, Any] = {}
+    if path.is_file():
+        try:
+            current = _load_json(path)
+        except (OSError, json.JSONDecodeError):
+            current = {}
+    current.update(fields)
+    current["updated_utc"] = _now()
+    _write_json(path, current)
+    return current
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        process_query_limited_information = 0x1000
+        handle = ctypes.windll.kernel32.OpenProcess(
+            process_query_limited_information, False, int(pid)
+        )
+        if not handle:
+            return False
+        try:
+            exit_code = ctypes.c_ulong()
+            if not ctypes.windll.kernel32.GetExitCodeProcess(
+                handle, ctypes.byref(exit_code)
+            ):
+                return True
+            return exit_code.value == 259  # STILL_ACTIVE
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _terminate_pid(pid: int) -> bool:
+    if pid <= 0 or not _pid_alive(pid):
+        return False
+    if os.name == "nt":
+        process_terminate = 0x0001
+        handle = ctypes.windll.kernel32.OpenProcess(
+            process_terminate, False, int(pid)
+        )
+        if not handle:
+            return False
+        try:
+            return bool(ctypes.windll.kernel32.TerminateProcess(handle, 1))
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    try:
+        os.kill(int(pid), signal.SIGTERM)
+    except OSError:
+        return False
+    return True
+
+
+def _watch_paths(project: Path, run_id: str) -> tuple[Path, Path]:
+    metadata = project / "runs" / run_id / "metadata"
+    return metadata / "bridge_watch.json", metadata / "bridge_watch.log"
 
 
 def _last_json_object(text: str) -> dict[str, Any] | None:
@@ -332,6 +403,23 @@ def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
     instance_id = str(run.get("instance_id") or args.instance_id or "")
     if not instance_id:
         raise RuntimeError("run has no instance_id")
+    status_path = (
+        Path(args.status_file).resolve()
+        if getattr(args, "status_file", None)
+        else _watch_paths(project, args.run_id)[0]
+    )
+    terminal_states = {"completed", "failed", "cancelled", "error"}
+    _update_status(
+        status_path,
+        run_id=args.run_id,
+        task_id=task_id,
+        state="RUNNING",
+        task_status="STARTING",
+        watcher_pid=os.getpid(),
+        started_utc=_now(),
+        terminal=False,
+        error=None,
+    )
 
     operation = _operation_args(
         domain="bridge",
@@ -342,6 +430,8 @@ def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
 
     def execute() -> dict[str, Any]:
         if args.ensure:
+            if not args.evidence or not args.output:
+                raise RuntimeError("--ensure requires --evidence and --output")
             evidence = Path(args.evidence).resolve()
             output = Path(args.output).resolve()
             _ensure_connection(project, instance_id, evidence, output, args.task_id)
@@ -364,19 +454,26 @@ def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
                     )
                     request_id += 1
                     last = _task_status(reply)
+                    status = str(last["task_status"])
+                    _update_status(
+                        status_path,
+                        task_status=status,
+                        reconnects=reconnects,
+                        terminal=status.lower() in terminal_states,
+                    )
                     print(
                         json.dumps(
                             {
                                 "run_id": args.run_id,
                                 "task_id": task_id,
-                                "task_status": last["task_status"],
+                                "task_status": status,
                                 "at": _now(),
                             },
                             ensure_ascii=True,
                         ),
                         flush=True,
                     )
-                    if last["task_status"] in {"completed", "failed", "cancelled", "ERROR"}:
+                    if status.lower() in terminal_states:
                         break
                     time.sleep(interval)
                     interval = min(args.max_interval_s, max(interval * 1.5, interval + 1))
@@ -386,13 +483,33 @@ def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
                         transport.close()
                     transport = None
                     if reconnects > 3:
+                        _update_status(
+                            status_path,
+                            state="ERROR",
+                            terminal=True,
+                            error="watch reconnect limit exceeded",
+                        )
                         raise
                     time.sleep(2)
         finally:
             if transport is not None:
                 transport.close()
 
-        ok = last.get("task_status") == "completed"
+        ok = str(last.get("task_status")).lower() == "completed"
+        final_state = (
+            "COMPLETED"
+            if ok
+            else "CANCELLED"
+            if str(last.get("task_status")).lower() == "cancelled"
+            else "FAILED"
+        )
+        _update_status(
+            status_path,
+            state=final_state,
+            task_status=last.get("task_status"),
+            terminal=True,
+            reconnects=reconnects,
+        )
         return {
             "status": "PASS" if ok else "FAIL",
             "run_id": args.run_id,
@@ -400,9 +517,160 @@ def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
             "task_status": last.get("task_status"),
             "reconnects": reconnects,
             "method": "single_long_lived_mcp_session",
+            "status_file": str(status_path),
         }
 
-    return _label_setup_result(policy_dispatch(operation, execute))
+    try:
+        return _label_setup_result(policy_dispatch(operation, execute))
+    except Exception as exc:
+        _update_status(
+            status_path,
+            state="ERROR",
+            terminal=True,
+            error=f"{type(exc).__name__}: {exc}",
+        )
+        raise
+
+
+def cmd_watch_start(args: argparse.Namespace) -> dict[str, Any]:
+    project = Path(args.project).resolve()
+    status_path, log_path = _watch_paths(project, args.run_id)
+    if status_path.is_file():
+        existing = _load_json(status_path)
+        pid = int(existing.get("watcher_pid") or 0)
+        if _pid_alive(pid) and not bool(existing.get("terminal")):
+            return {
+                "status": "PASS",
+                "state": "ALREADY_RUNNING",
+                "watcher_pid": pid,
+                "status_file": str(status_path),
+                "watch": existing,
+            }
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve()),
+        "watch",
+        "--project",
+        str(project),
+        "--run-id",
+        args.run_id,
+        "--instance-id",
+        str(args.instance_id or "pfc3d_9001"),
+        "--status-file",
+        str(status_path),
+        "--timeout-s",
+        str(args.timeout_s),
+        "--interval-s",
+        str(args.interval_s),
+        "--max-interval-s",
+        str(args.max_interval_s),
+    ]
+    if args.evidence:
+        command.extend(["--evidence", str(Path(args.evidence).resolve())])
+    if args.output:
+        command.extend(["--output", str(Path(args.output).resolve())])
+    if args.task_id:
+        command.extend(["--task-id", str(args.task_id)])
+    if args.ensure:
+        command.append("--ensure")
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log = log_path.open("a", encoding="utf-8", newline="\n")
+    try:
+        kwargs: dict[str, Any] = {
+            "cwd": str(ROOT),
+            "stdin": subprocess.DEVNULL,
+            "stdout": log,
+            "stderr": subprocess.STDOUT,
+            "close_fds": True,
+        }
+        if os.name == "nt":
+            kwargs["creationflags"] = (
+                subprocess.DETACHED_PROCESS
+                | subprocess.CREATE_NEW_PROCESS_GROUP
+            )
+        else:
+            kwargs["start_new_session"] = True
+        process = subprocess.Popen(command, **kwargs)
+    finally:
+        log.close()
+    initial = {
+        "run_id": args.run_id,
+        "state": "STARTING",
+        "task_status": "STARTING",
+        "watcher_pid": process.pid,
+        "started_utc": _now(),
+        "updated_utc": _now(),
+        "terminal": False,
+        "status_file": str(status_path),
+        "log_file": str(log_path),
+    }
+    _write_json(status_path, initial)
+    return {
+        "status": "PASS",
+        "state": "STARTED",
+        "watcher_pid": process.pid,
+        "status_file": str(status_path),
+        "log_file": str(log_path),
+    }
+
+
+def cmd_watch_status(args: argparse.Namespace) -> dict[str, Any]:
+    project = Path(args.project).resolve()
+    status_path, log_path = _watch_paths(project, args.run_id)
+    if not status_path.is_file():
+        return {
+            "status": "FAIL",
+            "state": "NOT_STARTED",
+            "run_id": args.run_id,
+            "status_file": str(status_path),
+        }
+    current = _load_json(status_path)
+    pid = int(current.get("watcher_pid") or 0)
+    alive = _pid_alive(pid)
+    terminal = bool(current.get("terminal"))
+    if not alive and not terminal:
+        current = _update_status(
+            status_path,
+            state="STALE",
+            watcher_alive=False,
+            terminal=False,
+        )
+    else:
+        current["watcher_alive"] = alive
+    return {
+        "status": "PASS",
+        "run_id": args.run_id,
+        "status_file": str(status_path),
+        "log_file": str(log_path),
+        **current,
+    }
+
+
+def cmd_watch_stop(args: argparse.Namespace) -> dict[str, Any]:
+    project = Path(args.project).resolve()
+    status_path, _ = _watch_paths(project, args.run_id)
+    if not status_path.is_file():
+        return {
+            "status": "PASS",
+            "state": "NOT_RUNNING",
+            "run_id": args.run_id,
+        }
+    current = _load_json(status_path)
+    pid = int(current.get("watcher_pid") or 0)
+    stopped = _terminate_pid(pid)
+    current = _update_status(
+        status_path,
+        state="STOPPED",
+        terminal=True,
+        watcher_alive=False,
+        stopped_utc=_now(),
+    )
+    return {
+        "status": "PASS",
+        "state": "STOPPED" if stopped else "ALREADY_EXITED",
+        "watcher_pid": pid,
+        "watch": current,
+    }
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -424,13 +692,34 @@ def build_parser() -> argparse.ArgumentParser:
     watch.add_argument("--project", required=True)
     watch.add_argument("--run-id", required=True)
     watch.add_argument("--instance-id", default="pfc3d_9001")
-    watch.add_argument("--evidence", required=True)
-    watch.add_argument("--output", required=True)
+    watch.add_argument("--evidence")
+    watch.add_argument("--output")
     watch.add_argument("--task-id")
+    watch.add_argument("--status-file")
     watch.add_argument("--ensure", action="store_true")
     watch.add_argument("--timeout-s", type=float, default=1800)
     watch.add_argument("--interval-s", type=float, default=5)
     watch.add_argument("--max-interval-s", type=float, default=30)
+
+    watch_start = sub.add_parser("watch-start")
+    watch_start.add_argument("--project", required=True)
+    watch_start.add_argument("--run-id", required=True)
+    watch_start.add_argument("--instance-id", default="pfc3d_9001")
+    watch_start.add_argument("--evidence")
+    watch_start.add_argument("--output")
+    watch_start.add_argument("--task-id")
+    watch_start.add_argument("--ensure", action="store_true")
+    watch_start.add_argument("--timeout-s", type=float, default=1800)
+    watch_start.add_argument("--interval-s", type=float, default=5)
+    watch_start.add_argument("--max-interval-s", type=float, default=30)
+
+    watch_status = sub.add_parser("watch-status")
+    watch_status.add_argument("--project", required=True)
+    watch_status.add_argument("--run-id", required=True)
+
+    watch_stop = sub.add_parser("watch-stop")
+    watch_stop.add_argument("--project", required=True)
+    watch_stop.add_argument("--run-id", required=True)
     return parser
 
 
@@ -440,6 +729,9 @@ def main() -> int:
         "connect": cmd_connect,
         "status": cmd_status,
         "watch": cmd_watch,
+        "watch-start": cmd_watch_start,
+        "watch-status": cmd_watch_status,
+        "watch-stop": cmd_watch_stop,
     }
     try:
         result = handlers[args.command](args)

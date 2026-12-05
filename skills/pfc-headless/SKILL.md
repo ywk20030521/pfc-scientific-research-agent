@@ -129,7 +129,9 @@ decision and permit recording.
 5. **Simulation Manager**
 
    Use `run prepare` to create the immutable Run and obtain an official MCP
-   operation request. The Agent Host calls `itasca_execute_task`, then records
+   operation request. Formal Runs supply `build_spec` (or restore an existing
+   model); the plugin compiles the commands, so the Agent does not author PFC
+   syntax. The Agent Host calls `itasca_execute_task`, then records
    the returned task with `run attach-task`. Use `run status` and
    `run interrupt` to obtain the MCP query/interrupt operations, and
    `run record-status` / `run record-interrupt` to persist returned evidence.

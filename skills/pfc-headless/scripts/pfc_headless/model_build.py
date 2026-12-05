@@ -392,7 +392,9 @@ def _commands(
         % (-domain_x, domain_x, -domain_y, domain_y, -5 * br, height + 10 * br),
         "model random %d" % seed,
         "model large-strain on",
-        (
+    ]
+    if contact["type"] == "linearpbond":
+        commands.append(
             "contact cmat default model linearpbond method deformability "
             "emod %g kratio %g property pb_ten %g pb_coh %g pb_fa %g fric %g "
             "dp_nratio 0.7"
@@ -404,10 +406,21 @@ def _commands(
                 contact["pb_friction_deg"],
                 contact["friction"],
             )
-        ),
+        )
+    else:
+        commands.append(
+            "contact cmat default model linear method deformability "
+            "emod %g kratio %g property fric %g dp_nratio 0.7"
+            % (
+                contact["emod_pa"],
+                contact["kratio"],
+                contact["friction"],
+            )
+        )
+    commands.append(
         "ball generate radius %g cubic box %g %g %g %g 0 %g"
-        % (br, -x_half, x_half, -y_half, y_half, height),
-    ]
+        % (br, -x_half, x_half, -y_half, y_half, height)
+    )
     if geometry["shape"] == "cylinder":
         commands.append(
             "ball delete range cylinder end-1 0 0 0 end-2 0 0 %g radius %g not"
@@ -437,7 +450,14 @@ def _commands(
                 )
             ),
             "contact cmat apply",
-            "contact method bond gap 0.0 range contact type 'ball-ball'",
+        ]
+    )
+    if contact["type"] == "linearpbond":
+        commands.append(
+            "contact method bond gap 0.0 range contact type 'ball-ball'"
+        )
+    commands.extend(
+        [
             "cycle %d" % solve["settle_cycles"],
             "wall attribute velocity (0,0,0) range name 'bottom'",
             "wall attribute velocity-z -%g range name 'top'"
@@ -573,6 +593,11 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
         "capture_contacts": sampling["capture_contacts"],
         "fracture_observer": sampling["fracture_observer"],
         "capture_engine": "python",
+        "build_adjust_walls": True,
+        "build_loading": {
+            "target_strain": loading["target_strain"],
+            "duration_s": loading["duration_s"],
+        },
         "load_axis": "z",
         "top_wall_id": None,
         "bottom_wall_id": None,

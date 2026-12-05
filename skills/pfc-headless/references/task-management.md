@@ -33,6 +33,39 @@ arbitrary port.
 
 The stored mapping is `Run.mcp_task_id`. A task ID is not a Run ID.
 
+## Non-blocking watch
+
+`bridge_session watch` is a foreground call and must not be used when the
+gateway must stay responsive. Use the detached form:
+
+```text
+bridge_session action=watch_start   # spawn one resident MCP session
+bridge_session action=watch_status  # read the status file, no MCP spawn
+bridge_session action=watch_stop    # terminate the watcher
+```
+
+The watcher owns one long-lived `uvx itasca-mcp` process and writes
+`runs/<run>/metadata/bridge_watch.json` on every poll. `watch_status` is a
+file read, so polling it does not pay a new MCP handshake (~2.5 s) and cannot
+block for the solve timeout. A dead watcher without a terminal state is
+reported as `STALE`, never as `COMPLETED`.
+
+## Segmented solves
+
+`solve_segment_cycles` defaults to 5000. Both `model solve time T` and
+`model solve cycles N` are split into bounded `model solve cycles n` steps, so
+the bridge can observe progress and accept an interrupt between steps. An
+explicit `0` disables segmentation. Ratio-based solves are not split, because
+a ratio limit inside a segment would stop early and change the criterion.
+
+## Capture engines
+
+`capture_engine: "python"` (used by the ModelBuildSpec compiler) writes frames
+at solve-segment boundaries using `itasca.ballarray` NumPy arrays. It avoids a
+FISH callback on every cycle and per-ball object calls. `capture_engine:
+"fish"` is the legacy per-cycle callback. The Python engine does not support
+`sample_mode: "event"`.
+
 ## Timeout and progress-aware diagnosis
 
 A fixed wall-clock timeout must NOT be used to decide whether a solve is hung.

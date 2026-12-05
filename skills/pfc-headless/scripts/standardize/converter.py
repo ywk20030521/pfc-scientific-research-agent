@@ -114,12 +114,22 @@ def choose_cleaning_strategy(
     }
 
 
+_SHA256_CACHE: dict[tuple[str, int, int], str] = {}
+
+
 def _sha256(path: Path) -> str:
+    stat = path.stat()
+    key = (str(path.resolve()), int(stat.st_mtime_ns), int(stat.st_size))
+    cached = _SHA256_CACHE.get(key)
+    if cached is not None:
+        return cached
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
-    return digest.hexdigest()
+    value = digest.hexdigest()
+    _SHA256_CACHE[key] = value
+    return value
 
 
 def _append_flat(
@@ -220,39 +230,53 @@ def _write_frame_summary_csv(arrays: dict[str, np.ndarray], path: Path) -> None:
 
 def _entity_change_report(arrays: dict[str, np.ndarray]) -> dict[str, Any]:
     offsets = arrays["frame_offsets"]
-    previous_ids: set[int] | None = None
-    previous_radii: dict[int, float] = {}
+    previous_ids: np.ndarray | None = None
+    previous_radii: np.ndarray | None = None
     frames = []
     for index, (cycle, time_value) in enumerate(
         zip(arrays["cycle"], arrays["mechanical_time_total"])
     ):
         start, end = int(offsets[index]), int(offsets[index + 1])
-        ids = [int(value) for value in arrays["ball_id"][start:end]]
-        radii = {
-            int(entity_id): float(radius)
-            for entity_id, radius in zip(ids, arrays["ball_radius"][start:end])
-        }
-        current = set(ids)
-        added = sorted(current - previous_ids) if previous_ids is not None else []
-        removed = sorted(previous_ids - current) if previous_ids is not None else []
-        radius_changes = {
-            str(entity_id): {"before": previous_radii[entity_id], "after": radii[entity_id]}
-            for entity_id in sorted(current & set(previous_radii))
-            if radii[entity_id] != previous_radii[entity_id]
-        }
+        ids = np.asarray(arrays["ball_id"][start:end], dtype=np.int64)
+        radii = np.asarray(arrays["ball_radius"][start:end], dtype=np.float64)
+        order = np.argsort(ids, kind="stable")
+        current_ids = ids[order]
+        current_radii = radii[order]
+        if previous_ids is None:
+            previous_ids = current_ids
+            previous_radii = current_radii
+            added = removed = np.empty(0, dtype=np.int64)
+            radius_changes: dict[str, dict[str, float]] = {}
+        else:
+            added = np.setdiff1d(current_ids, previous_ids, assume_unique=True)
+            removed = np.setdiff1d(previous_ids, current_ids, assume_unique=True)
+            common = np.intersect1d(
+                current_ids, previous_ids, assume_unique=True
+            )
+            current_index = np.searchsorted(current_ids, common)
+            previous_index = np.searchsorted(previous_ids, common)
+            changed = current_radii[current_index] != previous_radii[previous_index]
+            radius_changes = {
+                str(int(entity_id)): {
+                    "before": float(previous_radii[previous_index[position]]),
+                    "after": float(current_radii[current_index[position]]),
+                }
+                for position, entity_id in enumerate(common)
+                if changed[position]
+            }
         frames.append(
             {
                 "frame_index": index,
                 "cycle": int(cycle),
                 "mechanical_time_total": float(time_value),
-                "ball_count": len(ids),
-                "added_ids": added,
-                "removed_ids": removed,
+                "ball_count": int(ids.size),
+                "added_ids": added.tolist(),
+                "removed_ids": removed.tolist(),
                 "radius_changes": radius_changes,
             }
         )
-        previous_ids = current
-        previous_radii = radii
+        previous_ids = current_ids
+        previous_radii = current_radii
     return {
         "status": "GENERATED",
         "policy": "ID sets come from each real frame; no fixed entity count is assumed.",
