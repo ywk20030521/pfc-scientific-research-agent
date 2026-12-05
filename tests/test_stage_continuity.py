@@ -95,6 +95,40 @@ class StageContinuityTests(unittest.TestCase):
         )
         self.assertEqual(plan["next_tool_calls"], ["workflow_bind"])
 
+    def test_p3_resume_requires_permit_and_queries_pending_operation(self) -> None:
+        workflow = _workflow(
+            "SIMULATION_READY",
+            objects={
+                "model": {"verified": True},
+                "parameter_set": {"verified": True},
+                "run_config": {"verified": True},
+            },
+        )
+        ready = stage_policy.build_resume_packet(
+            "SIMULATION_READY",
+            workflow,
+            [],
+            root=ROOT,
+        )
+        self.assertEqual(ready["status"], "READY_FOR_P3_OPERATION")
+        self.assertEqual(ready["next_action"], "prepare_operation_permit")
+        self.assertTrue(ready["operation_permit_required"])
+
+        pending = stage_policy.build_resume_packet(
+            "SIMULATION_READY",
+            workflow,
+            [],
+            pending_operations=[{
+                "receipt_id": "op-1",
+                "operation": "run.execute",
+                "status": "STARTED",
+            }],
+            root=ROOT,
+        )
+        self.assertEqual(pending["status"], "PENDING_OPERATION")
+        self.assertEqual(pending["next_action"], "query_operation_status")
+        self.assertIn("submit_a_duplicate_operation", pending["must_not"])
+
 
 if __name__ == "__main__":
     unittest.main()

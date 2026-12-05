@@ -17,6 +17,11 @@ This Skill does not run PFC, start a Console or Bridge, capture raw frames,
 perform raw quality checks or standardize captured files. It must not modify
 the standardized input tree.
 
+When this Skill truly needs structured user input, use the shared `ask_user`
+tool so it appears in the host's native MCP elicitation panel. Do not create a
+separate web panel or treat an answer as authorization; IT records decisions
+and execution permits.
+
 ## Responsibility boundary
 
 This Skill owns:

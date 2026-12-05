@@ -14,7 +14,7 @@ from pfc_headless.connection_cleanup import (
     inspect_connection,
 )
 from pfc_headless.data import write_verification_report
-from pfc_headless.environment import environment_report
+from pfc_headless.environment import environment_diagnose, environment_report
 from pfc_headless.final_delivery import (
     build_final_delivery,
     discover_workflow_dir,
@@ -87,6 +87,12 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--engine")
     check.add_argument("--root", action="append")
     check.add_argument("--json-out")
+    diagnose = environment_sub.add_parser("diagnose")
+    diagnose.add_argument("--dimension", type=int, choices=[2, 3])
+    diagnose.add_argument("--engine")
+    diagnose.add_argument("--root", action="append")
+    diagnose.add_argument("--port", type=int, default=9001)
+    diagnose.add_argument("--json-out")
 
     project = domains.add_parser("project")
     project_sub = project.add_subparsers(dest="command", required=True)
@@ -334,14 +340,27 @@ def _parse_parameters(values: list[str]) -> dict[str, Any]:
 def _dispatch(args: argparse.Namespace) -> int:
     """Original command dispatch body, now invoked only through main()."""
     if args.domain == "environment":
-        report = environment_report(
-            args.dimension,
-            engine=args.engine,
-            roots=args.root,
-        )
+        if args.command == "diagnose":
+            report = environment_diagnose(
+                args.dimension,
+                port=args.port,
+                engine=args.engine,
+                roots=args.root,
+            )
+        else:
+            report = environment_report(
+                args.dimension,
+                engine=args.engine,
+                roots=args.root,
+            )
         if args.json_out:
             atomic_write_json(Path(args.json_out), report)
         _print(report)
+        if args.command == "diagnose":
+            return 0 if (
+                report["installation"]["status"] == "PASS"
+                and report["engine_environment"]["status"] == "PASS"
+            ) else 1
         return 0 if all(item["status"] == "PASS" for item in report["engines"]) else 1
     if args.domain == "project":
         if args.command == "init":

@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- Added the formal `ask_user` MCP tool. It converts official
+  `question_cards.py` factories and serialized cards into the host's native MCP
+  elicitation panel and returns card-linked values.
+- The native panel path has no browser, loopback server, Node, Bun, npm shim,
+  MCP sidecar or external ask-user-questions checkout. The gateway keeps reading
+  JSON-RPC while an elicitation is pending, so multiple bundled Skills can ask
+  concurrently without deadlocking.
+- Added an explicit WorkBuddy adapter for native MCP form elicitation. WorkBuddy
+  5.12.3+ renders the request in its own question UI; older hosts fail closed
+  with `ASK_USER_HOST_UNSUPPORTED`.
+- Added `environment diagnose` to separate installation, engine dependency and
+  Bridge runtime evidence, so `bridge_unavailable` cannot be reported as PFC
+  absence.
+- Unified PR7 Console discovery with the verified executable detector and added
+  `D:\Itasca`/`PFC_INSTALL_ROOT` coverage.
+- Added `workflow_status.resume_packet` and injected the same signed recovery
+  cursor through SessionStart and UserPromptSubmit.
+- Made PromptGate stage-aware: P2/P3/P4 no longer receive the fixed P1 question
+  template, and P3 query-first behavior prevents duplicate task submission.
+- Added cross-process recovery tests and bridge-down/installation-present
+  environment regression tests.
+
 ## 1.2.6 - 2026-12-04
 
 - Added a single deterministic `stage_entry_plan` for P1→P4 routing. The plan

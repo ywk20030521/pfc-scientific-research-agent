@@ -256,3 +256,154 @@ def build_stage_entry_plan(
         "next_tool_calls": next_calls,
         "idempotency_key": idempotency_key,
     }
+
+
+def build_resume_packet(
+    current_state: str,
+    workflow: dict[str, Any],
+    decisions: list[dict[str, Any]],
+    *,
+    target_state: str | None = None,
+    pending_operations: list[dict[str, Any]] | None = None,
+    root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Build the deterministic cross-session recovery view.
+
+    This is a read-only projection of signed workflow and ledger state. It
+    never creates a user decision and never grants an operation permit.
+    """
+    target = target_state or next_state(current_state)
+    pending_operations = list(pending_operations or [])
+    open_interactions = [
+        {
+            "interaction_id": str(
+                item.get("interaction_id") or item.get("decision_id") or ""
+            ),
+            "topic": str(item.get("topic") or ""),
+            "decision_kind": str(item.get("decision_kind") or ""),
+        }
+        for item in decisions
+        if item.get("status") == "OPEN"
+    ]
+    must_not = [
+        "invent_or_reuse_a_user_decision",
+        "skip_an_operation_permit",
+        "resubmit_an_unknown_task",
+        "treat_runtime_health_as_pfc_identity",
+    ]
+
+    if current_state == "SIMULATION_READY":
+        required_objects = ("model", "parameter_set", "run_config")
+        missing_objects = [
+            object_type
+            for object_type in required_objects
+            if (
+                (workflow.get("objects") or {}).get(object_type) or {}
+            ).get("verified") is not True
+        ]
+        plan = None
+        target = current_state
+        if missing_objects:
+            resume_status = "BLOCKED"
+            next_action = "workflow_bind"
+            next_topics = []
+        elif pending_operations:
+            resume_status = "PENDING_OPERATION"
+            next_action = "query_operation_status"
+            next_topics = []
+            must_not.append("submit_a_duplicate_operation")
+        else:
+            resume_status = "READY_FOR_P3_OPERATION"
+            next_action = "prepare_operation_permit"
+            next_topics = []
+    elif target:
+        plan = build_stage_entry_plan(
+            current_state,
+            target,
+            workflow,
+            decisions,
+            root=root,
+        )
+        if plan["status"] == "READY":
+            next_action = (
+                str(plan["next_tool_calls"][0])
+                if plan["next_tool_calls"]
+                else "workflow_status"
+            )
+            resume_status = "READY_FOR_NEXT_ACTION"
+            next_topics: list[str] = []
+        elif plan["status"] == "NEEDS_USER":
+            next_action = "workflow_decide"
+            resume_status = "NEEDS_USER"
+            next_topics = list(plan["required_user_decisions"])
+            must_not.append("repeat_confirmed_p1_or_p2_topics")
+        else:
+            next_action = "workflow_bind"
+            resume_status = "BLOCKED"
+            next_topics = list(plan["required_user_decisions"])
+    else:
+        plan = None
+        next_topics = []
+        if current_state in {"REPORT_READY", "CANCELLED"}:
+            resume_status = "COMPLETE"
+            next_action = "start_new_or_follow_up_workflow"
+        elif current_state in {
+            "BLOCKED",
+            "FAILED",
+            "INTERRUPTED",
+            "RECOVERY_REQUIRED",
+            "SAFETY_STOPPED",
+        }:
+            resume_status = "RECOVERY_REQUIRED"
+            next_action = "ask_recovery_condition"
+            must_not.append("resume_without_recovery_permit")
+        else:
+            resume_status = "HOLD"
+            next_action = "workflow_status"
+
+    record_version = int(workflow.get("record_version") or 0)
+    resume_key = hashlib.sha256(
+        json.dumps(
+            {
+                "project_id": workflow.get("project_id"),
+                "state": current_state,
+                "record_version": record_version,
+                "target_state": target,
+                "next_topics": next_topics,
+                "pending_operations": [
+                    str(item.get("receipt_id") or item.get("record_path") or "")
+                    for item in pending_operations
+                ],
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()[:16]
+    return {
+        "schema_version": "1.0.0",
+        "resume_key": resume_key,
+        "project_id": str(workflow.get("project_id") or ""),
+        "state": current_state,
+        "record_version": record_version,
+        "completed_stage": display_stage(current_state),
+        "target_state": target,
+        "target_stage": display_stage(target) if target else "HOLD",
+        "status": resume_status,
+        "next_action": next_action,
+        "operation_permit_required": current_state == "SIMULATION_READY",
+        "next_question_topics": next_topics,
+        "open_interactions": open_interactions,
+        "pending_operation_receipts": [
+            {
+                "receipt_id": str(
+                    item.get("receipt_id") or item.get("record_path") or ""
+                ),
+                "operation": str(item.get("operation") or ""),
+                "status": str(item.get("status") or ""),
+            }
+            for item in pending_operations
+        ],
+        "stage_entry_plan": plan,
+        "must_not": must_not,
+    }

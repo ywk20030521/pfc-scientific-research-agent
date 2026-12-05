@@ -3,8 +3,8 @@
   "plugin_id": "pfc.scientific_research",
   "version": "1.0.0",
   "capability_count": 5,
-  "file_count": 691,
-  "sha256": "sha256:fe69bb1d312b051fec3130611dfc123a46fc2e9540ad446a8999835c93d1f265",
+  "file_count": 695,
+  "sha256": "sha256:226b9f87b77faface6e5df2c8152580a071f4de661927a35b7abe38bfe08f449",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -12,9 +12,14 @@
       "sha256": "45e2e1260168e36c46f3006aaae3d27b6eda78c3f0772ff1659adf7814ffcbdf"
     },
     {
+      "path": "ASK_USER_PANEL.md",
+      "size_bytes": 4025,
+      "sha256": "ae81a0e98ed58289a86cdd71ae50cecf3ef832dee639c85b1360003a9c47773b"
+    },
+    {
       "path": "CHANGELOG.md",
-      "size_bytes": 14231,
-      "sha256": "376c519b43130bad6cc7eccf8d760a48da42d3d968d14973102fafc00746b28f"
+      "size_bytes": 15591,
+      "sha256": "6d81c91a06407e6574c7ee3f5991cc2bc183ee6daae8e2288985604ca345649d"
     },
     {
       "path": "LICENSE",
@@ -23,13 +28,13 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 21576,
-      "sha256": "33604b926c44f2e4e52b1a08dfce32c1d1a968ee50762222ebe78679a7e261b3"
+      "size_bytes": 21974,
+      "sha256": "be12c2d624d1e7394b5ceed867c7e7e3f947a047202c9b0283c3ec5631967c92"
     },
     {
       "path": "SKILL.md",
-      "size_bytes": 5703,
-      "sha256": "4a625033dde9beb25d6e1c4211dae84d8db936a024983a56ce67629df6115801"
+      "size_bytes": 6266,
+      "sha256": "a51b5d924233de5e7ef288d17b50fb123ceb927efb36a21a5fe695871ec5384f"
     },
     {
       "path": "agents/openai.yaml",
@@ -53,8 +58,8 @@
     },
     {
       "path": "capabilities.json",
-      "size_bytes": 6097,
-      "sha256": "36b5e8d7bcc7f04c4cc338b71a4fe976f9a850a621bbd8f1b5b90dd16f5c04c6"
+      "size_bytes": 6283,
+      "sha256": "2c7cbca14ac8dcdcc8e76e255848ded4dd86b46fba42eda09c871ce91adccfba"
     },
     {
       "path": "context/contracts/invocation.schema.json",
@@ -98,8 +103,8 @@
     },
     {
       "path": "hooks/METHODOLOGY.md",
-      "size_bytes": 14250,
-      "sha256": "571e724c1c816d59cc47c33b15c03571e0b24365141ed50a0a04f7894c23d49d"
+      "size_bytes": 14546,
+      "sha256": "0f11e7599da2d37993d7ea125b4c2f5cda4f4e76f6009a6bac197d8c80e19108"
     },
     {
       "path": "hooks/_host.py",
@@ -168,8 +173,8 @@
     },
     {
       "path": "hooks/prompt_gate.py",
-      "size_bytes": 4973,
-      "sha256": "184c15c59299dc1825a9cccaec05669f96b58565f8c0cd6f338bf411f7722e32"
+      "size_bytes": 8029,
+      "sha256": "e769e4f64a40eb09fa83ba4156e79e5ecaec2ce1bebe3f2408d7442609b3fa32"
     },
     {
       "path": "hooks/readiness.py",
@@ -178,8 +183,8 @@
     },
     {
       "path": "hooks/session_start.py",
-      "size_bytes": 6196,
-      "sha256": "62fc270ebbbedc7fabee31f929a10b7cb5b0eaf3fec3cd2f6b03566741603d7d"
+      "size_bytes": 7682,
+      "sha256": "c8617f3d102a8a44c1635307bcb46f2afb5aaad9370655c502ece88edb2bd58c"
     },
     {
       "path": "hooks/stop_guard.py",
@@ -203,13 +208,18 @@
     },
     {
       "path": "host_adapters/codex/adapter.json",
-      "size_bytes": 981,
-      "sha256": "e7fa976fd44c2e1697974e73b8059dd62a15c2d9bca4436c36f22c6aef09fbcd"
+      "size_bytes": 1054,
+      "sha256": "872fdc8a0445b67251352abef24aebfa378a1619c3a3bec3b66aea87059205d0"
     },
     {
       "path": "host_adapters/generic-mcp/adapter.json",
-      "size_bytes": 978,
-      "sha256": "db4f916b65466eaff8c1c8d094c6a26a807bc1cfca6cb77568f0aacdf36ee69c"
+      "size_bytes": 1017,
+      "sha256": "89ca4683b3c7e4b8898f27707b6fbc064e7c1bf351f5471c08bb3957f419a153"
+    },
+    {
+      "path": "host_adapters/workbuddy/adapter.json",
+      "size_bytes": 1212,
+      "sha256": "35100c35b5c4f38de5bf842f650692547364041ea540f02c755074f251d82b16"
     },
     {
       "path": "install.ps1",
@@ -283,8 +293,8 @@
     },
     {
       "path": "scripts/build_package.py",
-      "size_bytes": 13727,
-      "sha256": "012ce1c29200324991ba171aa05a6714a00f0c46ae62d9c60380834f7c8af695"
+      "size_bytes": 13752,
+      "sha256": "8648d5f1231152471f6316903c044c671e0e0de31a1c08450dee0b07aabfa80b"
     },
     {
       "path": "scripts/cv_calibrate.py",
@@ -338,18 +348,23 @@
     },
     {
       "path": "scripts/mcp_host_smoke.py",
-      "size_bytes": 6043,
-      "sha256": "05ea38581da90e88146ab4f40ecb018ff2df3e6759c3c115573f1a42d040bde7"
+      "size_bytes": 6189,
+      "sha256": "cfca36f1e5d04fda866334da9e09fe50f3c0eb0a09951fbc7a16593cddbc4be7"
     },
     {
       "path": "scripts/pfc_gateway.py",
-      "size_bytes": 67947,
-      "sha256": "69dc38fcab6a17cc7c61224654391832f40749ea3ac03076c3e00a74d238bb4e"
+      "size_bytes": 74989,
+      "sha256": "95022dcd596336fbc0c6f28c0c491caa3402d4bc2305ef75d1deedb8065d4037"
     },
     {
       "path": "scripts/pfc_plugin/__init__.py",
       "size_bytes": 305,
       "sha256": "08bb20eea615b6ce7620512780eeeeb802a5740e0213a93d72986deb5abd056f"
+    },
+    {
+      "path": "scripts/pfc_plugin/ask_user.py",
+      "size_bytes": 16028,
+      "sha256": "5f3d6f54f415337bca426c3d968b3bb28f418ece2ff4af3c69a95c7586074e1b"
     },
     {
       "path": "scripts/pfc_plugin/compatibility.py",
@@ -388,8 +403,8 @@
     },
     {
       "path": "scripts/pfc_plugin/stage_policy.py",
-      "size_bytes": 7752,
-      "sha256": "19361b2e7b7f0986966ce7f75d36958f24d9e8096be404b043c01a96b607b8ae"
+      "size_bytes": 13130,
+      "sha256": "b69042c77230e281cbea4e4c12885cb2a3ee211e7f242592abeb0d734ddf258f"
     },
     {
       "path": "scripts/pfc_plugin/verification_service.py",
@@ -448,8 +463,8 @@
     },
     {
       "path": "skills/pfc-calibration-validation/SKILL.md",
-      "size_bytes": 15827,
-      "sha256": "3724ac3d0425c5d99c9121966e065e1cfb299b316839fcfcb891c4c472e97e0a"
+      "size_bytes": 16084,
+      "sha256": "fb43fa6e7a2d102fa9c4ccd5a1fc70301126f5ff9d0f7d0f4fdb5bf4f992129c"
     },
     {
       "path": "skills/pfc-calibration-validation/assets/README.md",
@@ -708,8 +723,8 @@
     },
     {
       "path": "skills/pfc-headless/SKILL.md",
-      "size_bytes": 13420,
-      "sha256": "608737df39b3203d8c94f6590a1bd8821a4333687eb43663cafddcf9b2d424d9"
+      "size_bytes": 14297,
+      "sha256": "1804d9b7f5f9cff54095d040ce3d13b0793498d082dcd4026a1086cf49574361"
     },
     {
       "path": "skills/pfc-headless/agents/openai.yaml",
@@ -808,8 +823,8 @@
     },
     {
       "path": "skills/pfc-headless/references/headless-bridge.md",
-      "size_bytes": 3598,
-      "sha256": "93f4ec05dd69e51bad97da70a8184b3e8be5e0303cd0fe48cb3b7c5f3f06bbb4"
+      "size_bytes": 3890,
+      "sha256": "1005d1c093151b9ebcd99064ff46712d5efb4b1b9898db7af22c05e2b43326b5"
     },
     {
       "path": "skills/pfc-headless/references/pfc3d9_command_pitfalls.md",
@@ -828,8 +843,8 @@
     },
     {
       "path": "skills/pfc-headless/references/troubleshooting.md",
-      "size_bytes": 1378,
-      "sha256": "c6dc3e718232a9ef47b1718ad94d2218f04c0d55b88f8b78f3192c904919aebc"
+      "size_bytes": 1874,
+      "sha256": "c6249fe143f32fbaf897cdcb8fdad79892b61aa741ab3e9669817e187d177559"
     },
     {
       "path": "skills/pfc-headless/schema/case.schema.json",
@@ -928,8 +943,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/headless.py",
-      "size_bytes": 32037,
-      "sha256": "dec6e868401bda5d3df7e91df6962e075cfa00366b9ca60d2f68ff9820bdf53c"
+      "size_bytes": 32848,
+      "sha256": "09c6842c141057b502ca5e98841f6a285ccc0238ae2c20263186fd404d240214"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/__init__.py",
@@ -978,8 +993,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/environment.py",
-      "size_bytes": 12368,
-      "sha256": "e6645e93bd3b9c2f1fbd3d4e98576943eb4b8998590b60ae47611897a5a122f1"
+      "size_bytes": 17304,
+      "sha256": "2bbe2ced6a3af1c12b12750e7066977a099e137262a609d86cbd6c41df169f0b"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/execution_authorization.py",
@@ -1043,8 +1058,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/runtime/pfc_runtime_bootstrap.py",
-      "size_bytes": 6894,
-      "sha256": "1f1d70a0ac513d67705ba1b645890b6301bf85355bf40fc3544b569d33aba654"
+      "size_bytes": 7635,
+      "sha256": "336a51c804eee8a576f3cfb07c5234b1192b5448d05e7c4b3e9dfa03092979c0"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/runtime/runtime_connection_manager.py",
@@ -1158,8 +1173,8 @@
     },
     {
       "path": "skills/pfc-interaction/SKILL.md",
-      "size_bytes": 12562,
-      "sha256": "a71e475bcc0a7e09aaad89b6696823f8845ac80711879b7b4b0d66b40d275796"
+      "size_bytes": 13516,
+      "sha256": "9ebaa9604784a74ae5bf27cd0eda63600f18c55c3aab254c4b9e43fb2dde849b"
     },
     {
       "path": "skills/pfc-interaction/assets/card_standard_v1.html",
@@ -1433,8 +1448,8 @@
     },
     {
       "path": "skills/pfc-research-evidence/SKILL.md",
-      "size_bytes": 14717,
-      "sha256": "3738a13d981ed03b3ea089cbf4fb7ebe4904a8770a00766878bcf3489ab62243"
+      "size_bytes": 14974,
+      "sha256": "83bca282048235082efd3f8279c4638a6ebb2d75b9adc30bf0047ee77023374d"
     },
     {
       "path": "skills/pfc-research-evidence/assets/README.md",
@@ -1578,8 +1593,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/SKILL.md",
-      "size_bytes": 10809,
-      "sha256": "39ea39837f808d4411e663727e50599f55bc50853e2166ff79851c7e61866bbf"
+      "size_bytes": 11066,
+      "sha256": "68436f3e16c199f51a3071ed0855cd8d5c82f0ca7221a38b6c01dd6ee6abbfee"
     },
     {
       "path": "skills/pfc-scientific-visualization/agents/openai.yaml",
@@ -3417,9 +3432,14 @@
       "sha256": "8b00bb7363b4682d9d6b88dc85868d9a59ea7c538b92afb21157a357eebeb10d"
     },
     {
+      "path": "verification/ask_user_native_panel.json",
+      "size_bytes": 2004,
+      "sha256": "8820ce7480c6fd9344612b6964ef49ec998d266752d1d79de02fff623d5d0bc0"
+    },
+    {
       "path": "verification/generic_host_smoke.json",
-      "size_bytes": 448,
-      "sha256": "f81a1a568335c5e6c79c481ba4507b2f0481259a6fc7957e96d2c09176b6950e"
+      "size_bytes": 477,
+      "sha256": "92f0c4967941e56b46aaa282f1229485f72870cdfd384e3d58a4390979b9aa9b"
     },
     {
       "path": "verification/it_layer_verification.json",

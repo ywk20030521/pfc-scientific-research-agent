@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import _host  # noqa: E402  host-agnostic path discovery
 import readiness  # noqa: E402
 from pfc_plugin import stage_policy  # noqa: E402
+from pfc_plugin.runtime import OperationReceiptStore  # noqa: E402
 from pfc_plugin.workflow_integrity import WorkflowIntegrityError  # noqa: E402
 
 def build_context(workflow_directory: Path | None = None) -> str:
@@ -52,12 +53,44 @@ def build_context(workflow_directory: Path | None = None) -> str:
         confirmed = sum(
             1 for d in task.get("decisions", []) if d.get("status") == "CONFIRMED"
         )
+        resume_json = "{}"
+        canonical = data.get("canonical")
+        if isinstance(canonical, dict):
+            try:
+                project_id = str(
+                    canonical.get("project_id")
+                    or task.get("research_task_id")
+                    or ""
+                )
+                pending = (
+                    OperationReceiptStore(directory, project_id).pending()
+                    if project_id
+                    else []
+                )
+                resume = stage_policy.build_resume_packet(
+                    str(canonical.get("state") or ""),
+                    canonical,
+                    list(task.get("decisions") or []),
+                    pending_operations=pending,
+                )
+                resume_json = json.dumps(
+                    resume,
+                    ensure_ascii=True,
+                    sort_keys=True,
+                )
+            except (OSError, ValueError):
+                resume_json = json.dumps({
+                    "status": "BLOCKED",
+                    "next_action": "workflow_status",
+                    "reason": "RESUME_PACKET_UNAVAILABLE",
+                })
         all_done = all(v == "COMPLETED" for v in status.values()) if status else False
         if all_done:
             return (
                 "<PFC_WORKFLOW_IGNITION>\n"
                 "上一轮 PFC 科研工作流（任务 %s）已完成全部 P1-P4 阶段。\n"
-                "在第一条回复里向用户简要确认上次成果，然后询问本次是否："
+                "在第一条回复里向用户简要确认上次成果，然后用共享 ask_user "
+                "原生提问面板确认本次是否："
                 "(a) 开启一个全新的工作流（重新从 P1 提问开始），"
                 "(b) 基于上次结果做后续研究，或 (c) 处理其他任务。\n"
                 "严禁在用户明确选择 (a) 之前调用 `%s init`——init 会替换当前状态文件。"
@@ -72,10 +105,12 @@ def build_context(workflow_directory: Path | None = None) -> str:
             "canonical_state=%s，已确认决策 %d 项）。\n"
             "这是用户在回路的工作流：先读取 %s 恢复上下文，"
             "然后在第一条回复里向用户报告当前阶段状态，并就下一决策点向用户提问，"
-            "等待用户真实回答后再推进。绝不预置用户决策。\n"
+            "结构化选择必须调用共享 ask_user 原生提问面板，等待用户真实回答后"
+            "再推进。绝不预置用户决策。\n"
             "阶段状态：%s\n待决事项：%s\n"
             "优先使用 workflow_status 返回的 stage_entry_plan；没有实质待决事项时"
             "直接执行下一动作，不增加“是否进入下一阶段”的空泛提问。\n"
+            "跨会话恢复包：%s\n"
             "技术状态只能由 workflow_verify 或成功工具返回后的自动验证推进，"
             "并产生签名 transition receipt；不得手工推进 DATA_READY 及其后的状态。\n"
             "</PFC_WORKFLOW_IGNITION>"
@@ -86,7 +121,8 @@ def build_context(workflow_directory: Path | None = None) -> str:
                ),
                "workflow_status" if data.get("canonical") is not None else driver,
                json.dumps(status, ensure_ascii=True),
-               "、".join(missing) if missing else "无；准备执行当前阶段已批准操作")
+               "、".join(missing) if missing else "无；准备执行当前阶段已批准操作",
+               resume_json)
         )
 
     return (
@@ -96,8 +132,8 @@ def build_context(workflow_directory: Path | None = None) -> str:
         "在第一条回复里：\n"
         "1. 简要说明 P1 实验规划要锁定：研究对象、科学问题与可证伪假设、"
         "对照/验证基准、实验类型；\n"
-        "2. 立即用提问工具向用户提出 P1 的第一组决策问题（材料对象、科学问题、"
-        "验证基准、实验类型），推荐项在前；\n"
+        "2. 立即调用共享 ask_user 工具，在宿主原生 MCP 提问面板中提出 P1 的第一组"
+        "决策问题（材料对象、科学问题、验证基准、实验类型），推荐项在前；\n"
         "3. 明确告知：提问本身不构成执行授权；批准参数≠批准运行。\n"
         "请先通过 `workflow_create` 建立当前工作流上下文，随后每个用户回答都必须"
         "真实入账。绝不预置或臆造用户决策。\n"

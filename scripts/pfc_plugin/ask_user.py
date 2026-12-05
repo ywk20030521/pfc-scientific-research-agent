@@ -1,0 +1,427 @@
+"""Native host-panel adapter for PFC Interaction question cards."""
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import sys
+import uuid
+from pathlib import Path
+from typing import Any, Callable
+
+
+ROOT = Path(__file__).resolve().parents[2]
+INTERACTION_ROOT = ROOT / "skills" / "pfc-interaction"
+FACTORY_ALIASES = {
+    "discussion": "discussion_card",
+    "parameter": "parameter_card",
+    "execution": "execution_card",
+    "review_feedback": "review_feedback_card",
+    "parameter_approval": "parameter_approval_card",
+    "recovery_authorization": "recovery_authorization_card",
+    "plotting_approval": "plotting_approval_card",
+    "hl_launch_path": "hl_launch_path_card",
+    "hl_engine_dimension": "hl_engine_dimension_card",
+    "gui_connection_confirmation": "gui_connection_confirmation_card",
+}
+Elicitor = Callable[[str, dict[str, Any], int], dict[str, Any]]
+
+
+class AskUserError(RuntimeError):
+    """Stable ask_user contract failure."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _atomic_json(path: Path, value: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(
+        json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    os.replace(temporary, path)
+
+
+def _card_api():
+    if str(INTERACTION_ROOT) not in sys.path:
+        sys.path.insert(0, str(INTERACTION_ROOT))
+    return importlib.import_module("scripts.modules.question_cards")
+
+
+def _question_from_dict(item: dict[str, Any]):
+    core = importlib.import_module("scripts.core")
+    options = [
+        core.Option(
+            label=str(option.get("label") or ""),
+            value=option.get("value"),
+            unit=str(option.get("unit") or ""),
+            source=str(option.get("source") or ""),
+            basis=str(option.get("basis") or ""),
+            is_default=bool(option.get("is_default")),
+            recommended=bool(option.get("recommended")),
+            rationale=str(option.get("rationale") or ""),
+        )
+        for option in item.get("options") or []
+        if isinstance(option, dict) and option.get("label")
+    ]
+    question = core.Question(
+        id=str(item["id"]),
+        prompt=str(item.get("prompt") or item.get("title") or item["id"]),
+        question_id=str(item.get("question_id") or item.get("id")),
+        experiment_id=str(item.get("experiment_id") or ""),
+        stage_id=str(item.get("stage_id") or ""),
+        intent=str(item.get("intent") or "clarification"),
+        priority=core.QuestionPriority(
+            str(item.get("priority") or core.QuestionPriority.P1.value)
+        ),
+        card_type=core.CardType(
+            str(item.get("card_type") or core.CardType.PARAMETER.value)
+        ),
+        title=str(item.get("title") or ""),
+        description=str(item.get("description") or ""),
+        reason=str(item.get("reason") or ""),
+        known_context=[str(value) for value in item.get("known_context") or []],
+        allow_free_text=bool(item.get("allow_free_text")),
+        free_text_hint=str(item.get("free_text_hint") or ""),
+        allow_defer=bool(item.get("allow_defer", True)),
+        required=bool(item.get("required", True)),
+        submit_label=str(item.get("submit_label") or "提交答案"),
+        recommendation=str(item.get("recommendation") or ""),
+        technical_basis=str(item.get("technical_basis") or ""),
+        group=str(item.get("group") or ""),
+        why=str(item.get("why") or ""),
+        unit=str(item.get("unit") or ""),
+        options=options,
+        author_input_needed=bool(item.get("author_input_needed")),
+        progress_idx=int(item.get("progress_idx") or 0),
+        progress_total=int(item.get("progress_total") or 0),
+        default=item.get("default"),
+        basis=str(item.get("basis") or ""),
+    )
+    violations = core.validate_card(question)
+    if violations:
+        raise AskUserError(
+            "ASK_USER_CARD_INVALID",
+            f"{question.id}: " + "; ".join(violations),
+        )
+    return question
+
+
+def _materialize_cards(request: dict[str, Any]):
+    cards_api = _card_api()
+    core = importlib.import_module("scripts.core")
+    factory = str(request.get("factory") or "").strip()
+    if factory:
+        target_name = FACTORY_ALIASES.get(factory, factory)
+        target = getattr(cards_api, target_name, None)
+        if not callable(target):
+            raise AskUserError(
+                "ASK_USER_FACTORY_UNKNOWN",
+                f"Unknown question_cards factory: {factory}",
+            )
+        factory_args = request.get("factory_args") or {}
+        if not isinstance(factory_args, dict):
+            raise AskUserError(
+                "ASK_USER_FACTORY_ARGS_INVALID",
+                "factory_args must be an object",
+            )
+        card = target(**factory_args)
+        if not isinstance(card, core.Question):
+            raise AskUserError(
+                "ASK_USER_FACTORY_RESULT_INVALID",
+                f"{factory} did not return a Question",
+            )
+        return [card]
+    raw_cards = request.get("cards")
+    if not isinstance(raw_cards, list) or not raw_cards:
+        raise AskUserError(
+            "ASK_USER_SOURCE_REQUIRED",
+            "Provide questions, cards, or factory/factory_args",
+        )
+    cards = []
+    for item in raw_cards:
+        if not isinstance(item, dict):
+            raise AskUserError(
+                "ASK_USER_CARD_INVALID",
+                "Every card must be an object",
+            )
+        if item.get("id") and item.get("title") and item.get("card_type"):
+            cards.append(_question_from_dict(item))
+        else:
+            cards.append(cards_api.card_from_question_set(item))
+    return cards
+
+
+def _normalize_questions(request: dict[str, Any]):
+    """Return panel-neutral question records and card metadata."""
+    if request.get("questions") is not None:
+        raw = request.get("questions")
+        if not isinstance(raw, list) or not raw:
+            raise AskUserError(
+                "ASK_USER_QUESTIONS_INVALID",
+                "questions must be a non-empty array",
+            )
+        questions = []
+        metadata = []
+        for index, item in enumerate(raw):
+            if not isinstance(item, dict):
+                raise AskUserError("ASK_USER_QUESTIONS_INVALID", "Question must be an object")
+            options = item.get("options")
+            if not isinstance(options, list) or len(options) < 2:
+                raise AskUserError(
+                    "ASK_USER_QUESTIONS_INVALID",
+                    "Every question needs at least two options",
+                )
+            normalized_options = []
+            option_map = {}
+            for option in options:
+                if not isinstance(option, dict) or not option.get("label"):
+                    raise AskUserError(
+                        "ASK_USER_QUESTIONS_INVALID",
+                        "Every option needs a label",
+                    )
+                label = str(option["label"])
+                normalized_options.append({
+                    "label": label,
+                    "description": str(option.get("description") or ""),
+                })
+                option_map[label] = option.get("value", label)
+            questions.append({
+                "key": f"q{index}",
+                "title": str(item.get("title") or f"Question {index + 1}")[:40],
+                "prompt": str(item.get("prompt") or item.get("question") or ""),
+                "options": normalized_options,
+                "multiSelect": bool(item.get("multiSelect", False)),
+                "stage_id": str(item.get("stage_id") or ""),
+            })
+            metadata.append({
+                "card_id": str(item.get("id") or f"question_{index + 1}"),
+                "option_map": option_map,
+            })
+        return questions, metadata
+
+    cards = _materialize_cards(request)
+    questions = []
+    metadata = []
+    for index, card in enumerate(cards):
+        normalized_options = []
+        option_map = {}
+        for option in card.options:
+            label = option.label
+            if option.recommended and "recommended" not in label.lower():
+                label += " (Recommended)"
+            details = []
+            if option.unit and option.unit != "-":
+                details.append(f"单位 {option.unit}")
+            detail = option.basis or option.rationale
+            if detail:
+                details.append(str(detail))
+            normalized_options.append({
+                "label": label,
+                "description": "; ".join(details),
+            })
+            option_map[label] = option.value if option.value is not None else option.label
+        if card.allow_defer and card.card_type.value != "EXECUTION":
+            label = "暂不确定 / 稍后决定"
+            if label not in option_map:
+                normalized_options.append({
+                    "label": label,
+                    "description": "不把未决事项洗成默认同意",
+                })
+                option_map[label] = "DEFERRED"
+        questions.append({
+            "key": f"q{index}",
+            "title": card.title or card.id,
+            "prompt": card.panel_prompt(),
+            "options": normalized_options,
+            "multiSelect": False,
+            "stage_id": card.stage_id,
+        })
+        metadata.append({
+            "card_id": card.id,
+            "card_type": card.card_type.value,
+            "stage_id": card.stage_id,
+            "title": card.title,
+            "option_map": option_map,
+        })
+    return questions, metadata
+
+
+def build_host_form(request: dict[str, Any]):
+    """Build a flat MCP elicitation form schema."""
+    questions, metadata = _normalize_questions(request)
+    if len(questions) > 3:
+        raise AskUserError(
+            "ASK_USER_TOO_MANY_QUESTIONS",
+            "PFC question-card policy permits at most 3 related questions per call",
+        )
+    properties: dict[str, Any] = {}
+    required: list[str] = []
+    for index, question in enumerate(questions):
+        if question["multiSelect"]:
+            for option_index, option in enumerate(question["options"]):
+                properties[f"q{index}_option_{option_index}"] = {
+                    "type": "boolean",
+                    "title": option["label"],
+                    "description": (
+                        f"{question['title']}: {option['description']}"
+                        if option["description"]
+                        else question["title"]
+                    ),
+                    "default": False,
+                }
+        else:
+            labels = [option["label"] for option in question["options"]]
+            properties[f"q{index}"] = {
+                "type": "string",
+                "title": question["title"],
+                "description": question["prompt"],
+                "enum": labels,
+                "enumNames": labels,
+            }
+        properties[f"q{index}_other"] = {
+            "type": "string",
+            "title": f"{question['title']} · 其他/自定义",
+            "description": "可选。未使用预设选项时，输入你的真实决定。",
+            "maxLength": 4000,
+        }
+    return {
+        "message": (
+            "PFC 科研流程需要你的真实决策。请核对问题、选择和自定义输入；"
+            "拒绝或取消不会被解释为同意。"
+        ),
+        "requestedSchema": {
+            "type": "object",
+            "properties": properties,
+            "required": required,
+        },
+        "questions": questions,
+        "metadata": metadata,
+    }
+
+
+def _map_host_content(
+    content: dict[str, Any],
+    questions: list[dict[str, Any]],
+    metadata: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    mapped = []
+    by_card = {}
+    for index, (question, meta) in enumerate(zip(questions, metadata)):
+        key = f"q{index}"
+        custom = str(content.get(f"{key}_other") or "").strip()
+        selected_options = []
+        selected = None
+        if question["multiSelect"]:
+            selected_options = [
+                option["label"]
+                for option_index, option in enumerate(question["options"])
+                if bool(content.get(f"{key}_option_{option_index}"))
+            ]
+            if not selected_options and not custom:
+                raise AskUserError(
+                    "ASK_USER_ANSWER_INCOMPLETE",
+                    f"Question {index + 1} has no selection or custom text",
+                )
+        else:
+            selected = content.get(key)
+            if selected in {"", None} and not custom:
+                raise AskUserError(
+                    "ASK_USER_ANSWER_INCOMPLETE",
+                    f"Question {index + 1} has no selection or custom text",
+                )
+            if selected is not None and selected not in meta["option_map"]:
+                raise AskUserError(
+                    "ASK_USER_ANSWER_INVALID",
+                    f"Question {index + 1} returned an unknown option",
+                )
+        option_map = meta["option_map"]
+        value = option_map.get(selected, selected)
+        values = [option_map.get(item, item) for item in selected_options]
+        if custom:
+            value = custom
+        row = {
+            "card_id": meta["card_id"],
+            "question_index": index,
+            "selected_option": selected,
+            "selected_options": selected_options,
+            "custom_text": custom or None,
+            "value": values if values else value,
+            **{
+                field: meta[field]
+                for field in ("card_type", "stage_id", "title")
+                if field in meta
+            },
+        }
+        mapped.append(row)
+        by_card[meta["card_id"]] = row["value"]
+    return mapped, by_card
+
+
+def run_ask_user(
+    request: dict[str, Any],
+    *,
+    elicitor: Elicitor,
+) -> dict[str, Any]:
+    """Wait for a native host elicitation response and map it to cards."""
+    form = build_host_form(request)
+    interaction_id = str(request.get("interaction_id") or uuid.uuid4().hex[:12])
+    timeout = int(request.get("timeout_seconds") or 0)
+    response = elicitor(
+        form["message"],
+        form["requestedSchema"],
+        timeout,
+    )
+    action = str(response.get("action") or "cancel")
+    if action == "decline":
+        outcome = "rejected"
+        mapped = []
+        by_card = {}
+    elif action == "cancel":
+        outcome = "cancelled"
+        mapped = []
+        by_card = {}
+    elif action == "accept":
+        content = response.get("content")
+        if not isinstance(content, dict):
+            raise AskUserError(
+                "ASK_USER_HOST_RESPONSE_INVALID",
+                "Accepted elicitation response has no content object",
+            )
+        outcome = "completed"
+        mapped, by_card = _map_host_content(
+            content,
+            form["questions"],
+            form["metadata"],
+        )
+    else:
+        raise AskUserError(
+            "ASK_USER_HOST_RESPONSE_INVALID",
+            f"Unknown elicitation action: {action}",
+        )
+    result = {
+        "status": "PASS",
+        "outcome": outcome,
+        "interaction_id": interaction_id,
+        "panel": {
+            "tool": "codex-host-elicitation",
+            "transport": "mcp-elicitation",
+            "field_count": len(form["requestedSchema"]["properties"]),
+        },
+        "answers": mapped,
+        "answers_by_card_id": by_card,
+    }
+    state_dir = request.get("state_dir")
+    if state_dir:
+        result_path = (
+            Path(state_dir).resolve()
+            / "ask_user_results"
+            / f"{interaction_id}.json"
+        )
+        _atomic_json(result_path, result)
+        result["result_path"] = str(result_path)
+    return result

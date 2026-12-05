@@ -12,6 +12,7 @@
     "common_installation_status",
     "common_dependency_status",
     "research_route",
+    "ask_user",
     "workflow_create",
     "workflow_status",
     "workflow_bind",
@@ -34,7 +35,7 @@
     "cv_surrogate_ab"
   ],
   "limitations": [
-    "Generic stdio hosts have no native decision-card surface.",
+    "ask_user requires a generic host that advertises the MCP elicitation capability.",
     "Server-side boundary checks remain mandatory."
   ]
 }

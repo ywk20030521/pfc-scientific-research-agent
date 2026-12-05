@@ -45,6 +45,11 @@ Functional-skill ownership in the five-skill architecture (one brain + four func
 
 Never start PFC, control a Run, clean data, render charts, keep a second research ledger, or call another functional skill directly. All cross-skill work goes through IT.
 
+When this Skill truly needs structured user input, use the shared `ask_user`
+tool so it appears in the host's native MCP elicitation panel. Do not create a
+separate web panel or treat an answer as authorization; IT records decisions
+and execution permits.
+
 ## Load the authoritative rules before acting
 
 The nine mandatory specs in `references/specs/` are binding. Read the one

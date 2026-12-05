@@ -13,11 +13,14 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import traceback
+import uuid
 from pathlib import Path
 from typing import Any, Callable
 
 from pfc_plugin.decision_ledger import DecisionLedgerError, DecisionLedgerStore
+from pfc_plugin.ask_user import AskUserError, run_ask_user
 from pfc_plugin.installation import discover_installation
 from pfc_plugin.compatibility import check_compatibility, load_matrix
 from pfc_plugin.execution_guard import (
@@ -48,6 +51,84 @@ from pfc_plugin.workflow_integrity import verify_record
 
 ROOT = plugin_root()
 SCRIPTS = ROOT / "scripts"
+_OUTPUT_LOCK = threading.Lock()
+_PENDING_SERVER_REQUESTS: dict[str, dict[str, Any]] = {}
+_CLIENT_CAPABILITIES: dict[str, Any] = {}
+_REQUEST_STATE_LOCK = threading.Lock()
+
+
+def _write_message(message: dict[str, Any]) -> None:
+    with _OUTPUT_LOCK:
+        sys.stdout.write(json.dumps(message, ensure_ascii=True) + "\n")
+        sys.stdout.flush()
+
+
+def _host_request(
+    method: str,
+    params: dict[str, Any],
+    *,
+    timeout: int = 0,
+) -> dict[str, Any]:
+    request_id = "srv-" + uuid.uuid4().hex
+    event = threading.Event()
+    holder: dict[str, Any] = {}
+    with _REQUEST_STATE_LOCK:
+        _PENDING_SERVER_REQUESTS[request_id] = {
+            "event": event,
+            "holder": holder,
+        }
+    _write_message({
+        "jsonrpc": "2.0",
+        "id": request_id,
+        "method": method,
+        "params": params,
+    })
+    if not event.wait(timeout if timeout > 0 else None):
+        with _REQUEST_STATE_LOCK:
+            _PENDING_SERVER_REQUESTS.pop(request_id, None)
+        raise AskUserError(
+            "ASK_USER_TIMEOUT",
+            f"Native host panel did not answer within {timeout} seconds",
+        )
+    with _REQUEST_STATE_LOCK:
+        _PENDING_SERVER_REQUESTS.pop(request_id, None)
+    if "error" in holder:
+        raise AskUserError(
+            "ASK_USER_HOST_ERROR",
+            str(holder["error"]),
+        )
+    result = holder.get("result")
+    if not isinstance(result, dict):
+        raise AskUserError(
+            "ASK_USER_HOST_RESPONSE_INVALID",
+            "Host elicitation returned no result object",
+        )
+    return result
+
+
+def _elicit_user(
+    message: str,
+    requested_schema: dict[str, Any],
+    timeout: int,
+) -> dict[str, Any]:
+    with _REQUEST_STATE_LOCK:
+        client_capabilities = dict(_CLIENT_CAPABILITIES)
+    if "elicitation" not in client_capabilities and not client_capabilities.get(
+        "mcpServerOpenaiFormElicitation"
+    ):
+        raise AskUserError(
+            "ASK_USER_HOST_UNSUPPORTED",
+            "The connected MCP client did not declare elicitation support",
+        )
+    return _host_request(
+        "elicitation/create",
+        {
+            "mode": "form",
+            "message": message,
+            "requestedSchema": requested_schema,
+        },
+        timeout=timeout,
+    )
 
 
 def _object_schema(
@@ -114,6 +195,19 @@ def validate_tool_arguments(name: str, args: dict[str, Any]) -> str | None:
             return "MISSING_REQUIRED_ARGUMENT:%s" % ",".join(
                 sorted(conditional_missing)
             )
+    if name == "ask_user":
+        sources = [
+            bool(args.get("questions")),
+            bool(args.get("cards")),
+            bool(args.get("factory")),
+        ]
+        if sum(sources) != 1:
+            return "ASK_USER_ONE_SOURCE_REQUIRED"
+        if args.get("factory") and not isinstance(
+            args.get("factory_args", {}),
+            dict,
+        ):
+            return "INVALID_ARGUMENT_TYPE:factory_args"
     if name == "workflow_decide":
         action = str(args.get("action") or "")
         conditional_required = {
@@ -223,6 +317,22 @@ TOOLS: list[dict[str, Any]] = [
                 "dependency_versions": {"type": "object"},
             },
             ["state_dir", "project_id"],
+        ),
+    },
+    {
+        "name": "ask_user",
+        "description": "Ask up to three related questions through the host's native MCP elicitation panel using the official PFC Interaction question-card schema. Returns card-linked answers and never substitutes a default for a real user decision.",
+        "inputSchema": _object_schema(
+            {
+                "questions": {"type": "array", "items": {"type": "object"}},
+                "cards": {"type": "array", "items": {"type": "object"}},
+                "factory": {"type": "string"},
+                "factory_args": {"type": "object"},
+                "interaction_id": {"type": "string"},
+                "state_dir": {"type": "string"},
+                "timeout_seconds": {"type": "integer"},
+            },
+            [],
         ),
     },
     {
@@ -624,6 +734,7 @@ def _run_script(
 
 class Gateway:
     def __init__(self) -> None:
+        self.elicitor = _elicit_user
         self.registry = read_json(ROOT / "capabilities.json")
         self.version_matrix = load_matrix(ROOT)
         self._capabilities = {
@@ -637,6 +748,7 @@ class Gateway:
             "common_installation_status": self.common_installation_status,
             "common_dependency_status": self.common_dependency_status,
             "research_route": self.research_route,
+            "ask_user": self.ask_user,
             "workflow_create": self.workflow_create,
             "workflow_status": self.workflow_status,
             "workflow_bind": self.workflow_bind,
@@ -997,6 +1109,27 @@ class Gateway:
             root=ROOT,
         )
 
+    def _resume_packet(
+        self,
+        args: dict[str, Any],
+        workflow: dict[str, Any],
+    ) -> dict[str, Any]:
+        ledger = DecisionLedgerStore(
+            args["state_dir"],
+            str(args["project_id"]),
+        ).load()
+        pending = OperationReceiptStore(
+            args["state_dir"],
+            str(args["project_id"]),
+        ).pending()
+        return stage_policy.build_resume_packet(
+            str(workflow.get("state") or ""),
+            workflow,
+            list(ledger["research_task"].get("decisions") or []),
+            pending_operations=pending,
+            root=ROOT,
+        )
+
     def common_list_capabilities(self, _: dict[str, Any]) -> dict[str, Any]:
         issues = validate_capability_registry(self.registry)
         return {
@@ -1164,14 +1297,38 @@ class Gateway:
             "workflow_record": workflow["record_path"],
         }
 
+    def ask_user(self, args: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return run_ask_user(args, elicitor=self.elicitor)
+        except AskUserError as exc:
+            return {
+                "status": "FAIL",
+                "error": exc.code,
+                "message": str(exc),
+            }
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            return {
+                "status": "FAIL",
+                "error": "ASK_USER_FAILED",
+                "message": str(exc),
+            }
+
     def workflow_create(self, args: dict[str, Any]) -> dict[str, Any]:
         return {"status": "PASS", "workflow": self._store(args).create()}
 
     def workflow_status(self, args: dict[str, Any]) -> dict[str, Any]:
         workflow = self._store(args).status()
         try:
-            entry_plan = self._stage_entry_plan(args, workflow)
+            resume_packet = self._resume_packet(args, workflow)
+            entry_plan = resume_packet.get("stage_entry_plan") or {
+                "status": resume_packet.get("status"),
+                "next_tool_calls": [resume_packet.get("next_action")],
+            }
         except (DecisionLedgerError, OSError, ValueError) as exc:
+            resume_packet = {
+                "status": "BLOCKED",
+                "error": str(exc),
+            }
             entry_plan = {
                 "status": "BLOCKED",
                 "error": str(exc),
@@ -1180,6 +1337,7 @@ class Gateway:
             "status": "PASS",
             "workflow": workflow,
             "stage_entry_plan": entry_plan,
+            "resume_packet": resume_packet,
         }
 
     def workflow_bind(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -1669,6 +1827,13 @@ def _handle(gateway: Gateway, message: dict[str, Any]) -> dict[str, Any] | None:
         return None
     try:
         if method == "initialize":
+            global _CLIENT_CAPABILITIES
+            params = message.get("params") or {}
+            capabilities = params.get("capabilities")
+            with _REQUEST_STATE_LOCK:
+                _CLIENT_CAPABILITIES = (
+                    dict(capabilities) if isinstance(capabilities, dict) else {}
+                )
             return _reply(request_id, {
                 "protocolVersion": "2025-06-18",
                 "capabilities": {
@@ -1682,7 +1847,10 @@ def _handle(gateway: Gateway, message: dict[str, Any]) -> dict[str, Any] | None:
                 "instructions": (
                     "Use common_* to inspect the five capabilities, workflow_* for "
                     "validated stage transitions, and hl_* only inside the confirmed "
-                    "project boundary. Raw itasca-mcp tools are not exposed."
+                    "project boundary. Every bundled skill must use ask_user for "
+                    "question-card decisions; it opens the host's native MCP "
+                    "elicitation panel. "
+                    "Raw itasca-mcp tools are not exposed."
                 ),
             })
         if method == "ping":
@@ -1724,6 +1892,40 @@ def _handle(gateway: Gateway, message: dict[str, Any]) -> dict[str, Any] | None:
         )
 
 
+def _resolve_server_response(message: dict[str, Any]) -> bool:
+    """Route a client response to the native host request waiting on it."""
+    if "method" in message:
+        return False
+    request_id = message.get("id")
+    with _REQUEST_STATE_LOCK:
+        pending = _PENDING_SERVER_REQUESTS.get(str(request_id))
+    if pending is None:
+        return False
+    holder = pending["holder"]
+    if "error" in message:
+        holder["error"] = message["error"]
+    else:
+        holder["result"] = message.get("result")
+    pending["event"].set()
+    return True
+
+
+def _is_ask_user_call(message: dict[str, Any]) -> bool:
+    if message.get("method") != "tools/call":
+        return False
+    params = message.get("params") or {}
+    return isinstance(params, dict) and params.get("name") == "ask_user"
+
+
+def _respond_in_background(
+    gateway: Gateway,
+    message: dict[str, Any],
+) -> None:
+    response = _handle(gateway, message)
+    if response is not None:
+        _write_message(response)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list-tools", action="store_true")
@@ -1743,11 +1945,20 @@ def main() -> int:
         else:
             if not isinstance(message, dict):
                 response = _error(None, -32600, "Invalid Request")
+            elif _resolve_server_response(message):
+                continue
+            elif _is_ask_user_call(message):
+                threading.Thread(
+                    target=_respond_in_background,
+                    args=(gateway, message),
+                    name="pfc-ask-user",
+                    daemon=True,
+                ).start()
+                continue
             else:
                 response = _handle(gateway, message)
         if response is not None:
-            sys.stdout.write(json.dumps(response, ensure_ascii=True) + "\n")
-            sys.stdout.flush()
+            _write_message(response)
     return 0
 
 

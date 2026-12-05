@@ -12,6 +12,7 @@
     "common_installation_status",
     "common_dependency_status",
     "research_route",
+    "ask_user",
     "workflow_create",
     "workflow_status",
     "workflow_bind",
@@ -35,6 +36,6 @@
   ],
   "limitations": [
     "Host-specific tool hooks are not used as the only guardrail.",
-    "User scientific decisions remain in native chat."
+    "ask_user uses native MCP elicitation; hosts must permit mcp_elicitations. PFC never answers for the user."
   ]
 }

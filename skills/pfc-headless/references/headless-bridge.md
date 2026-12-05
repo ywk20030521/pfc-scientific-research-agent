@@ -32,6 +32,11 @@ itasca_mcp_bridge.start(
 )
 ```
 
+Do not start `itasca-mcp-bridge.exe` in a separate terminal as a substitute
+for the PFC session. The Bridge imports `itasca` and installs its task pump on
+the engine main thread. A standalone interpreter has no engine module or main
+thread and will fail before a usable Bridge is available.
+
 ## Verification
 
 ```powershell

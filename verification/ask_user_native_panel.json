@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "verified_at": "2026-12-05T03:05:00+08:00",
+  "status": "PARTIAL",
+  "scope": "formal ask_user native MCP elicitation implementation, host capability, concurrency and installation",
+  "checks": {
+    "question_cards_factory_round_trip": "PASS",
+    "single_select_value_restore": "PASS",
+    "multi_select_value_restore": "PASS",
+    "custom_text": "PASS",
+    "decline_cancel_distinct": "PASS",
+    "no_elicitation_capability_fail_closed": "PASS",
+    "concurrent_json_rpc_elicitations": "PASS",
+    "all_five_skills_declare_shared_ask_user": "PASS",
+    "gateway_tool_declared": "PASS",
+    "gateway_tool_count": 27,
+    "workbuddy_5_12_3_elicitation_create_support": "PASS",
+    "workbuddy_5_12_3_requested_schema_support": "PASS",
+    "workbuddy_5_12_3_enum_names_and_one_of_support": "PASS",
+    "workbuddy_plugin_install": "PASS",
+    "workbuddy_installed_plugin_version": "1.2.6",
+    "workbuddy_hook_preflight": "PASS",
+    "workbuddy_doctor": "PASS",
+    "workbuddy_live_new_session_panel": "NOT_VERIFIED",
+    "codex_plugin_registration": "PASS_VERSION_1_2_6",
+    "codex_runtime_reload": "PENDING_RESTART"
+  },
+  "evidence": {
+    "unit_tests": "python -m unittest tests.test_ask_user",
+    "root_tests": "169/169 PASS",
+    "headless_tests": "32/32 PASS",
+    "research_evidence_tests": "3/3 PASS",
+    "host_smoke": "scripts/mcp_host_smoke.py PASS",
+    "workbuddy_client_resource": "D:/ProgramData/WorkBuddy/versions/5.12.3/resources/app.asar",
+    "workbuddy_install_root": "C:/Users/L/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/pfc-scientific-research-agent",
+    "workbuddy_backup_root": "C:/Users/L/.workbuddy/plugin-backups/pfc-scientific-research-agent/20261205T022958Z"
+  },
+  "remaining_action": "Restart WorkBuddy and start a new task; invoke ask_user once without execution authorization. Restart Codex before retrying its plugin-cache update.",
+  "scientific_validation": "NOT_APPLICABLE",
+  "operation_authorization": "NOT_GRANTED"
+}

@@ -1,0 +1,42 @@
+{
+  "adapter_id": "workbuddy",
+  "version": "1.0.0",
+  "transport": "agent-plugins-1.0",
+  "compatibility_level": "C2",
+  "skills_root": "./skills/",
+  "mcp_config": "./mcp.json",
+  "supports_tools": [
+    "common_list_capabilities",
+    "common_get_capability",
+    "common_check_compatibility",
+    "common_installation_status",
+    "common_dependency_status",
+    "research_route",
+    "ask_user",
+    "workflow_create",
+    "workflow_status",
+    "workflow_bind",
+    "workflow_assert",
+    "workflow_advance",
+    "workflow_decide",
+    "workflow_verify",
+    "execution_credential_issue",
+    "hl_prepare_run",
+    "hl_execute_run",
+    "hl_run_status",
+    "hl_finalize_run",
+    "hl_interrupt_run",
+    "hl_verify_data",
+    "sv_analyze",
+    "cv_inspect",
+    "re_register",
+    "cv_calibrate",
+    "bridge_session",
+    "cv_surrogate_ab"
+  ],
+  "limitations": [
+    "WorkBuddy 5.12.3 or newer is required for native MCP form elicitation.",
+    "The host Agent's AskUserQuestion tool is not directly callable by an MCP server; ask_user maps cards to elicitation/create.",
+    "Older WorkBuddy builds without elicitation support return ASK_USER_HOST_UNSUPPORTED instead of opening a web fallback."
+  ]
+}

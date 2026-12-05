@@ -552,6 +552,35 @@ class HookStateAdapterTests(unittest.TestCase):
         result = json.loads(output.getvalue())
         self.assertIn("PFC_PROMPT_GATE", result["systemMessage"])
 
+    def test_p2_prompt_uses_p2_topics_instead_of_reopening_p1(self) -> None:
+        state_dir = Path(tempfile.mkdtemp())
+        payload = {
+            "task": {
+                "research_task_id": "p1",
+                "current_stage": "P2",
+                "canonical_state": "CALIBRATION_READY",
+                "decisions": [],
+            },
+            "canonical": {
+                "project_id": "p1",
+                "state": "CALIBRATION_READY",
+                "record_version": 4,
+                "objects": {"calibration_plan": {"verified": True}},
+            },
+        }
+        with mock.patch.object(
+            prompt_gate._host,
+            "load_workflow_payload",
+            return_value=payload,
+        ):
+            message = prompt_gate.build_gate_message(
+                "PFC 继续标定",
+                workflow_directory=state_dir,
+            )
+        self.assertIn("强度目标", message)
+        self.assertNotIn("研究对象", message)
+        self.assertNotIn("材料对象", message)
+
     def test_unsigned_completed_workflow_is_rejected(self) -> None:
         state_dir = Path(tempfile.mkdtemp())
         workflows = state_dir / "workflows"

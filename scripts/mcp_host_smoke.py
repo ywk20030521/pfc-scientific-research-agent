@@ -121,6 +121,7 @@ def main() -> int:
         finally:
             client.close()
     tools = (listed.get("result") or {}).get("tools") or []
+    tool_names = {tool.get("name") for tool in tools}
     skill_resources = (resources.get("result") or {}).get("resources") or []
     structured = (call.get("result") or {}).get("structuredContent") or {}
     capability_structured = (
@@ -134,6 +135,7 @@ def main() -> int:
         if initialized.get("result", {}).get("serverInfo", {}).get("name")
         == "pfc-expert-gateway"
         and len(tools) >= 20
+        and "ask_user" in tool_names
         and len(skill_resources) == 5
         and structured.get("status") == "PASS"
         and capability_record.get("capability_id") == "hl.execution"
@@ -147,6 +149,7 @@ def main() -> int:
         "compatibility_level": "C1",
         "server": initialized.get("result", {}).get("serverInfo"),
         "tool_count": len(tools),
+        "ask_user_declared": "ask_user" in tool_names,
         "skill_resource_count": len(skill_resources),
         "capability_call_status": structured.get("status"),
         "capability_get_status": capability_structured.get("status"),

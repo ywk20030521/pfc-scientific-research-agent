@@ -205,9 +205,9 @@ class GatewaySecurityTests(unittest.TestCase):
             None,
         )
 
-    def test_every_declared_gateway_tool_is_supported_by_both_adapters(self) -> None:
+    def test_every_declared_gateway_tool_is_supported_by_all_adapters(self) -> None:
         declared = {tool["name"] for tool in pfc_gateway.TOOLS}
-        for adapter_name in ("codex", "generic-mcp"):
+        for adapter_name in ("codex", "generic-mcp", "workbuddy"):
             adapter = json.loads(
                 (
                     ROOT

@@ -25,6 +25,14 @@ override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
   executes the bridge snippet in the GUI IPython console.
 - Discover Console identity from executable content and runtime probes, not
   only from a fixed filename.
+- Treat `bridge_unavailable` as a runtime observation only. It never proves
+  that PFC is absent. Use `environment diagnose` before making any installation
+  claim.
+- Never infer installation from a generic `itasca`/`pfc` PATH command or a
+  system-Python `import itasca`. The engine module is loaded inside a PFC
+  process.
+- Never launch `itasca-mcp-bridge.exe` as a standalone replacement for the
+  engine session. Start the Bridge inside the PFC Console/GUI embedded Python.
 - Use one MCP server process per configured Bridge URL. Do not assume a single
   MCP process automatically routes across multiple engines.
 - Launch Console with the official `--run <script>` arguments. Never feed
@@ -46,6 +54,11 @@ override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
 - Separate implementation, static tests, unit tests, integration tests,
   simulated tests and real PFC acceptance in every report.
 
+When this Skill truly needs structured user input, use the shared `ask_user`
+tool so it appears in the host's native MCP elicitation panel. Do not create a
+separate web panel or treat a panel answer as execution authorization; IT owns
+decision and permit recording.
+
 ## Eight-module workflow
 
 1. **Environment Manager**
@@ -53,6 +66,9 @@ override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
    ```powershell
    & "<python>" "<skill>\scripts\headless.py" environment check `
      --dimension 3 --json-out "<report>.json"
+
+   & "<python>" "<skill>\scripts\headless.py" environment diagnose `
+     --dimension 3 --port 9001 --json-out "<diagnosis>.json"
    ```
 
    Stop if no verified Console or Bridge dependency is found.

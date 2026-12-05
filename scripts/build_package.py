@@ -33,6 +33,7 @@ TOP_LEVEL_FILES = {
     "CHANGELOG.md",
     "LICENSE",
     "README.md",
+    "ASK_USER_PANEL.md",
     "pyproject.toml",
     "install.ps1",
     "install.sh",

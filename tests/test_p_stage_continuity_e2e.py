@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,8 +13,11 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "hooks"))
 
 import pfc_gateway  # noqa: E402
+import prompt_gate  # noqa: E402
+import session_start  # noqa: E402
 from pfc_plugin.decision_ledger import DecisionLedgerStore  # noqa: E402
 from pfc_plugin.verification_service import VerificationService  # noqa: E402
 
@@ -275,6 +279,87 @@ class PStageContinuityE2ETests(unittest.TestCase):
                 "ANALYSIS_READY",
             },
         )
+
+    def test_new_session_at_p3_uses_resume_packet_without_reopening_p1(self) -> None:
+        self._bind_all((
+            "research_question",
+            "hypothesis",
+            "evidence_requirements",
+        ))
+        self._confirm(P1_TOPICS, "SCIENTIFIC_APPROVAL")
+        self.assertEqual(
+            self.gateway.workflow_advance({
+                **self.base,
+                "target_state": "RESEARCH_PLANNING",
+            })["status"],
+            "PASS",
+        )
+        self._bind_all(("calibration_plan",))
+        self._confirm(P2_TOPICS, "SCIENTIFIC_APPROVAL")
+        self.assertEqual(
+            self.gateway.workflow_advance({
+                **self.base,
+                "target_state": "CALIBRATION_READY",
+            })["status"],
+            "PASS",
+        )
+        self._bind_all(("model", "parameter_set", "run_config"))
+        self._confirm(("P3.HL启动路径",), "STAGE_CONTINUATION")
+        self.assertEqual(
+            self.gateway.workflow_advance({
+                **self.base,
+                "target_state": "SIMULATION_READY",
+            })["status"],
+            "PASS",
+        )
+
+        # A new process/session owns only the signed state directory. It must
+        # recover P3 from disk instead of relying on the prior Gateway object.
+        restored = pfc_gateway.Gateway().workflow_status(self.base)
+        packet = restored["resume_packet"]
+        self.assertEqual(restored["workflow"]["state"], "SIMULATION_READY")
+        self.assertEqual(packet["completed_stage"], "P3")
+        self.assertEqual(packet["status"], "READY_FOR_P3_OPERATION")
+        self.assertEqual(packet["next_action"], "prepare_operation_permit")
+        self.assertTrue(packet["operation_permit_required"])
+
+        injected = session_start.build_context(self.state_dir)
+        self.assertIn("SIMULATION_READY", injected)
+        self.assertIn("prepare_operation_permit", injected)
+
+        prompt = prompt_gate.build_gate_message(
+            "PFC 仿真继续执行",
+            workflow_directory=self.state_dir,
+        )
+        self.assertIn("P3.HL启动路径", prompt)
+        self.assertIn("OPERATION_PERMIT", prompt)
+        self.assertNotIn("研究对象", prompt)
+        self.assertNotIn("材料对象", prompt)
+
+        hook_env = os.environ.copy()
+        hook_env["PFC_WORKFLOW_DIR"] = str(self.state_dir)
+        started = subprocess.run(
+            [sys.executable, str(ROOT / "hooks" / "session_start.py")],
+            env=hook_env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        start_payload = json.loads(started.stdout)
+        start_context = start_payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("prepare_operation_permit", start_context)
+
+        gated = subprocess.run(
+            [sys.executable, str(ROOT / "hooks" / "prompt_gate.py")],
+            env=hook_env,
+            input=json.dumps({"user_prompt": "PFC 仿真继续执行"}),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        gated_context = json.loads(gated.stdout)["systemMessage"]
+        self.assertIn("P3.HL启动路径", gated_context)
+        self.assertNotIn("研究对象", gated_context)
 
 
 if __name__ == "__main__":

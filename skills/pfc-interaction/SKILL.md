@@ -105,6 +105,10 @@ Never claim a designed capability is implemented without evidence.
    `NOT_VERIFIED`, `NOT_CAPTURED`, `UNKNOWN` explicit. Never launder a technical
    signal into a scientific conclusion. CV produces CalibrationRecord content; RE
    registers it — never maintain two conflicting formal records.
+7b. **Cross-session recovery:** after any interruption, recover from the signed
+    workflow, decision ledger, operation receipts and `resume_packet`, never from
+    chat memory. At P3, do not repeat P1/P2 questions; if a task or operation
+    receipt exists, query its status before any resubmission.
 7a. **慢提问·快建模（P1/P2 建模就绪确认）：** 建模前把矛盾在讨论阶段解决，胜过
    建模后推倒重来。`hooks/readiness.py` 定义 P1/P2 建模就绪清单（在原有主题外，
    新增仿真维度、对照与反证、几何量级/缩放、成模工艺、接触与粘结时序、颗粒尺度
@@ -165,6 +169,15 @@ GUI 的 IPython 控制台执行 `import itasca_mcp_bridge` 与
 
 面板 request.json 样例见 `acceptance/hl_launch_paths_20261130/`。
 
+Use the formal `ask_user` MCP tool for any card that must reach the operator.
+It accepts an official factory name plus `factory_args`, serialized
+`Question.to_dict()` cards, or a generic structured question set. The tool
+opens the host's native MCP elicitation panel, waits for the real user answer,
+and returns
+`answers_by_card_id` with original option values restored. Never answer for the
+user: `rejected`, `cancelled`, timeout and `DEFERRED` remain explicit. Do not
+substitute ordinary chat text when the host supports the native panel.
+
 ## Non-negotiable truth rules
 
 - `CONFIRMED` is a decision state, never scientific validation.
@@ -174,3 +187,5 @@ GUI 的 IPython 控制台执行 `import itasca_mcp_bridge` 与
 - Missing channels are `NOT_CAPTURED`, unsupported ones `NOT_SUPPORTED`,
   invalid checks `INVALID`; never zero-fill data to pass a gate.
 - Report environment limitations and degraded behavior explicitly.
+- Runtime unavailability is not installation absence, and a resumed session is
+  not execution authorization.

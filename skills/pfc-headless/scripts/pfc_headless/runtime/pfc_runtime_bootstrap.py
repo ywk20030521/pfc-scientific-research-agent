@@ -12,6 +12,8 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from ..common import HeadlessError
+from ..environment import classify_console_executable, default_search_roots
 from .runtime_state import RuntimeStateMachine
 
 DEFAULT_PORT = 9001
@@ -26,17 +28,16 @@ def default_install_root() -> Path:
     env = os.environ.get("PFC_INSTALL_ROOT")
     if env:
         return Path(env).expanduser()
-    candidates = [
-        Path("C:/Program Files/Itasca"),
-        Path("C:/Program Files (x86)/Itasca"),
-        Path("/opt/itasca"),
-        Path.home() / "Itasca",
-    ]
-    for base in candidates:
-        if base.is_dir():
-            for child in sorted(base.iterdir()):
-                if child.is_dir() and (child / "exe64").is_dir():
-                    return child
+    for candidate in default_search_roots():
+        if (candidate / "exe64").is_dir():
+            return candidate
+        try:
+            children = sorted(candidate.iterdir())
+        except OSError:
+            continue
+        for child in children:
+            if child.is_dir() and (child / "exe64").is_dir():
+                return child
     # Fallback: a neutral marker; discover_consoles() simply finds nothing.
     return Path("PFC_INSTALL_ROOT_NOT_SET")
 
@@ -48,24 +49,38 @@ def _sha256_file(path: Path) -> str:
     return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def discover_consoles(install_root: Path = DEFAULT_INSTALL_ROOT) -> List[Dict[str, Any]]:
-    """Discover real Console executables; GUI executables are never accepted."""
-    exe_dir = Path(install_root) / "exe64"
+def discover_consoles(install_root: Path | None = None) -> List[Dict[str, Any]]:
+    """Discover Console executables through the shared verified detector."""
+    roots = (
+        [Path(install_root)]
+        if install_root is not None
+        else default_search_roots()
+    )
     found: List[Dict[str, Any]] = []
-    if not exe_dir.is_dir():
-        return found
-    for path in sorted(exe_dir.glob("*console*.exe")):
-        name = path.name.lower()
-        if "gui" in name:
+    seen: set[tuple[int, str]] = set()
+    for root in roots:
+        exe_dir = Path(root) / "exe64"
+        if not exe_dir.is_dir():
             continue
-        dimension = 2 if "pfc2d" in name else 3 if "pfc3d" in name else None
-        found.append({
-            "path": str(path),
-            "name": path.name,
-            "dimension": dimension,
-            "sha256": _sha256_file(path),
-            "size": path.stat().st_size,
-        })
+        for path in sorted(exe_dir.glob("*console*.exe")):
+            try:
+                record = classify_console_executable(path)
+            except (HeadlessError, OSError, ValueError):
+                continue
+            key = (
+                int(record["dimension"]),
+                str(record["file"]["sha256"]),
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            found.append({
+                "path": str(record["executable_path"]),
+                "name": Path(record["executable_path"]).name,
+                "dimension": int(record["dimension"]),
+                "sha256": record["file"]["sha256"],
+                "size": int(record["file"]["size_bytes"]),
+            })
     return found
 
 
@@ -110,11 +125,20 @@ def plan_launch(console: Dict[str, Any], bootstrap: Dict[str, Any]) -> List[str]
 class RuntimeBootstrapAdapter:
     """Bind and track one runtime session; startup permission is separate."""
 
-    def __init__(self, runtime_session_id: str, *, install_root: Path = DEFAULT_INSTALL_ROOT) -> None:
+    def __init__(
+        self,
+        runtime_session_id: str,
+        *,
+        install_root: Path | None = None,
+    ) -> None:
         self.runtime_session_id = runtime_session_id
-        self.install_root = Path(install_root)
+        self.install_root = (
+            Path(install_root) if install_root is not None else default_install_root()
+        )
         self.state = RuntimeStateMachine(runtime_session_id)
-        self.consoles = discover_consoles(self.install_root)
+        self.consoles = discover_consoles(
+            self.install_root if install_root is not None else None
+        )
         self.instance: Optional[Dict[str, Any]] = None
 
     def describe(self) -> Dict[str, Any]:

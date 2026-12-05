@@ -5,7 +5,10 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -344,5 +347,145 @@ def environment_report(
         "mcp": mcp_configuration_report(),
         "console_only": True,
         "gui_accepted": False,
+    }
+
+
+def runtime_observation(
+    port: int = 9001,
+    *,
+    host: str = "127.0.0.1",
+    timeout: float = 2.0,
+) -> dict[str, Any]:
+    """Observe the local Bridge endpoint without executing PFC code.
+
+    A missing listener is only a runtime observation. It is not evidence that
+    an ITASCA product is absent from this machine.
+    """
+    port = int(port)
+    if not 1 <= port <= 65535:
+        raise ValueError("Bridge port must be between 1 and 65535")
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            pass
+    except OSError as exc:
+        return {
+            "status": "NOT_RUNNING",
+            "host": host,
+            "port": port,
+            "health": "NOT_CHECKED",
+            "reason_code": "PORT_NOT_LISTENING",
+            "error": str(exc),
+            "scope": "runtime only; not installation evidence",
+        }
+
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    request = urllib.request.Request(
+        f"http://{host}:{port}/health",
+        headers={"Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8", "replace"))
+    except (OSError, ValueError, urllib.error.HTTPError) as exc:
+        return {
+            "status": "NOT_BRIDGE",
+            "host": host,
+            "port": port,
+            "health": "INVALID",
+            "reason_code": "HEALTH_PROBE_FAILED",
+            "error": str(exc),
+            "scope": "runtime only; port owner and identity still require MCP verification",
+        }
+    if not isinstance(payload, dict) or payload.get("status") != "success":
+        return {
+            "status": "NOT_BRIDGE",
+            "host": host,
+            "port": port,
+            "health": payload,
+            "reason_code": "HEALTH_NOT_SUCCESS",
+            "scope": "runtime only; port owner and identity still require MCP verification",
+        }
+    return {
+        "status": "HEALTHY",
+        "host": host,
+        "port": port,
+        "health": payload,
+        "reason_code": "BRIDGE_HEALTH_OK",
+        "scope": "health only; PFC identity requires an authenticated MCP round trip",
+    }
+
+
+def environment_diagnose(
+    dimension: int | None = None,
+    *,
+    port: int = 9001,
+    engine: str | Path | None = None,
+    roots: Iterable[str | Path] | None = None,
+) -> dict[str, Any]:
+    """Return separate installation, dependency and runtime evidence.
+
+    The statuses intentionally do not collapse into a single boolean. In
+    particular, an unavailable Bridge must never be reported as PFC absence.
+    """
+    try:
+        environment = environment_report(dimension, engine=engine, roots=roots)
+        absence_status = "FOUND"
+        discovery_error = None
+    except HeadlessError as exc:
+        environment = {
+            "schema_version": "1.0.0",
+            "generated_utc": utc_now(),
+            "requested_dimension": dimension,
+            "engines": [],
+            "mcp": mcp_configuration_report(),
+            "console_only": True,
+            "gui_accepted": False,
+        }
+        absence_status = "NOT_FOUND_UNDER_SEARCHED_ROOTS"
+        discovery_error = str(exc)
+
+    engines = list(environment.get("engines") or [])
+    installation_status = "PASS" if engines else absence_status
+    dependency_status = (
+        "PASS"
+        if engines and all(item.get("status") == "PASS" for item in engines)
+        else "FAIL"
+        if engines
+        else "NOT_EVALUATED"
+    )
+    runtime = runtime_observation(port)
+    if installation_status == "PASS" and dependency_status == "PASS":
+        if runtime["status"] == "HEALTHY":
+            conclusion = "INSTALLED_ENVIRONMENT_READY"
+        else:
+            conclusion = "INSTALLED_RUNTIME_UNAVAILABLE"
+    elif installation_status == "PASS":
+        conclusion = "INSTALLED_BRIDGE_DEPENDENCY_MISSING"
+    else:
+        conclusion = absence_status
+    return {
+        "schema_version": "1.1.0",
+        "generated_utc": utc_now(),
+        "installation": {
+            "status": installation_status,
+            "engine_count": len(engines),
+            "error": discovery_error,
+            "scope": "known search roots and explicit overrides",
+        },
+        "engine_environment": {
+            "status": dependency_status,
+            "engines": engines,
+        },
+        "runtime": runtime,
+        "mcp": environment.get("mcp"),
+        "conclusion": conclusion,
+        "scientific_validation": "NOT_VERIFIED",
+        "truth_rules": [
+            "bridge_unavailable is not evidence that PFC is not installed",
+            "system Python import itasca is not applicable to engine discovery",
+            "absence from PATH is not engine absence",
+            "runtime health is not host identity",
+        ],
     }
 

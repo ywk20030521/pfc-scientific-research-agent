@@ -7,7 +7,8 @@
     "name": "pfc-expert-gateway",
     "version": "1.0.0"
   },
-  "tool_count": 26,
+  "tool_count": 27,
+  "ask_user_declared": true,
   "skill_resource_count": 5,
   "capability_call_status": "PASS",
   "capability_get_status": "PASS",

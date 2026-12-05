@@ -40,6 +40,9 @@ Gateway 决策/阶段前置条件
   两者，任何状态、版本或哈希变化都使凭据失效。
 - Stop Hook 检查 canonical/display 阶段矛盾、下游产物提前出现、完成 Run 未入账
   、残留 operation receipt 和 bridge 未收尾；它不复制验证逻辑，也不产生可信断言。
+- `workflow_status.resume_packet` 从签名工作流、决策账本和操作回执生成跨会话恢复游标。
+  SessionStart 与每个 UserPromptSubmit 都按当前阶段注入同一个游标；P3 不得重新注入
+  P1 问题。已有 task/receipt 时必须先查询，不得自动重交。
 - RE M1–M6 仍是科学审查且为 `NOT_IMPLEMENTED`。技术同源链 PASS 不会把
   `scientific_validation` 提升为 PASS。
 
