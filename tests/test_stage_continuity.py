@@ -126,8 +126,34 @@ class StageContinuityTests(unittest.TestCase):
             root=ROOT,
         )
         self.assertEqual(pending["status"], "PENDING_OPERATION")
-        self.assertEqual(pending["next_action"], "query_operation_status")
+        self.assertEqual(pending["next_action"], "reconcile_operation")
+        self.assertEqual(pending["next_tool_calls"], ["workflow_reconcile"])
         self.assertIn("submit_a_duplicate_operation", pending["must_not"])
+        self.assertIn(
+            "resubmit_an_unreconciled_operation",
+            pending["must_not"],
+        )
+
+    def test_pending_operation_is_reported_in_every_stage(self) -> None:
+        pending = stage_policy.build_resume_packet(
+            "DATA_READY",
+            _workflow(
+                "DATA_READY",
+                objects={"dataset": {"verified": True}},
+            ),
+            [],
+            pending_operations=[{
+                "receipt_id": "op-analysis",
+                "operation": "analysis.run",
+                "status": "STARTED",
+            }],
+            root=ROOT,
+        )
+        self.assertEqual(pending["status"], "PENDING_OPERATION")
+        self.assertEqual(pending["next_action"], "reconcile_operation")
+        self.assertEqual(pending["next_tool_calls"], ["workflow_reconcile"])
+        self.assertIsNone(pending["stage_entry_plan"])
+        self.assertFalse(pending["operation_permit_required"])
 
     def test_resume_packet_only_names_real_gateway_tools(self) -> None:
         ready = stage_policy.build_resume_packet(

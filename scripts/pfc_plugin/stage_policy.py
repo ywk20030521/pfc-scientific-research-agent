@@ -78,6 +78,7 @@ NEXT_TOOLS_BY_ACTION = {
     "workflow_advance": ["workflow_advance"],
     "workflow_create": ["workflow_create"],
     "query_operation_status": ["hl_run_status"],
+    "reconcile_operation": ["workflow_reconcile"],
     "prepare_operation_permit": ["workflow_decide", "execution_credential_issue"],
     "start_new_or_follow_up_workflow": ["workflow_create"],
 }
@@ -309,7 +310,16 @@ def build_resume_packet(
         "treat_runtime_health_as_pfc_identity",
     ]
 
-    if current_state == "SIMULATION_READY":
+    if pending_operations:
+        plan = None
+        resume_status = "PENDING_OPERATION"
+        next_action = "reconcile_operation"
+        next_topics = []
+        must_not.append("resubmit_an_unreconciled_operation")
+        must_not.append("submit_a_duplicate_operation")
+        if current_state == "SIMULATION_READY":
+            target = current_state
+    elif current_state == "SIMULATION_READY":
         required_objects = ("model", "parameter_set", "run_config")
         missing_objects = [
             object_type
@@ -324,11 +334,6 @@ def build_resume_packet(
             resume_status = "BLOCKED"
             next_action = "workflow_bind"
             next_topics = []
-        elif pending_operations:
-            resume_status = "PENDING_OPERATION"
-            next_action = "query_operation_status"
-            next_topics = []
-            must_not.append("submit_a_duplicate_operation")
         else:
             resume_status = "READY_FOR_P3_OPERATION"
             next_action = "prepare_operation_permit"
@@ -401,7 +406,7 @@ def build_resume_packet(
         ]
     else:
         next_tool_calls = next_tool_calls_for(next_action)
-    if current_state == "RECOVERY_REQUIRED":
+    if current_state == "RECOVERY_REQUIRED" and not pending_operations:
         next_tool_calls = ["workflow_decide", "workflow_advance"]
 
     record_version = int(workflow.get("record_version") or 0)
@@ -435,7 +440,10 @@ def build_resume_packet(
         "status": resume_status,
         "next_action": next_action,
         "next_tool_calls": next_tool_calls,
-        "operation_permit_required": current_state == "SIMULATION_READY",
+        "operation_permit_required": (
+            current_state == "SIMULATION_READY"
+            and not pending_operations
+        ),
         "next_question_topics": next_topics,
         "open_interactions": open_interactions,
         "pending_operation_receipts": [

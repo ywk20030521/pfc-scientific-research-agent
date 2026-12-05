@@ -57,10 +57,18 @@
     "re_register",
     "cv_calibrate",
     "bridge_session",
-    "cv_surrogate_ab"
+    "cv_surrogate_ab",
+    "workflow_resume",
+    "workflow_reconcile"
   ],
   "limitations": [
     "ask_user requires a generic host that advertises the MCP elicitation capability.",
     "Server-side boundary checks remain mandatory."
-  ]
+  ],
+  "resume_continuity": {
+    "hook_events": [],
+    "bootstrap_tool": "workflow_resume",
+    "bootstrap_required": true,
+    "reconcile_tool": "workflow_reconcile"
+  }
 }

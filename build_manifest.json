@@ -3,8 +3,8 @@
   "plugin_id": "pfc.scientific_research",
   "version": "1.0.0",
   "capability_count": 5,
-  "file_count": 704,
-  "sha256": "sha256:33432b75b311ca2daef070fc1fb73f8ccfc6fb430bd012c2d8c74cf3c63b5949",
+  "file_count": 705,
+  "sha256": "sha256:a0639bf4635e97607cfb1f870115f975c16ae92e1f2ed1743053196240bada53",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -18,8 +18,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 18576,
-      "sha256": "bd705f869b1bb820d4bf372db531a06f727ba820ab043b0208fbf5ab9657f0fb"
+      "size_bytes": 20454,
+      "sha256": "c23db33870237d77174ff3e77b4ae03ac56519ffe0a8c6af975aa93c69bb2147"
     },
     {
       "path": "LICENSE",
@@ -28,8 +28,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 22701,
-      "sha256": "6c18189da4cbb29bff0d51108a567128e782e7978728ba055762ace8c696d2bb"
+      "size_bytes": 24593,
+      "sha256": "5992dd0de43a596846620da5fc8ac0c195d8e40e0f75d17cd2a2771910e3e9ce"
     },
     {
       "path": "SKILL.md",
@@ -208,53 +208,53 @@
     },
     {
       "path": "host_adapters/claude/adapter.json",
-      "size_bytes": 1901,
-      "sha256": "ba4c596035f05740d9468d3da130127e3adb5b7e8277abe819f7c86e4c8c4d9f"
+      "size_bytes": 2186,
+      "sha256": "ab3ad205fb0a86b551e0d7ffa9ac284f2650164670ab82b2bc3fa21f2899563e"
     },
     {
       "path": "host_adapters/codex/adapter.json",
-      "size_bytes": 1751,
-      "sha256": "828e166f21b145330ed20c10c461a20f66b7d30ad6198c2340beda12ea8e8ff0"
+      "size_bytes": 2036,
+      "sha256": "49afc1776515dc505ddfe70eb3f599c63b44dbfe5ce41faa02954dbdd5539156"
     },
     {
       "path": "host_adapters/cursor/adapter.json",
-      "size_bytes": 1886,
-      "sha256": "679b0ecdec97e4ec53ca3432456f20a344a00b1d4f017dbf33d878b47659e332"
+      "size_bytes": 2171,
+      "sha256": "5b68d975660e17ac76e1bc21051f67089d036b56eb86feecbe353f341befd058"
     },
     {
       "path": "host_adapters/deepseek-harness/adapter.json",
-      "size_bytes": 1898,
-      "sha256": "ddb4dc85766421fd1d385775172c4ef1fef9972576b0c132ebda1d3087832729"
+      "size_bytes": 2116,
+      "sha256": "5e580f9809bf3d95324fa692f016a4a3ea4cb5fdc76f8ebdb6b4c8d570a2f6d0"
     },
     {
       "path": "host_adapters/gemini/adapter.json",
-      "size_bytes": 1886,
-      "sha256": "ffe0e5865bb6b79eaa64e04688848ad38495ff9b4b70e2502cee86b101f9fd4c"
+      "size_bytes": 2172,
+      "sha256": "b910584681e8ca7622f38d6820dae4682a59ca394d2066035103f025978ec4d1"
     },
     {
       "path": "host_adapters/generic-mcp/adapter.json",
-      "size_bytes": 1711,
-      "sha256": "56f4284f49648fbede460717081707fb8b703894ea03283258939eb7622d96a9"
+      "size_bytes": 1929,
+      "sha256": "c889f9c6dc02b95c87d40e22434ed70e1fbb638a473396f1abba6ae0fab227b8"
     },
     {
       "path": "host_adapters/kimi/adapter.json",
-      "size_bytes": 1900,
-      "sha256": "2133018cec21efe7f17bf24a09d30e8553a3a492a7ce4e0ca6f562252c26327a"
+      "size_bytes": 2118,
+      "sha256": "c15ddc1f059aacf992454f709578b07b542ad22af44657640757ee396708550d"
     },
     {
       "path": "host_adapters/trae/adapter.json",
-      "size_bytes": 1882,
-      "sha256": "f2dd119aad7f8cb2babe558eeda80dece08c7caf0bad6ad99f13a803a3c6f930"
+      "size_bytes": 2100,
+      "sha256": "ca2dfd334740d3a26fdc95353b4719711253aa068e8099c0bdd9a80f343630c9"
     },
     {
       "path": "host_adapters/workbuddy/adapter.json",
-      "size_bytes": 1961,
-      "sha256": "9f82d641dab8c75fea1997ca3fb8d91ee931e42171f2a4537763472074d0e6f8"
+      "size_bytes": 2246,
+      "sha256": "8184c9c911d08b39f6ceaa5d8ed6327431e37359558ae81926509d5b499aa0fe"
     },
     {
       "path": "host_adapters/zcode/adapter.json",
-      "size_bytes": 1884,
-      "sha256": "c820ef2961d7d72cf993a2bb2d8d2834a88405143ca778697fe9ab441dc71e9d"
+      "size_bytes": 2169,
+      "sha256": "d72bfea2163166946685bf75d11cae6acc9728389d4d714a7f3fb7e613f1de7f"
     },
     {
       "path": "install.ps1",
@@ -393,8 +393,8 @@
     },
     {
       "path": "scripts/pfc_gateway.py",
-      "size_bytes": 78602,
-      "sha256": "ad0d2e3f08f8c4e3b9af2ad3e1c477ad160c80683e485be7f68ac6aef4475dfe"
+      "size_bytes": 95540,
+      "sha256": "b10c54eee46bee09f0bf6d71be03d9ce92f0f798f419dae82ab6d9523acccb20"
     },
     {
       "path": "scripts/pfc_plugin/__init__.py",
@@ -415,6 +415,11 @@
       "path": "scripts/pfc_plugin/decision_ledger.py",
       "size_bytes": 17552,
       "sha256": "e2d0c411cb51cb59013ba811d3cb13e0ba7fdf47f1a27492bcb690442012f026"
+    },
+    {
+      "path": "scripts/pfc_plugin/discovery.py",
+      "size_bytes": 13192,
+      "sha256": "1ec249b0380151ffe53bc2b29f7af7c1efea093846385c6d34603ad92e996c82"
     },
     {
       "path": "scripts/pfc_plugin/execution_guard.py",
@@ -443,13 +448,13 @@
     },
     {
       "path": "scripts/pfc_plugin/runtime.py",
-      "size_bytes": 39849,
-      "sha256": "3240147857b7706b1958af002f649a1a32be4ef1309eec20743d4a79cc13c7bf"
+      "size_bytes": 42798,
+      "sha256": "14979c2bcf2d4b3f1f90d4e63545bcca6dc8e9279c1de5a2f4f2c8cb870b3f39"
     },
     {
       "path": "scripts/pfc_plugin/stage_policy.py",
-      "size_bytes": 14870,
-      "sha256": "3ce7be71739cb0225301ddacd80dbd71fb601d80d9409d052a852ced9d9ecae2"
+      "size_bytes": 15153,
+      "sha256": "ef93481ed9c00a06ef43b167d8a51c9c8c605a5e42d4b35bb6eb34eba8e926e6"
     },
     {
       "path": "scripts/pfc_plugin/verification_service.py",
@@ -768,8 +773,8 @@
     },
     {
       "path": "skills/pfc-headless/SKILL.md",
-      "size_bytes": 14523,
-      "sha256": "c3144aaad00c94f0ac14918b0506c23f5f02c29c5e5a39835035a3d5c523a7a6"
+      "size_bytes": 14790,
+      "sha256": "f4f4c9ce46a602a891fedb3ac49d0f8e520242b03d20e0fddc76941e20695d3f"
     },
     {
       "path": "skills/pfc-headless/agents/openai.yaml",
@@ -1218,8 +1223,8 @@
     },
     {
       "path": "skills/pfc-interaction/SKILL.md",
-      "size_bytes": 14077,
-      "sha256": "dadeef40acdb46471738aa47d1374224bf8a43e495efa32682eb76b630acd6aa"
+      "size_bytes": 14762,
+      "sha256": "f2d67615eb4be16d4abfbbc4f1168cd685b98244599dbc547a3d16e82d87534a"
     },
     {
       "path": "skills/pfc-interaction/assets/card_standard_v1.html",

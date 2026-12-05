@@ -107,8 +107,18 @@ Never claim a designed capability is implemented without evidence.
    registers it — never maintain two conflicting formal records.
 7b. **Cross-session recovery:** after any interruption, recover from the signed
     workflow, decision ledger, operation receipts and `resume_packet`, never from
-    chat memory. At P3, do not repeat P1/P2 questions; if a task or operation
-    receipt exists, query its status before any resubmission.
+    chat memory. On a host without hooks, or whenever `state_dir` /
+    `project_id` are unknown, your first call is `workflow_resume` (with
+    `workspace_dir` when the workspace is not the current directory). It
+    discovers the workspace pointer and returns the signed resume packet
+    without guessing between projects. If the packet reports
+    `PENDING_OPERATION`, call `workflow_reconcile` and close the receipt with
+    an explicit `ABANDON` or `MARK_FAILED` disposition before any formal
+    operation, verification or stage advance. At P3, do not repeat P1/P2
+    questions; if a task or operation receipt exists, query its status before
+    any resubmission. After a successful stage, continue from
+    `stage_handoff.next_tool_calls` / `next_question_topics` instead of
+    assuming the conversation has ended.
 7a. **慢提问·快建模（P1/P2 建模就绪确认）：** 建模前把矛盾在讨论阶段解决，胜过
    建模后推倒重来。`hooks/readiness.py` 定义 P1/P2 建模就绪清单（在原有主题外，
    新增仿真维度、对照与反证、几何量级/缩放、成模工艺、接触与粘结时序、颗粒尺度

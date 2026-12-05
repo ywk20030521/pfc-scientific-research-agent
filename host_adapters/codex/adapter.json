@@ -59,10 +59,22 @@
     "re_register",
     "cv_calibrate",
     "bridge_session",
-    "cv_surrogate_ab"
+    "cv_surrogate_ab",
+    "workflow_resume",
+    "workflow_reconcile"
   ],
   "limitations": [
     "Host-specific tool hooks are not used as the only guardrail.",
     "ask_user uses native MCP elicitation; hosts must permit mcp_elicitations. PFC never answers for the user."
-  ]
+  ],
+  "resume_continuity": {
+    "hook_events": [
+      "SessionStart",
+      "UserPromptSubmit",
+      "Stop"
+    ],
+    "bootstrap_tool": "workflow_resume",
+    "bootstrap_required": false,
+    "reconcile_tool": "workflow_reconcile"
+  }
 }

@@ -22,6 +22,11 @@ from typing import Any, Callable
 
 from pfc_plugin.decision_ledger import DecisionLedgerError, DecisionLedgerStore
 from pfc_plugin.ask_user import AskUserError, run_ask_user
+from pfc_plugin.discovery import (
+    DiscoveryError,
+    resolve_workflow,
+    write_workspace_ref,
+)
 from pfc_plugin.host_questions import resolve_host_question_transport
 from pfc_plugin.installation import discover_installation
 from pfc_plugin.compatibility import check_compatibility, load_matrix
@@ -359,13 +364,26 @@ TOOLS: list[dict[str, Any]] = [
         ),
     },
     {
+        "name": "workflow_resume",
+        "description": "Discover the active signed workflow from the workspace (or an explicit state directory) and return its resume packet. Call this first in a new session when state_dir and project_id are unknown. It never invents a decision or grants a permit.",
+        "inputSchema": _object_schema(
+            {
+                "state_dir": {"type": "string"},
+                "project_id": {"type": "string"},
+                "workspace_dir": {"type": "string"},
+                "experiment_id": {"type": ["string", "null"]},
+            },
+        ),
+    },
+    {
         "name": "workflow_create",
-        "description": "Create the validated research workflow for a project.",
+        "description": "Create the validated research workflow for a project and write a workspace pointer so later sessions can discover it.",
         "inputSchema": _object_schema(
             {
                 "state_dir": {"type": "string"},
                 "project_id": {"type": "string"},
                 "experiment_id": {"type": ["string", "null"]},
+                "workspace_dir": {"type": "string"},
             },
             ["state_dir", "project_id"],
         ),
@@ -512,6 +530,33 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             ["state_dir", "project_id", "kind"],
+        ),
+    },
+    {
+        "name": "workflow_reconcile",
+        "description": "Inspect interrupted formal-operation receipts and close one with an explicit ABANDON or MARK_FAILED disposition. Reconciliation never converts an unknown outcome into success.",
+        "inputSchema": _object_schema(
+            {
+                "state_dir": {"type": "string"},
+                "project_id": {"type": "string"},
+                "workspace_dir": {"type": "string"},
+                "experiment_id": {"type": ["string", "null"]},
+                "action": {
+                    "type": "string",
+                    "enum": ["inspect", "record"],
+                    "default": "inspect",
+                },
+                "receipt_id": {"type": "string"},
+                "disposition": {
+                    "type": "string",
+                    "enum": ["ABANDON", "MARK_FAILED"],
+                },
+                "note": {"type": "string"},
+                "evidence": {
+                    "type": ["string", "array"],
+                    "items": {"type": "string"},
+                },
+            },
         ),
     },
     {
@@ -776,6 +821,7 @@ class Gateway:
             "common_dependency_status": self.common_dependency_status,
             "research_route": self.research_route,
             "ask_user": self.ask_user,
+            "workflow_resume": self.workflow_resume,
             "workflow_create": self.workflow_create,
             "workflow_status": self.workflow_status,
             "workflow_bind": self.workflow_bind,
@@ -783,6 +829,7 @@ class Gateway:
             "workflow_advance": self.workflow_advance,
             "workflow_decide": self.workflow_decide,
             "workflow_verify": self.workflow_verify,
+            "workflow_reconcile": self.workflow_reconcile,
             "execution_credential_issue": self.execution_credential_issue,
             "hl_prepare_run": self.hl_prepare_run,
             "hl_execute_run": self.hl_execute_run,
@@ -970,6 +1017,29 @@ class Gateway:
                 "expected_states": sorted(expected_states),
                 "workflow": workflow,
             }
+        pending = self._pending_receipts(
+            args["state_dir"],
+            str(args["project_id"]),
+        )
+        if pending and operation != "run.interrupt":
+            return {
+                "status": "FAIL",
+                "error": "WORKFLOW_RECONCILIATION_REQUIRED",
+                "pending_receipts": [
+                    {
+                        "receipt_id": str(
+                            item.get("receipt_id")
+                            or item.get("record_path")
+                            or ""
+                        ),
+                        "operation": str(item.get("operation") or ""),
+                        "status": str(item.get("status") or ""),
+                    }
+                    for item in pending
+                ],
+                "next_tool_calls": ["workflow_reconcile"],
+                "workflow": workflow,
+            }
         objects = workflow.get("objects") or {}
         missing_objects = [
             object_type
@@ -1035,6 +1105,7 @@ class Gateway:
             workflow_state=str(workflow["state"]),
             input_objects=input_objects,
             workflow_record_sha256=self._store(args).record_sha256(),
+            arguments=self._safe_operation_arguments(args),
         )
         return {
             "status": "PASS",
@@ -1151,6 +1222,9 @@ class Gateway:
             verification_status=verification_status,
         )
         result["operation_receipt"] = completed
+        handoff = self._stage_handoff(args)
+        if handoff is not None:
+            result["stage_handoff"] = handoff
         return result
 
     def _stage_entry_plan(
@@ -1195,6 +1269,154 @@ class Gateway:
             pending_operations=pending,
             root=ROOT,
         )
+
+    @staticmethod
+    def _handoff_from_packet(
+        workflow: dict[str, Any],
+        packet: dict[str, Any],
+    ) -> dict[str, Any]:
+        state = str(workflow.get("state") or "")
+        target = packet.get("target_state")
+        return {
+            "state": state,
+            "display_stage": stage_policy.display_stage(state),
+            "target_state": target,
+            "target_stage": (
+                stage_policy.display_stage(str(target)) if target else "HOLD"
+            ),
+            "status": packet.get("status"),
+            "next_action": packet.get("next_action"),
+            "next_tool_calls": list(packet.get("next_tool_calls") or []),
+            "next_question_topics": list(
+                packet.get("next_question_topics") or []
+            ),
+            "operation_permit_required": packet.get(
+                "operation_permit_required"
+            ),
+            "resume_key": packet.get("resume_key"),
+        }
+
+    def _stage_handoff(self, args: dict[str, Any]) -> dict[str, Any] | None:
+        """Return the next-stage handoff without turning a handoff failure
+        into an operation failure."""
+        try:
+            workflow = self._store(args).status()
+        except (KeyError, OSError, ValueError):
+            return None
+        try:
+            packet = self._resume_packet(args, workflow)
+        except (DecisionLedgerError, OSError, ValueError, KeyError):
+            return None
+        return self._handoff_from_packet(workflow, packet)
+
+    @staticmethod
+    def _safe_operation_arguments(args: dict[str, Any]) -> dict[str, Any]:
+        """Persist only the identifiers needed to reconcile an interruption."""
+        keys = (
+            "project",
+            "run_id",
+            "case_id",
+            "instance_id",
+            "package",
+            "input",
+            "output",
+            "delivery",
+            "ledger",
+            "summary",
+        )
+        return {
+            key: args[key]
+            for key in keys
+            if args.get(key) not in (None, "")
+        }
+
+    @staticmethod
+    def _pending_receipts(
+        state_dir: str | Path,
+        project_id: str,
+    ) -> list[dict[str, Any]]:
+        return OperationReceiptStore(state_dir, project_id).pending()
+
+    @staticmethod
+    def _reconcile_item(receipt: dict[str, Any]) -> dict[str, Any]:
+        receipt_id = str(
+            receipt.get("receipt_id") or receipt.get("record_path") or ""
+        )
+        operation = str(receipt.get("operation") or "")
+        status = str(receipt.get("status") or "")
+        arguments = receipt.get("arguments") or {}
+        if not isinstance(arguments, dict):
+            arguments = {}
+        output_refs = [
+            str(item) for item in (receipt.get("output_refs") or [])
+        ]
+        present_refs: list[str] = []
+        for item in output_refs:
+            try:
+                if Path(item).expanduser().exists():
+                    present_refs.append(item)
+            except OSError:
+                continue
+        if status == "UNTRUSTED":
+            classification = "UNTRUSTED_RECEIPT"
+            dispositions = []
+            next_calls = ["workflow_reconcile"]
+        elif operation in {"run.execute", "run.finalize"}:
+            if arguments.get("run_id") and arguments.get("project"):
+                classification = "RUN_STATUS_QUERY_REQUIRED"
+                next_calls = ["hl_run_status", "workflow_reconcile"]
+            else:
+                classification = "RUN_REFERENCE_MISSING"
+                next_calls = ["workflow_reconcile"]
+            dispositions = ["ABANDON", "MARK_FAILED"]
+        elif operation == "analysis.run":
+            if output_refs and len(present_refs) == len(output_refs):
+                classification = "OUTPUT_PRESENT_NEEDS_VERIFICATION"
+                next_calls = ["workflow_verify", "workflow_reconcile"]
+            elif present_refs:
+                classification = "OUTPUT_INCOMPLETE"
+                next_calls = ["workflow_reconcile"]
+            else:
+                classification = "OUTPUT_MISSING"
+                next_calls = ["workflow_reconcile"]
+            dispositions = ["ABANDON", "MARK_FAILED"]
+        elif operation == "evidence.register":
+            classification = (
+                "OUTPUT_PRESENT_NEEDS_VERIFICATION"
+                if output_refs and len(present_refs) == len(output_refs)
+                else "OUTPUT_INCOMPLETE"
+            )
+            next_calls = ["workflow_verify", "workflow_reconcile"]
+            dispositions = ["ABANDON", "MARK_FAILED"]
+        else:
+            classification = "MANUAL_REVIEW"
+            next_calls = ["workflow_reconcile"]
+            dispositions = ["ABANDON", "MARK_FAILED"]
+        return {
+            "receipt_id": receipt_id,
+            "operation": operation,
+            "status": status,
+            "workflow_state": str(receipt.get("workflow_state") or ""),
+            "created_utc": receipt.get("created_utc"),
+            "updated_utc": receipt.get("updated_utc"),
+            "arguments": arguments,
+            "output_refs": output_refs,
+            "present_output_refs": present_refs,
+            "classification": classification,
+            "available_dispositions": dispositions,
+            "recommended_tool_calls": next_calls,
+        }
+
+    @staticmethod
+    def _discovered_args(
+        discovery: dict[str, Any],
+        args: dict[str, Any],
+    ) -> dict[str, Any]:
+        return {
+            "state_dir": discovery["state_dir"],
+            "project_id": discovery["project_id"],
+            "experiment_id": args.get("experiment_id"),
+        }
 
     def common_list_capabilities(self, _: dict[str, Any]) -> dict[str, Any]:
         issues = validate_capability_registry(self.registry)
@@ -1383,8 +1605,142 @@ class Gateway:
                 "message": str(exc),
             }
 
+    def workflow_resume(self, args: dict[str, Any]) -> dict[str, Any]:
+        try:
+            discovery = resolve_workflow(
+                state_dir=args.get("state_dir"),
+                project_id=args.get("project_id"),
+                workspace_dir=args.get("workspace_dir"),
+            )
+        except DiscoveryError as exc:
+            return {"status": "FAIL", "error": exc.code, **exc.details}
+        resolved = self._discovered_args(discovery, args)
+        try:
+            workflow = self._store(resolved).status()
+            resume_packet = self._resume_packet(resolved, workflow)
+        except (DecisionLedgerError, OSError, ValueError, KeyError) as exc:
+            return {
+                "status": "FAIL",
+                "error": "WORKFLOW_RESUME_FAILED",
+                "message": str(exc),
+                "discovery": discovery,
+            }
+        return {
+            "status": "PASS",
+            "discovery": discovery,
+            "workflow": workflow,
+            "resume_packet": resume_packet,
+            "stage_handoff": self._handoff_from_packet(
+                workflow,
+                resume_packet,
+            ),
+            "next_tool_calls": list(
+                resume_packet.get("next_tool_calls") or []
+            ),
+        }
+
     def workflow_create(self, args: dict[str, Any]) -> dict[str, Any]:
-        return {"status": "PASS", "workflow": self._store(args).create()}
+        workflow = self._store(args).create()
+        pointer = write_workspace_ref(
+            args["state_dir"],
+            workspace_dir=args.get("workspace_dir"),
+        )
+        return {
+            "status": "PASS",
+            "workflow": workflow,
+            "workspace_pointer": pointer,
+        }
+
+    def workflow_reconcile(self, args: dict[str, Any]) -> dict[str, Any]:
+        action = str(args.get("action") or "inspect")
+        try:
+            discovery = resolve_workflow(
+                state_dir=args.get("state_dir"),
+                project_id=args.get("project_id"),
+                workspace_dir=args.get("workspace_dir"),
+            )
+        except DiscoveryError as exc:
+            return {"status": "FAIL", "error": exc.code, **exc.details}
+        resolved = self._discovered_args(discovery, args)
+        if action == "inspect":
+            try:
+                workflow = self._store(resolved).status()
+                pending = self._pending_receipts(
+                    resolved["state_dir"],
+                    str(resolved["project_id"]),
+                )
+            except (OSError, ValueError, KeyError) as exc:
+                return {
+                    "status": "FAIL",
+                    "error": "WORKFLOW_RECONCILE_FAILED",
+                    "message": str(exc),
+                    "discovery": discovery,
+                }
+            items = [self._reconcile_item(item) for item in pending]
+            next_calls: list[str] = []
+            for item in items:
+                for name in item["recommended_tool_calls"]:
+                    if name not in next_calls:
+                        next_calls.append(name)
+            if not next_calls:
+                next_calls = ["workflow_status"]
+            return {
+                "status": "PASS",
+                "discovery": discovery,
+                "workflow_state": workflow.get("state"),
+                "pending_count": len(items),
+                "receipts": items,
+                "next_tool_calls": next_calls,
+            }
+        if action != "record":
+            return {
+                "status": "FAIL",
+                "error": "UNKNOWN_RECONCILE_ACTION:%s" % action,
+            }
+        receipt_id = str(args.get("receipt_id") or "").strip()
+        disposition = str(args.get("disposition") or "").strip()
+        note = str(args.get("note") or "").strip()
+        if not receipt_id:
+            return {"status": "FAIL", "error": "RECEIPT_ID_REQUIRED"}
+        if disposition not in {"ABANDON", "MARK_FAILED"}:
+            return {
+                "status": "FAIL",
+                "error": "RECONCILIATION_DISPOSITION_INVALID",
+            }
+        if not note:
+            return {"status": "FAIL", "error": "RECONCILIATION_NOTE_REQUIRED"}
+        evidence = args.get("evidence")
+        if evidence is None:
+            evidence_refs: list[str] = []
+        elif isinstance(evidence, list):
+            evidence_refs = [str(item) for item in evidence]
+        else:
+            evidence_refs = [str(evidence)]
+        try:
+            receipt = OperationReceiptStore(
+                resolved["state_dir"],
+                str(resolved["project_id"]),
+            ).reconcile(
+                receipt_id,
+                disposition=disposition,
+                note=note,
+                evidence_refs=evidence_refs,
+            )
+            workflow = self._store(resolved).status()
+            resume_packet = self._resume_packet(resolved, workflow)
+        except (DecisionLedgerError, OSError, ValueError) as exc:
+            return {"status": "FAIL", "error": str(exc)}
+        return {
+            "status": "PASS",
+            "discovery": discovery,
+            "receipt": receipt,
+            "workflow": workflow,
+            "resume_packet": resume_packet,
+            "stage_handoff": self._handoff_from_packet(
+                workflow,
+                resume_packet,
+            ),
+        }
 
     def workflow_status(self, args: dict[str, Any]) -> dict[str, Any]:
         workflow = self._store(args).status()
@@ -1417,6 +1773,10 @@ class Gateway:
             "workflow": workflow,
             "stage_entry_plan": entry_plan,
             "resume_packet": resume_packet,
+            "stage_handoff": self._handoff_from_packet(
+                workflow,
+                resume_packet,
+            ),
         }
 
     def workflow_bind(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -1457,6 +1817,52 @@ class Gateway:
                 str(args["project_id"]),
             ).load()
             decisions = list(ledger["research_task"].get("decisions") or [])
+            pending = self._pending_receipts(
+                args["state_dir"],
+                str(args["project_id"]),
+            )
+            if pending and target not in {
+                "CANCELLED",
+                "SAFETY_STOPPED",
+                "RECOVERY_REQUIRED",
+            }:
+                return {
+                    "status": "FAIL",
+                    "error": "WORKFLOW_RECONCILIATION_REQUIRED",
+                    "pending_receipts": [
+                        str(
+                            item.get("receipt_id")
+                            or item.get("record_path")
+                            or ""
+                        )
+                        for item in pending
+                    ],
+                    "next_tool_calls": ["workflow_reconcile"],
+                }
+            if (
+                str(workflow["state"]) == "RECOVERY_REQUIRED"
+                and target == "SIMULATION_READY"
+            ):
+                recovery_confirmed = any(
+                    item.get("status") == "CONFIRMED"
+                    and (item.get("user_response") or {}).get("confirmed")
+                    is True
+                    and (item.get("user_response") or {}).get("source")
+                    == "USER_INPUT"
+                    and str(item.get("decision_kind") or "")
+                    in {"RECOVERY_PERMIT", "RECOVERY_CONDITION"}
+                    for item in decisions
+                )
+                if not recovery_confirmed:
+                    return {
+                        "status": "FAIL",
+                        "error": "WORKFLOW_RECOVERY_PERMIT_REQUIRED",
+                        "required_decision_kinds": [
+                            "RECOVERY_PERMIT",
+                            "RECOVERY_CONDITION",
+                        ],
+                        "next_tool_calls": ["workflow_decide"],
+                    }
             plan = stage_policy.build_stage_entry_plan(
                 str(workflow["state"]),
                 target,
@@ -1505,6 +1911,7 @@ class Gateway:
             "status": "PASS",
             "workflow": result,
             "stage_entry_plan": plan,
+            "stage_handoff": self._stage_handoff(args),
         }
 
     def workflow_decide(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -1573,13 +1980,39 @@ class Gateway:
 
     def workflow_verify(self, args: dict[str, Any]) -> dict[str, Any]:
         try:
+            pending = self._pending_receipts(
+                args["state_dir"],
+                str(args["project_id"]),
+            )
+        except (OSError, ValueError) as exc:
+            return {"status": "FAIL", "error": str(exc)}
+        if pending:
+            return {
+                "status": "FAIL",
+                "error": "WORKFLOW_RECONCILIATION_REQUIRED",
+                "pending_receipts": [
+                    str(
+                        item.get("receipt_id")
+                        or item.get("record_path")
+                        or ""
+                    )
+                    for item in pending
+                ],
+                "next_tool_calls": ["workflow_reconcile"],
+            }
+        try:
             service = VerificationService(
                 args["state_dir"],
                 str(args["project_id"]),
             )
-            return service.verify(str(args["kind"]), args)
+            result = service.verify(str(args["kind"]), args)
         except (OSError, VerificationError, ValueError) as exc:
             return {"status": "FAIL", "error": str(exc)}
+        if result.get("status") == "PASS":
+            handoff = self._stage_handoff(args)
+            if handoff is not None:
+                result["stage_handoff"] = handoff
+        return result
 
     def execution_credential_issue(self, args: dict[str, Any]) -> dict[str, Any]:
         run_config = args.get("run_config") or {}

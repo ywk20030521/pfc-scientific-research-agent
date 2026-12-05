@@ -48,7 +48,11 @@ override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
   treat bond-break FISH events as the fracture record when `itasca.dfn` is
   unavailable (`fracture_catalog_status=NOT_SUPPORTED`).
 - Never resubmit a timed-out non-idempotent task automatically. Query status
-  first and record `TIMEOUT_UNKNOWN` when completion is unresolved.
+  first and record `TIMEOUT_UNKNOWN` when completion is unresolved. A leftover
+  signed operation receipt blocks new formal operations; inspect it with
+  `workflow_reconcile`, then close it with an explicit `ABANDON` or
+  `MARK_FAILED` note before continuing. `hl_interrupt_run` remains available
+  while an operation receipt is open.
 - Stop only a registered instance whose PID, executable and command line still
   match the recorded state. Check tasks and save the model first.
 - Separate implementation, static tests, unit tests, integration tests,

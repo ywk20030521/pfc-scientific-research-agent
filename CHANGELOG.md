@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- Added `workflow_resume`, a no-argument discovery entry point for sessions
+  that do not know `state_dir` or `project_id`. It follows
+  `PFC_WORKFLOW_DIR` -> workspace pointer -> bounded workspace search, verifies
+  the signed record, refuses to search the plugin root, and fails with
+  `WORKFLOW_PROJECT_AMBIGUOUS` instead of choosing between projects.
+- `workflow_create` writes a workspace-scoped `.pfc_workflow_ref.json` so the
+  next session can discover the workflow. The pointer is best-effort and is
+  never trusted until the pointed record passes signature verification.
+- Pending operation receipts are now reported by resume packets in every
+  workflow state, not only at P3. A pending receipt blocks new formal
+  operations, `workflow_verify` and `workflow_advance` until reconciliation;
+  `hl_interrupt_run` remains available for safety.
+- Added `workflow_reconcile` to inspect interrupted receipts and close them
+  with an explicit signed `ABANDON` or `MARK_FAILED` disposition plus a note.
+  It never converts an unknown outcome into success, and it records a signed
+  `reconciliations.jsonl` audit event.
+- Operation receipts now persist the non-secret identifiers needed for
+  reconciliation (`project`, `run_id`, `package`, `input`, `output`, ...).
+- Successful formal operations, verification, advance and status calls now
+  return `stage_handoff` with the new state, target stage, next tool calls and
+  next question topics, so the conversation can continue without a separate
+  status round trip.
+- `RECOVERY_REQUIRED -> SIMULATION_READY` now requires a confirmed
+  `RECOVERY_PERMIT` / `RECOVERY_CONDITION` decision for a recovery topic.
+- Host adapters declare `resume_continuity`: hookless hosts
+  (Kimi, TRAE, DeepSeek Harness, generic MCP) mark
+  `bootstrap_required=true`, and the interaction Skill requires
+  `workflow_resume` as their first action.
 - Operation permits are now single-use. `DecisionLedgerStore.authorize` refuses
   to reuse a confirmed `OPERATION_PERMIT`, caps credential lifetime at one hour,
   and the credential issuer rejects an operation that differs from the

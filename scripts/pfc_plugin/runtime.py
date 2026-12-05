@@ -918,6 +918,7 @@ class OperationReceiptStore:
         workflow_state: str,
         input_objects: list[dict[str, Any]] | None = None,
         workflow_record_sha256: str | None = None,
+        arguments: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         receipt_id = "op-" + uuid.uuid4().hex
         now = utc_now()
@@ -930,6 +931,7 @@ class OperationReceiptStore:
             "workflow_state": str(workflow_state),
             "workflow_record_sha256": workflow_record_sha256,
             "input_objects": list(input_objects or []),
+            "arguments": dict(arguments or {}),
             "output_refs": [],
             "verification_status": "PENDING",
             "error": None,
@@ -986,6 +988,84 @@ class OperationReceiptStore:
             }:
                 pending.append(receipt)
         return pending
+
+    def reconcile(
+        self,
+        receipt_id: str,
+        *,
+        disposition: str,
+        note: str,
+        evidence_refs: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Close one interrupted receipt with an explicit human disposition.
+
+        Reconciliation never converts an unknown outcome into success. Both
+        supported dispositions close the receipt as FAIL so the next formal
+        operation must start from a verified state.
+        """
+        disposition = str(disposition).strip().upper()
+        if disposition not in {"ABANDON", "MARK_FAILED"}:
+            raise ValueError("OPERATION_RECONCILIATION_DISPOSITION_INVALID")
+        note = str(note).strip()
+        if not note:
+            raise ValueError("OPERATION_RECONCILIATION_NOTE_REQUIRED")
+        path = self.directory / ("%s.json" % str(receipt_id))
+        if not path.is_file():
+            raise ValueError("OPERATION_RECEIPT_NOT_FOUND")
+        receipt = read_json(path)
+        verify_record(receipt)
+        if str(receipt.get("project_id") or "") != self.project_id:
+            raise ValueError("OPERATION_RECEIPT_PROJECT_MISMATCH")
+        if receipt.get("status") not in {
+            "STARTED",
+            "PARTIAL",
+            "EXECUTED_UNRECORDED",
+        }:
+            raise ValueError("OPERATION_RECEIPT_NOT_PENDING")
+
+        now = utc_now()
+        evidence = [str(item) for item in (evidence_refs or [])]
+        receipt["status"] = "FAIL"
+        receipt["verification_status"] = "RECONCILED_" + disposition
+        receipt["error"] = (
+            "OPERATION_ABANDONED_AFTER_INTERRUPTION"
+            if disposition == "ABANDON"
+            else "OPERATION_CONFIRMED_FAILED"
+        )
+        receipt["reconciliation"] = {
+            "disposition": disposition,
+            "note": note,
+            "evidence_refs": evidence,
+            "reconciled_at": now,
+            "reconciled_by": "gateway",
+        }
+        receipt["updated_utc"] = now
+        _atomic_write_json(path, sign_record(receipt))
+
+        audit = {
+            "event": "RECONCILE",
+            "receipt_id": str(receipt_id),
+            "project_id": self.project_id,
+            "operation": str(receipt.get("operation") or ""),
+            "disposition": disposition,
+            "note": note,
+            "evidence_refs": evidence,
+            "recorded_utc": now,
+        }
+        try:
+            with (self.directory / "reconciliations.jsonl").open(
+                "a",
+                encoding="utf-8",
+                newline="\n",
+            ) as handle:
+                handle.write(json.dumps(
+                    sign_record(audit),
+                    ensure_ascii=False,
+                    sort_keys=True,
+                ) + "\n")
+        except OSError:
+            pass
+        return {**receipt, "record_path": str(path)}
 
 
 def invocation_envelope(

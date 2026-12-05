@@ -406,6 +406,41 @@ service after a successful formal operation. Workflow transitions are signed,
 versioned, idempotent, and include a transition receipt. A tool success without
 a verification and transition receipt remains incomplete.
 
+### Cross-session recovery without hook memory
+
+`workflow_create` writes a workspace-scoped `.pfc_workflow_ref.json` pointing at
+the signed state directory. A new session can then call `workflow_resume` with
+no arguments (or only `workspace_dir`) to discover the active workflow:
+
+```text
+PFC_WORKFLOW_DIR -> workspace pointer -> bounded workspace search
+```
+
+Discovery never searches the installed plugin root, verifies the canonical
+record signature, and returns `WORKFLOW_PROJECT_AMBIGUOUS` instead of choosing
+between projects. The result contains the signed workflow plus the same
+`resume_packet` as `workflow_status`.
+
+Every resume packet now reports pending operation receipts in every workflow
+state, not only at P3. If an operation was interrupted, the next action is
+`workflow_reconcile`, and new formal operations plus `workflow_verify` and
+`workflow_advance` are blocked until it is closed. `hl_interrupt_run` remains
+available because stopping an active engine is always safety-relevant.
+
+`workflow_reconcile` inspects pending receipts and records an explicit
+`ABANDON` or `MARK_FAILED` disposition with a note. Reconciliation re-signs the
+receipt as `FAIL`; it never turns an unknown outcome into success. The gateway
+also stores only the non-secret identifiers needed for reconciliation
+(`project`, `run_id`, `package`, ...) in the signed receipt.
+
+Successful stages return `stage_handoff`, which contains the new state, the
+next target stage, `next_tool_calls`, and `next_question_topics`, so the Agent
+does not need a separate `workflow_status` call to continue the conversation.
+Hosts without hooks declare `resume_continuity.bootstrap_required=true` in
+their adapter; their first action must be `workflow_resume`. `RECOVERY_REQUIRED
+-> SIMULATION_READY` additionally requires a confirmed `RECOVERY_PERMIT` or
+`RECOVERY_CONDITION` decision for a topic containing "恢复".
+
 Formal HL prepare, execute, finalize, and interrupt calls must include both
 `state_dir` and `project_id`. The Gateway checks the stage and every bound
 model/parameter/run-config object before the action, records a signed operation
