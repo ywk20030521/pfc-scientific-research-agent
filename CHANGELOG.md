@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Formal Runs now reject an empty model build before execution. A config must
+  provide non-empty `setup`, `restore_initial: true`, or the explicit
+  diagnostic flag `allow_empty_model`; a solve is required unless
+  `allow_no_solve` is set; zero solve targets are rejected. The engine must
+  contain at least one Ball after setup and advance cycle or mechanical time
+  during solve, otherwise the Run fails with `MODEL_BUILD_EMPTY` or
+  `MODEL_SOLVE_NO_PROGRESS`. Post-run validation applies the same checks, so a
+  zero-ball / zero-progress capture can no longer be reported as complete.
 - The default upstream command is now `uvx itasca-mcp@0.11.8`, the tested
   current surface (7 tools). 0.8.1 remains allowlisted in the frozen contract
   and can be selected with `PFC_ITASCA_MCP_COMMAND`. Both versions pass the

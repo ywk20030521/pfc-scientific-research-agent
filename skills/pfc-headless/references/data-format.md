@@ -14,8 +14,15 @@
   "run_dir": "",
   "project_dir": "C:\\project",
   "restore_initial": false,
-  "setup": [],
+  "setup": [
+    "model new",
+    "model domain extent -0.05 0.05 -0.05 0.05 0.0 0.12",
+    "ball generate radius 0.002 cubic box -0.02 0.02 -0.02 0.02 0.0 0.06",
+    "ball attribute density 2600 damp 0.7",
+    "model clean"
+  ],
   "solve": "model solve time 50.0",
+  "solve_segment_cycles": 5000,
   "post_solve": [],
   "save": "model save 'final-case0'",
   "sample_stride_cycles": 500,
@@ -40,6 +47,14 @@ pre-solve snapshot), `expected_mechanical_time_run`, and `source_files`
 `prepare_run.py` replaces `run_dir` with `<run-root>/data`. Put commands in the
 same order as the source data file. `restore_initial` is a separate explicit
 choice; do not set it merely to force a mismatch to pass.
+
+A formal Run must name a model source and a solve: either non-empty `setup`,
+`restore_initial: true`, or an explicit `allow_empty_model: true` (diagnostic
+only). `solve` is required unless `allow_no_solve: true` is set, and
+`model solve time 0` / `model solve cycles 0` is rejected. After setup the
+engine must contain at least one Ball, and after the solve cycle or mechanical
+time must advance; otherwise the Run fails with `MODEL_BUILD_EMPTY` or
+`MODEL_SOLVE_NO_PROGRESS` before any evidence is produced.
 
 ## Output
 

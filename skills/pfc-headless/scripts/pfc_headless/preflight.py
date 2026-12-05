@@ -49,12 +49,45 @@ def preflight_config(config: dict[str, Any]) -> dict[str, Any]:
     commands: list[str] = []
     for key in ("setup", "post_solve"):
         commands.extend(str(c) for c in (config.get(key) or []))
-    solve = str(config.get("solve") or "").strip()
+    solve_value = config.get("solve")
+    if isinstance(solve_value, list):
+        solve = "\n".join(str(item) for item in solve_value).strip()
+    else:
+        solve = str(solve_value or "").strip()
     if solve:
         commands.append(solve)
     save = str(config.get("save") or "").strip()
     if save:
         commands.append(save)
+
+    if (
+        not (config.get("setup") or [])
+        and not bool(config.get("restore_initial", False))
+        and not bool(config.get("allow_empty_model", False))
+    ):
+        errors.append(
+            "MODEL_BUILD_SOURCE_MISSING: provide setup commands, "
+            "restore_initial, or an explicit allow_empty_model"
+        )
+    if not solve and not bool(config.get("allow_no_solve", False)):
+        errors.append(
+            "MODEL_SOLVE_MISSING: a formal Run requires a solve command"
+        )
+    for command in solve.splitlines():
+        match = re.match(
+            r"^\s*model\s+solve\s+(?:time|cycles)\s+([0-9.eE+-]+)\s*$",
+            command,
+            re.I,
+        )
+        if not match:
+            continue
+        try:
+            target = float(match.group(1))
+        except ValueError:
+            continue
+        if target <= 0:
+            errors.append("MODEL_SOLVE_TARGET_NOT_POSITIVE")
+            break
 
     for index, command in enumerate(commands):
         # Invalid attribute aliases

@@ -99,6 +99,20 @@ def validate(run_dir: Path) -> dict[str, Any]:
         for left, right in zip(index_rows, index_rows[1:])
     ):
         errors.append("Mechanical Time is not strictly increasing")
+    config = result.get("config") or {}
+    if index_rows and not bool(config.get("allow_empty_model", False)):
+        if int(index_rows[0]["ball_count"]) <= 0:
+            errors.append("MODEL_EMPTY: first captured frame has zero balls")
+    if index_rows and not bool(config.get("allow_no_solve", False)):
+        first, last = index_rows[0], index_rows[-1]
+        if (
+            int(last["cycle"]) <= int(first["cycle"])
+            and float(last["mechanical_time_total"])
+            <= float(first["mechanical_time_total"])
+        ):
+            errors.append(
+                "MODEL_SOLVE_NO_PROGRESS: cycle and mechanical time did not advance"
+            )
 
     ball_counts: dict[int, int] = defaultdict(int)
     ball_ids: dict[int, set[int]] = defaultdict(set)

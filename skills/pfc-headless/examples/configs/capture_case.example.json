@@ -4,8 +4,15 @@
   "run_dir": "",
   "project_dir": "C:\\path\\to\\project",
   "restore_initial": false,
-  "setup": [],
+  "setup": [
+    "model new",
+    "model domain extent -0.05 0.05 -0.05 0.05 0.0 0.12",
+    "ball generate radius 0.002 cubic box -0.02 0.02 -0.02 0.02 0.0 0.06",
+    "ball attribute density 2600 damp 0.7",
+    "model clean"
+  ],
   "solve": "model solve time 50.0",
+  "solve_segment_cycles": 5000,
   "post_solve": [],
   "save": "model save 'example-final'",
   "sample_stride_cycles": 500,

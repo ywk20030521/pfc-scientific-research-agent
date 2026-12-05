@@ -38,7 +38,8 @@ class CapturePreflightTests(unittest.TestCase):
             config = {
                 "run_id": "run1",
                 "case_id": 1,
-                "setup": [],
+                "setup": ["model new"],
+                "solve": "model solve cycles 10",
                 "sample_mode": "cycle",
             }
             launch = prepare_run_directory_from_config(config, root / "run")

@@ -4,8 +4,34 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from pathlib import Path
 from typing import Any
+
+
+def _solve_text(config: dict[str, Any]) -> str:
+    value = config.get("solve")
+    if isinstance(value, list):
+        return "\n".join(str(item) for item in value).strip()
+    return str(value or "").strip()
+
+
+def _solve_target_error(config: dict[str, Any]) -> str | None:
+    for command in _solve_text(config).splitlines():
+        match = re.match(
+            r"^\s*model\s+solve\s+(?:time|cycles)\s+([0-9.eE+-]+)\s*$",
+            command,
+            re.I,
+        )
+        if not match:
+            continue
+        try:
+            target = float(match.group(1))
+        except ValueError:
+            continue
+        if target <= 0:
+            return "MODEL_SOLVE_TARGET_NOT_POSITIVE"
+    return None
 
 
 def validate_capture_config(config: dict[str, Any]) -> list[str]:
@@ -20,6 +46,18 @@ def validate_capture_config(config: dict[str, Any]) -> list[str]:
         isinstance(item, str) for item in setup
     ):
         errors.append("CAPTURE_SETUP_MUST_BE_STRING_LIST")
+    if (
+        isinstance(setup, list)
+        and not setup
+        and not bool(config.get("restore_initial", False))
+        and not bool(config.get("allow_empty_model", False))
+    ):
+        errors.append("MODEL_BUILD_SOURCE_MISSING")
+    if not _solve_text(config) and not bool(config.get("allow_no_solve", False)):
+        errors.append("MODEL_SOLVE_MISSING")
+    target_error = _solve_target_error(config)
+    if target_error:
+        errors.append(target_error)
     sample_mode = str(config.get("sample_mode", "cycle"))
     if sample_mode not in {"cycle", "time", "event"}:
         errors.append("CAPTURE_SAMPLE_MODE_INVALID:%s" % sample_mode)
@@ -132,6 +170,8 @@ def validate_static_topology(static: dict[str, Any]) -> dict[str, Any]:
         walls = []
     if isinstance(balls_section, dict) and balls_section.get("count") != len(balls):
         errors.append("STATIC_BALL_COUNT_MISMATCH")
+    if isinstance(balls_section, dict) and not balls:
+        errors.append("STATIC_BALL_COUNT_ZERO")
     if isinstance(walls_section, dict) and walls_section.get("count") != len(walls):
         errors.append("STATIC_WALL_COUNT_MISMATCH")
     seen_balls: set[int] = set()

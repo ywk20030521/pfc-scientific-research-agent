@@ -859,6 +859,14 @@ def main() -> int:
                 raise RuntimeError(
                     f"Initial {key} mismatch: {actual!r} != {expected!r}"
                 )
+        if (
+            int(result["pre_snapshot"]["balls"]) <= 0
+            and not bool(config.get("allow_empty_model", False))
+        ):
+            raise RuntimeError(
+                "MODEL_BUILD_EMPTY: no balls exist after setup/restore; "
+                "the model build produced no DEM body"
+            )
 
         walls_static = read_wall_static()
         roles = resolve_wall_roles(config, walls_static["walls"])
@@ -966,6 +974,19 @@ def main() -> int:
         )
         for index, command in enumerate(config.get("post_solve", [])):
             run_command(command, label="post_solve_%d" % index)
+        if not bool(config.get("allow_no_solve", False)):
+            initial_cycle = int(result["pre_snapshot"]["cycle"])
+            initial_time = float(
+                result["pre_snapshot"]["mechanical_time_total"]
+            )
+            if (
+                int(itasca.cycle()) <= initial_cycle
+                and float(itasca.mech_age()) <= initial_time
+            ):
+                raise RuntimeError(
+                    "MODEL_SOLVE_NO_PROGRESS: neither cycle nor mechanical "
+                    "time advanced; the solve command did no work"
+                )
         if int(itasca.fish.get("_pfc_live_capture_last_cycle")) < int(itasca.cycle()):
             itasca.fish.call_function(CAPTURE_FRAME)
         stop_capture()
