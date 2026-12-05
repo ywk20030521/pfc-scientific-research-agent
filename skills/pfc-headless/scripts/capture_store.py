@@ -85,6 +85,19 @@ def crc32_bytes(value: bytes) -> str:
     return f"{zlib.crc32(value) & 0xFFFFFFFF:08x}"
 
 
+def _file_digests(path: Path) -> tuple[str, str, int]:
+    """Return CRC32, SHA-256 and size in one streaming pass."""
+    crc = 0
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            size += len(block)
+            crc = zlib.crc32(block, crc)
+            digest.update(block)
+    return f"{crc & 0xFFFFFFFF:08x}", digest.hexdigest(), size
+
+
 def atomic_write_bytes(path: Path, payload: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
@@ -202,28 +215,32 @@ def initialize_raw_spools(run_dir: Path) -> None:
 def _read_complete_csv(path: Path) -> tuple[list[dict[str, str]], dict[str, Any]]:
     if not path.is_file():
         raise CaptureIntegrityError(f"Missing raw spool: {path}")
-    payload = path.read_bytes()
-    complete_end = payload.endswith(b"\n")
-    complete_payload = payload
+    file_bytes = 0
+    complete_bytes = 0
     rejected_tail = b""
-    if not complete_end:
-        split = payload.rfind(b"\n")
-        if split < 0:
-            complete_payload = b""
-            rejected_tail = payload
-        else:
-            complete_payload = payload[: split + 1]
-            rejected_tail = payload[split + 1 :]
-    try:
-        text = complete_payload.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise CaptureIntegrityError(f"Raw spool is not UTF-8: {path}") from exc
-    reader = csv.DictReader(text.splitlines())
+
+    def _decoded_lines():
+        nonlocal file_bytes, complete_bytes, rejected_tail
+        with path.open("rb") as handle:
+            for raw_line in handle:
+                file_bytes += len(raw_line)
+                if not raw_line.endswith(b"\n"):
+                    rejected_tail = raw_line
+                    continue
+                complete_bytes += len(raw_line)
+                try:
+                    yield raw_line.decode("utf-8")
+                except UnicodeDecodeError as exc:
+                    raise CaptureIntegrityError(
+                        f"Raw spool is not UTF-8: {path}"
+                    ) from exc
+
+    reader = csv.DictReader(_decoded_lines())
     rows = [dict(row) for row in reader]
     return rows, {
         "path": str(path),
-        "file_bytes": len(payload),
-        "complete_bytes": len(complete_payload),
+        "file_bytes": file_bytes,
+        "complete_bytes": complete_bytes,
         "rejected_tail_bytes": len(rejected_tail),
         "rejected_tail_sha256": (
             sha256_bytes(rejected_tail) if rejected_tail else None
@@ -247,11 +264,12 @@ def _finite(value: Any, label: str) -> float:
 
 
 def _required_file_entry(root: Path, path: Path) -> dict[str, Any]:
+    crc32, sha256, size_bytes = _file_digests(path)
     return {
         "path": path.relative_to(root).as_posix(),
-        "size_bytes": path.stat().st_size,
-        "crc32": crc32_bytes(path.read_bytes()),
-        "sha256": sha256_file(path),
+        "size_bytes": size_bytes,
+        "crc32": crc32,
+        "sha256": sha256,
     }
 
 
@@ -808,44 +826,47 @@ def validate_block(path: Path) -> dict[str, Any]:
         file_path = path / entry["path"]
         if not file_path.is_file():
             raise CaptureIntegrityError(f"Block file missing: {file_path}")
-        payload = file_path.read_bytes()
-        if len(payload) != entry["size_bytes"]:
+        crc32, sha256, size_bytes = _file_digests(file_path)
+        if size_bytes != entry["size_bytes"]:
             raise CaptureIntegrityError(f"Block size mismatch: {file_path}")
-        if crc32_bytes(payload) != entry["crc32"]:
+        if crc32 != entry["crc32"]:
             raise CaptureIntegrityError(f"Block CRC32 mismatch: {file_path}")
-        if sha256_bytes(payload) != entry["sha256"]:
+        if sha256 != entry["sha256"]:
             raise CaptureIntegrityError(f"Block SHA-256 mismatch: {file_path}")
-    binary = (path / "ball_frames.bin").read_bytes()
     decoded = []
-    for frame in commit["frames"]:
-        offset = int(frame["offset_bytes"])
-        end = offset + int(frame["frame_bytes"])
-        chunk = binary[offset:end]
-        if crc32_bytes(chunk) != frame["crc32"]:
-            raise CaptureIntegrityError(
-                f"Frame {frame['frame_id']} CRC32 mismatch"
+    with (path / "ball_frames.bin").open("rb") as binary:
+        for frame in commit["frames"]:
+            offset = int(frame["offset_bytes"])
+            frame_bytes = int(frame["frame_bytes"])
+            binary.seek(offset)
+            chunk = binary.read(frame_bytes)
+            if len(chunk) != frame_bytes:
+                raise CaptureIntegrityError("Frame payload is truncated")
+            if crc32_bytes(chunk) != frame["crc32"]:
+                raise CaptureIntegrityError(
+                    f"Frame {frame['frame_id']} CRC32 mismatch"
+                )
+            if sha256_bytes(chunk) != frame["sha256"]:
+                raise CaptureIntegrityError(
+                    f"Frame {frame['frame_id']} SHA-256 mismatch"
+                )
+            header, ids, xyz, radii = decode_frame(chunk)
+            if header["frame_id"] != frame["frame_id"]:
+                raise CaptureIntegrityError("Frame ID mismatch")
+            if header["cycle"] != frame["cycle"]:
+                raise CaptureIntegrityError("Frame Cycle mismatch")
+            if header["mechanical_time_total"] != frame["mechanical_time_total"]:
+                raise CaptureIntegrityError("Frame Mechanical Time mismatch")
+            if header["ball_count"] != frame["ball_count"]:
+                raise CaptureIntegrityError("Frame Ball count mismatch")
+            decoded.append(
+                {
+                    "header": header,
+                    "ids": ids,
+                    "xyz": xyz,
+                    "radii": radii,
+                }
             )
-        if sha256_bytes(chunk) != frame["sha256"]:
-            raise CaptureIntegrityError(
-                f"Frame {frame['frame_id']} SHA-256 mismatch"
-            )
-        header, ids, xyz, radii = decode_frame(chunk)
-        if header["frame_id"] != frame["frame_id"]:
-            raise CaptureIntegrityError("Frame ID mismatch")
-        if header["cycle"] != frame["cycle"]:
-            raise CaptureIntegrityError("Frame Cycle mismatch")
-        if header["mechanical_time_total"] != frame["mechanical_time_total"]:
-            raise CaptureIntegrityError("Frame Mechanical Time mismatch")
-        if header["ball_count"] != frame["ball_count"]:
-            raise CaptureIntegrityError("Frame Ball count mismatch")
-        decoded.append(
-            {
-                "header": header,
-                "ids": ids,
-                "xyz": xyz,
-                "radii": radii,
-            }
-        )
     return {"commit": commit, "frames": decoded}
 
 

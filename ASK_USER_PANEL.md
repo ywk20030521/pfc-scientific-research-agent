@@ -150,6 +150,16 @@ For long-running human decisions, configure the host MCP tool timeout to cover
 the required answer period. `timeout_seconds=0` waits until the host returns an
 elicitation result.
 
+## Trust boundary
+
+MCP has no protocol-level attestation that a `workflow_decide answer` payload
+came from a human. A host Agent that can call `workflow_decide` can also submit
+any `response` string. The elicitation path is stronger because the gateway
+observes the host's `accept` result directly, but the handoff path necessarily
+trusts the host Agent's report. Deployments that require stronger guarantees
+must use a host that returns a server-observed elicitation result, or add an
+out-of-band approval record outside this MCP server.
+
 ## Failure behavior
 
 - `ASK_USER_HOST_UNSUPPORTED`: returned only when `fallback=fail`; otherwise

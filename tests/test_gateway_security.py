@@ -205,6 +205,14 @@ class GatewaySecurityTests(unittest.TestCase):
             None,
         )
 
+    def test_task_id_is_optional_because_the_gateway_supplies_it(self) -> None:
+        self.assertIsNone(
+            pfc_gateway.validate_tool_arguments(
+                "workflow_status",
+                {"state_dir": "state", "project_id": "p1"},
+            )
+        )
+
     def test_every_declared_gateway_tool_is_supported_by_all_adapters(self) -> None:
         declared = {tool["name"] for tool in pfc_gateway.TOOLS}
         for adapter_name in ("codex", "generic-mcp", "workbuddy"):

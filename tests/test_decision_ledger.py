@@ -123,6 +123,63 @@ class DecisionLedgerTests(unittest.TestCase):
         self.assertEqual(payload["research_task"]["authorizations"][0], auth)
         self.assertIn("integrity", payload)
 
+    def test_operation_permit_is_single_use(self) -> None:
+        self.store.propose(
+            topic="P3.执行授权",
+            question="授权？",
+            interaction_id="once-i",
+            decision_kind="OPERATION_PERMIT",
+        )
+        self.store.answer(interaction_id="once-i", response="批准")
+        kwargs = dict(
+            interaction_id="once-i",
+            operation="run.execute",
+            target="pfc3d_console",
+            scope="methodology_demo",
+            project_id="p1",
+            project_path=str(self.root),
+            experiment_id="exp1",
+            model_ref="model.json",
+            model_hash="sha256:" + "a" * 64,
+            parameter_set_ref="params.json",
+            parameter_set_hash="sha256:" + "b" * 64,
+            run_config_hash="sha256:" + "c" * 64,
+        )
+        self.store.authorize(**kwargs)
+        with self.assertRaisesRegex(
+            DecisionLedgerError,
+            "EXECUTION_DECISION_ALREADY_CONSUMED",
+        ):
+            self.store.authorize(**kwargs)
+
+    def test_authorization_expiry_is_capped(self) -> None:
+        self.store.propose(
+            topic="P3.执行授权",
+            question="授权？",
+            interaction_id="expiry-i",
+            decision_kind="OPERATION_PERMIT",
+        )
+        self.store.answer(interaction_id="expiry-i", response="批准")
+        with self.assertRaisesRegex(
+            DecisionLedgerError,
+            "EXECUTION_EXPIRY_TOO_LONG",
+        ):
+            self.store.authorize(
+                interaction_id="expiry-i",
+                operation="run.execute",
+                target="pfc3d_console",
+                scope="methodology_demo",
+                project_id="p1",
+                project_path=str(self.root),
+                experiment_id="exp1",
+                model_ref="model.json",
+                model_hash="sha256:" + "a" * 64,
+                parameter_set_ref="params.json",
+                parameter_set_hash="sha256:" + "b" * 64,
+                run_config_hash="sha256:" + "c" * 64,
+                expires_in_seconds=86400,
+            )
+
     def test_authorization_intent_cannot_create_an_operation_permit(self) -> None:
         self.store.propose(
             topic="P3.执行授权",

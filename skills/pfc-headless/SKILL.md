@@ -88,7 +88,9 @@ decision and permit recording.
    through `execution_credential_issue`. The signed credential binds the
    decision/operation permit, project, model and parameter hashes, run config,
    context version and a one-time nonce. Missing, stale, revoked, replayed or
-   version-drifted credentials are denied before any PFC call.
+   version-drifted credentials are denied before any PFC call. A confirmed
+   permit is single-use and expires within one hour; prepare, execute and
+   finalize each need a freshly confirmed permit and credential.
 
    Never reuse a Bridge from a different working directory, product or
    dimension.

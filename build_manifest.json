@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 704,
-  "sha256": "sha256:d9ca11b918dd4af46ba3bf17d4c7a5d361892d8f578a06de0bb53b602872ceec",
+  "sha256": "sha256:33432b75b311ca2daef070fc1fb73f8ccfc6fb430bd012c2d8c74cf3c63b5949",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -13,13 +13,13 @@
     },
     {
       "path": "ASK_USER_PANEL.md",
-      "size_bytes": 7124,
-      "sha256": "95d66a24a1e70c9e7001583ec5b3b776107d34d8451a17e3f48b4981c2396102"
+      "size_bytes": 7664,
+      "sha256": "d1a5860ad6ff40f5ddbb56e1fba81686085ebc9da34f16bf049410741652398e"
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 16952,
-      "sha256": "13d33b02e2b8bff8da913283e2224d9e4d4c5f2fe9cb03d2b16d7ffd61e2f817"
+      "size_bytes": 18576,
+      "sha256": "bd705f869b1bb820d4bf372db531a06f727ba820ab043b0208fbf5ab9657f0fb"
     },
     {
       "path": "LICENSE",
@@ -28,8 +28,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 22215,
-      "sha256": "765d6d5236493d567728489c644df8a10597388fad994710032148684742a708"
+      "size_bytes": 22701,
+      "sha256": "6c18189da4cbb29bff0d51108a567128e782e7978728ba055762ace8c696d2bb"
     },
     {
       "path": "SKILL.md",
@@ -298,13 +298,13 @@
     },
     {
       "path": "policies/execution_boundary.json",
-      "size_bytes": 1357,
-      "sha256": "63a9fccc9cf1e0c4225d73129731db0eeb7dd30b4398784c24ff0f5ab27a5699"
+      "size_bytes": 935,
+      "sha256": "73f0df307401412f0fd0bafd0bde4976cd9dd0872c538be5927c120f5d6bbe57"
     },
     {
       "path": "policies/execution_boundary.yaml",
-      "size_bytes": 1135,
-      "sha256": "1ca68e436bf68ad56df23d77144862b05128d44c4195a7bbd3a298542c30ead6"
+      "size_bytes": 782,
+      "sha256": "8ca39be739ff00e464f3b49bb2ba28b5bcca9736b4d9accf334aed5575da7143"
     },
     {
       "path": "profile/pfc_research_expert.yaml",
@@ -323,8 +323,8 @@
     },
     {
       "path": "scripts/bridge_session.py",
-      "size_bytes": 13539,
-      "sha256": "7bd8040d23fad64559d72a44886d9eda21229da35d11ae3423119ad1aef320b9"
+      "size_bytes": 14229,
+      "sha256": "a6f82ae38cfbe410e618536b2e73990213af7578e72c8676288190be80480c08"
     },
     {
       "path": "scripts/build_package.py",
@@ -378,8 +378,8 @@
     },
     {
       "path": "scripts/issue_execution_credential.py",
-      "size_bytes": 14193,
-      "sha256": "b15383f334bdcb151f2388c207a6c295a7b304071c9ffcd97c319a16c4c35552"
+      "size_bytes": 15060,
+      "sha256": "4f87935a4e7eee1db3acb3fb22d62bb6b8b29526bd2a124e0c740a5b65d05a0a"
     },
     {
       "path": "scripts/mcp_config.py",
@@ -393,8 +393,8 @@
     },
     {
       "path": "scripts/pfc_gateway.py",
-      "size_bytes": 76322,
-      "sha256": "6a6c1332d05593c03c0ee4530c2a3c1d3dd64345775915e54b75e3c86d1d1a93"
+      "size_bytes": 78602,
+      "sha256": "ad0d2e3f08f8c4e3b9af2ad3e1c477ad160c80683e485be7f68ac6aef4475dfe"
     },
     {
       "path": "scripts/pfc_plugin/__init__.py",
@@ -413,8 +413,8 @@
     },
     {
       "path": "scripts/pfc_plugin/decision_ledger.py",
-      "size_bytes": 16837,
-      "sha256": "ced4e16416aee722f96305fa58f035ebd67f6bcdc7a98940b4b775812874dd4b"
+      "size_bytes": 17552,
+      "sha256": "e2d0c411cb51cb59013ba811d3cb13e0ba7fdf47f1a27492bcb690442012f026"
     },
     {
       "path": "scripts/pfc_plugin/execution_guard.py",
@@ -448,8 +448,8 @@
     },
     {
       "path": "scripts/pfc_plugin/stage_policy.py",
-      "size_bytes": 13130,
-      "sha256": "b69042c77230e281cbea4e4c12885cb2a3ee211e7f242592abeb0d734ddf258f"
+      "size_bytes": 14870,
+      "sha256": "3ce7be71739cb0225301ddacd80dbd71fb601d80d9409d052a852ced9d9ecae2"
     },
     {
       "path": "scripts/pfc_plugin/verification_service.py",
@@ -768,8 +768,8 @@
     },
     {
       "path": "skills/pfc-headless/SKILL.md",
-      "size_bytes": 14372,
-      "sha256": "0f37b4cce32478584d44a4c027cc946b1fc0b69c2df88db3f35ae744b1ae62b4"
+      "size_bytes": 14523,
+      "sha256": "c3144aaad00c94f0ac14918b0506c23f5f02c29c5e5a39835035a3d5c523a7a6"
     },
     {
       "path": "skills/pfc-headless/agents/openai.yaml",
@@ -963,8 +963,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/capture_store.py",
-      "size_bytes": 40745,
-      "sha256": "9b0fc721048ccc61550b8d698c9c4e3a6b14e0ae60f7891ac4a383e6c6a81b0a"
+      "size_bytes": 41579,
+      "sha256": "06fd9bb053a6ea1c607060a1a67db38f3725c2d848304e26b70223b4834c887f"
     },
     {
       "path": "skills/pfc-headless/scripts/console_cli.py",
@@ -1043,8 +1043,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/execution_authorization.py",
-      "size_bytes": 13717,
-      "sha256": "af22be17a297d21da90dabcb4d0cb1228b543793b46a5b544a8c849b303a3d98"
+      "size_bytes": 13851,
+      "sha256": "4433c809296ddf74fd86c0ba64819a281043495c66a7d6ddbec15f1a51c65a60"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/feedback.py",
@@ -1068,8 +1068,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/policy_authorization.py",
-      "size_bytes": 7551,
-      "sha256": "94bd85e839c67ffea1de5f7b138b4241867f82f202b968b2045e6ce880b404ec"
+      "size_bytes": 7375,
+      "sha256": "0774a03831305e6ee71f665cfe298d419fd9450976d77608357ab73d1263e307"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/preflight.py",

@@ -14,11 +14,12 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 
 from pfc_plugin.runtime import WorkflowStore, file_sha256, read_json  # noqa: E402
+from pfc_plugin.execution_guard import OPERATION_ALIASES  # noqa: E402
 from pfc_plugin.workflow_integrity import sign_record, verify_record  # noqa: E402
 
 
 def _sha256(path: Path) -> str:
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    return file_sha256(path)
 
 
 def _project_file(project_path: Path, reference: Any) -> Path:
@@ -115,6 +116,26 @@ def issue(
     auth = authorizations.get(authorization_id)
     if auth is None:
         raise ValueError("EXECUTION_AUTHORIZATION_NOT_FOUND")
+    auth_operation = str(auth.get("operation") or "")
+    allowed_operations = OPERATION_ALIASES.get(
+        str(operation),
+        {str(operation)},
+    )
+    if auth_operation != str(operation) and auth_operation not in allowed_operations:
+        raise ValueError(
+            "EXECUTION_OPERATION_MISMATCH:%s!=%s"
+            % (auth_operation, operation)
+        )
+    auth_nonce = str(auth.get("nonce") or "")
+    audit = project_path / "audit" / "execution_authorization.jsonl"
+    if auth_nonce and audit.is_file():
+        for line in audit.read_text(encoding="utf-8").splitlines():
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if event.get("nonce") == auth_nonce:
+                raise ValueError("EXECUTION_NONCE_ALREADY_CONSUMED")
     workflow = WorkflowStore(
         state_dir,
         project_id=str(auth.get("project_id") or ""),

@@ -7,8 +7,9 @@ Method encoded here:
    missing, expired, or bound to a stale instance nonce.
 3. Batch monitoring into one long-lived stdio MCP session (`watch`) instead of
    spawning `uvx itasca-mcp` repeatedly from shell/gateway calls.
-4. Keep all calls behind the plugin's project-boundary policy; this script does
-   not bypass authorization, it removes only redundant transport setup.
+4. Keep setup/probe calls behind the plugin's project-boundary policy and
+   label them non-formal. Formal PFC execution still requires the signed
+   execution credential; this script cannot substitute for it.
 """
 
 from __future__ import annotations
@@ -235,6 +236,22 @@ def _connect_transport() -> MCPStdioTransport:
     return transport
 
 
+def _label_setup_result(result: Any) -> dict[str, Any]:
+    """Mark setup/probe calls as non-formal so they are not read as execution."""
+    if isinstance(result, dict):
+        authorization = result.get("authorization")
+        authorization = (
+            dict(authorization) if isinstance(authorization, dict) else {}
+        )
+        authorization.update({
+            "mode": "policy_boundary_only",
+            "formal_operation": False,
+            "credential_required": False,
+        })
+        result["authorization"] = authorization
+    return result
+
+
 def cmd_connect(args: argparse.Namespace) -> dict[str, Any]:
     project = Path(args.project).resolve()
     evidence = Path(args.evidence).resolve()
@@ -245,7 +262,7 @@ def cmd_connect(args: argparse.Namespace) -> dict[str, Any]:
         project=project,
         instance_id=args.instance_id,
     )
-    return policy_dispatch(
+    return _label_setup_result(policy_dispatch(
         operation,
         lambda: _ensure_connection(
             project,
@@ -254,7 +271,7 @@ def cmd_connect(args: argparse.Namespace) -> dict[str, Any]:
             output,
             args.task_id,
         ),
-    )
+    ))
 
 
 def cmd_status(args: argparse.Namespace) -> dict[str, Any]:
@@ -289,7 +306,7 @@ def cmd_status(args: argparse.Namespace) -> dict[str, Any]:
             "data": parsed.get("data"),
         }
 
-    return policy_dispatch(operation, execute)
+    return _label_setup_result(policy_dispatch(operation, execute))
 
 
 def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
@@ -368,7 +385,7 @@ def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
             "method": "single_long_lived_mcp_session",
         }
 
-    return policy_dispatch(operation, execute)
+    return _label_setup_result(policy_dispatch(operation, execute))
 
 
 def build_parser() -> argparse.ArgumentParser:

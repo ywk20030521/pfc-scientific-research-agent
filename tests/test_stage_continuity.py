@@ -129,6 +129,69 @@ class StageContinuityTests(unittest.TestCase):
         self.assertEqual(pending["next_action"], "query_operation_status")
         self.assertIn("submit_a_duplicate_operation", pending["must_not"])
 
+    def test_resume_packet_only_names_real_gateway_tools(self) -> None:
+        ready = stage_policy.build_resume_packet(
+            "SIMULATION_READY",
+            _workflow(
+                "SIMULATION_READY",
+                objects={
+                    "model": {"verified": True},
+                    "parameter_set": {"verified": True},
+                    "run_config": {"verified": True},
+                },
+            ),
+            [],
+            root=ROOT,
+        )
+        self.assertEqual(
+            ready["next_tool_calls"],
+            ["workflow_decide", "execution_credential_issue"],
+        )
+
+        safety_stopped = stage_policy.build_resume_packet(
+            "SAFETY_STOPPED",
+            _workflow("SAFETY_STOPPED"),
+            [],
+            root=ROOT,
+        )
+        self.assertEqual(
+            safety_stopped["status"],
+            "TERMINAL_CANCELLATION_REQUIRED",
+        )
+        self.assertEqual(safety_stopped["target_state"], "CANCELLED")
+        self.assertEqual(
+            safety_stopped["next_tool_calls"],
+            ["workflow_advance"],
+        )
+        self.assertNotIn(
+            "ask_recovery_condition",
+            safety_stopped["next_tool_calls"],
+        )
+
+        recovery = stage_policy.build_resume_packet(
+            "RECOVERY_REQUIRED",
+            _workflow("RECOVERY_REQUIRED"),
+            [],
+            root=ROOT,
+        )
+        self.assertEqual(
+            recovery["next_tool_calls"],
+            ["workflow_decide", "workflow_advance"],
+        )
+        self.assertEqual(recovery["target_state"], "SIMULATION_READY")
+
+        blocked = stage_policy.build_resume_packet(
+            "BLOCKED",
+            _workflow("BLOCKED"),
+            [],
+            root=ROOT,
+        )
+        self.assertEqual(blocked["target_state"], "RECOVERY_REQUIRED")
+        self.assertEqual(
+            blocked["next_tool_calls"],
+            ["workflow_advance"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

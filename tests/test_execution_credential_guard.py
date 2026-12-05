@@ -191,6 +191,43 @@ class ExecutionCredentialGuardTests(unittest.TestCase):
         self.assertEqual(credential["authorization_id"], auth_id)
         self.assertTrue(credential.get("binding", {}).get("nonce") or credential.get("nonce"))
 
+    def test_issue_rejects_operation_not_bound_to_authorization(self) -> None:
+        self._reach_simulation_ready()
+        self._write_signed_ledger()
+        with self.assertRaisesRegex(
+            ValueError,
+            "EXECUTION_OPERATION_MISMATCH",
+        ):
+            self.module.issue(
+                ledger_path=self.ledger_path,
+                state_dir=self.state_dir,
+                authorization_id="a1",
+                operation="run.execute",
+                project_path=self.project,
+                run_config=self.run_config_data,
+                output=self.output,
+            )
+
+    def test_reissue_after_nonce_consumption_fails_closed(self) -> None:
+        self._reach_simulation_ready()
+        self._write_signed_ledger()
+        audit = self.project / "audit" / "execution_authorization.jsonl"
+        audit.parent.mkdir(parents=True)
+        audit.write_text(
+            json.dumps({
+                "event": "EXECUTION_AUTHORIZATION_CONSUMED",
+                "nonce": "n1",
+                "authorization_id": "a1",
+                "operation": "run.prepare",
+            }) + "\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "EXECUTION_NONCE_ALREADY_CONSUMED",
+        ):
+            self._issue()
+
     def test_signed_ledger_in_simulation_ready_issues_credential(self) -> None:
         self._reach_simulation_ready()
         self._write_signed_ledger()

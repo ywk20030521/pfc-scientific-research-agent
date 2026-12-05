@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- Operation permits are now single-use. `DecisionLedgerStore.authorize` refuses
+  to reuse a confirmed `OPERATION_PERMIT`, caps credential lifetime at one hour,
+  and the credential issuer rejects an operation that differs from the
+  authorization. Reissuing after a consumed nonce fails at issue time.
+- The gateway credential precheck now rejects expired credentials and already
+  consumed nonces before beginning an operation receipt, instead of leaving the
+  stricter check to the CLI subprocess.
+- Added `run.start` to the standing boundary and removed the inert
+  `authorized.operations` / `requirements` policy blocks, so the policy file no
+  longer advertises checks that no code performs. `PFC_WORKFLOW_DIR` alone no
+  longer authorizes a project; explicit `PFC_PROJECT_ROOTS` registration is
+  required.
+- Resume packets now expose `next_tool_calls` containing only real gateway
+  tools. `SAFETY_STOPPED` routes to `CANCELLED` instead of suggesting a recovery
+  question the state machine forbids, and `RECOVERY_REQUIRED` recommends
+  `workflow_decide` before `workflow_advance`.
+- `bridge_session` setup/probe calls are explicitly labelled
+  `formal_operation=false` instead of silently looking like authorized
+  execution.
+- Streamed large-file hashing and capture validation: authorization, issuance
+  and capture block checks now use one chunked pass; frame validation seeks
+  per-frame instead of loading `ball_frames.bin` into memory; CSV spool parsing
+  no longer reads the whole file.
+- `task_id` is no longer a required tool argument because the gateway already
+  supplies one when the envelope omits it.
 - Added a host question-transport registry driven by
   `host_adapters/*/adapter.json`. Capability keys, host name patterns and the
   host Agent's structured-question limits are now configuration instead of

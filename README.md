@@ -160,7 +160,12 @@ Formal HL operations additionally require a signed
 `execution_credential_issue`; the credential is short-lived and bound to the
 project, operation, model/parameter hashes, run configuration, context version
 and a one-time nonce. A missing, stale, revoked or replayed credential is denied
-before any raw PFC call.
+before any raw PFC call. A confirmed operation permit is single-use: prepare,
+execute and finalize each need their own permit and credential, and an
+authorization expires within one hour. Credentials also bind the current ledger
+and workflow snapshots, so issue one immediately before the operation it
+authorizes; any intervening decision or stage write invalidates an unused
+credential.
 `adapt_host.py --show/--host/--path` regenerates an absolute binding for a moved
 installation. Root-variable rewriting is rejected.
 
@@ -370,7 +375,9 @@ The gateway equivalent is `workflow_decide` with
 `action=propose|answer|authorize|status|migrate`. Decision kinds separate
 scientific approval, stage continuation, authorization intent, operation
 permits, recovery conditions, and recovery permits. Only a separately
-confirmed `OPERATION_PERMIT` can issue an execution credential. Legacy
+confirmed `OPERATION_PERMIT` can issue an execution credential. A permit is
+single-use and expires within one hour, so prepare, execute and finalize each
+need their own confirmed permit. Legacy
 unsigned ledgers must be explicitly migrated and are marked
 `LEGACY_UNCLASSIFIED`; they cannot silently become operation permits:
 

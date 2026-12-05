@@ -16,6 +16,7 @@ import sys
 import threading
 import traceback
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -150,7 +151,7 @@ def _object_schema(
             "task_id": {"type": "string"},
             **(properties or {}),
         },
-        "required": ["task_id", *(required or [])],
+        "required": [*(required or [])],
         "additionalProperties": False,
     }
 
@@ -476,7 +477,11 @@ TOOLS: list[dict[str, Any]] = [
                 "matrix_version": {"type": "string"},
                 "assumption_version": {"type": "string"},
                 "context_version": {"type": "string"},
-                "expires_in_seconds": {"type": "integer"},
+                "expires_in_seconds": {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 3600,
+                },
             },
             ["state_dir", "project_id", "action"],
         ),
@@ -893,8 +898,47 @@ class Gateway:
             allowed_aliases=OPERATION_ALIASES,
         )
         ledger_reasons = decision_ledger_snapshot_reasons(credential)
+        auth = credential.get("authorization")
+        auth = auth if isinstance(auth, dict) else {}
+        credential_state_reasons: list[str] = []
+        expires_raw = credential.get("expires_utc") or auth.get("expires_utc")
+        try:
+            expires = datetime.fromisoformat(
+                str(expires_raw or "").replace("Z", "+00:00")
+            )
+            if expires <= datetime.now(timezone.utc):
+                credential_state_reasons.append("EXECUTION_CREDENTIAL_EXPIRED")
+        except (TypeError, ValueError):
+            credential_state_reasons.append("EXECUTION_CREDENTIAL_EXPIRY_INVALID")
+        binding = credential.get("binding")
+        binding = binding if isinstance(binding, dict) else {}
+        nonce = str(credential.get("nonce") or "")
+        project_path = str(binding.get("project_path") or "").strip()
+        if nonce and project_path:
+            audit = (
+                Path(project_path).expanduser()
+                / "audit"
+                / "execution_authorization.jsonl"
+            )
+            if audit.is_file():
+                try:
+                    for line in audit.read_text(encoding="utf-8").splitlines():
+                        try:
+                            event = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        if event.get("nonce") == nonce:
+                            credential_state_reasons.append(
+                                "EXECUTION_NONCE_ALREADY_CONSUMED"
+                            )
+                            break
+                except OSError:
+                    credential_state_reasons.append("EXECUTION_NONCE_AUDIT_UNREADABLE")
         reasons = list(dict.fromkeys(
-            snapshot_reasons + operation_reasons + ledger_reasons
+            snapshot_reasons
+            + operation_reasons
+            + ledger_reasons
+            + credential_state_reasons
         ))
         if reasons:
             return {
@@ -1348,8 +1392,17 @@ class Gateway:
             resume_packet = self._resume_packet(args, workflow)
             entry_plan = resume_packet.get("stage_entry_plan") or {
                 "status": resume_packet.get("status"),
-                "next_tool_calls": [resume_packet.get("next_action")],
+                "next_action": resume_packet.get("next_action"),
+                "next_tool_calls": list(
+                    resume_packet.get("next_tool_calls") or []
+                ),
             }
+            if isinstance(entry_plan, dict):
+                entry_plan["next_tool_calls"] = [
+                    str(item)
+                    for item in entry_plan.get("next_tool_calls") or []
+                    if item
+                ]
         except (DecisionLedgerError, OSError, ValueError) as exc:
             resume_packet = {
                 "status": "BLOCKED",

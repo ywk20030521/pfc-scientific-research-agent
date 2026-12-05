@@ -53,7 +53,11 @@ def _project_file(project_path: Path, reference: Any) -> Path:
 
 
 def _file_hash(path: Path) -> str:
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return "sha256:" + digest.hexdigest()
 
 
 def _ledger_auth_records(task: dict[str, Any]) -> list[dict[str, Any]]:

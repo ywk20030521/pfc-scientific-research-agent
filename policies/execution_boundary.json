@@ -6,15 +6,6 @@
     "pfc_runtime": [
       "pfc3d_9001",
       "pfc2d_9001"
-    ],
-    "operations": [
-      "simulation.execute",
-      "simulation.status",
-      "simulation.interrupt",
-      "data.read",
-      "data.write",
-      "analysis.execute",
-      "evidence.write"
     ]
   },
   "project_roots": [],
@@ -27,6 +18,7 @@
     "delivery.finalize",
     "delivery.cleanup-plan",
     "run.prepare",
+    "run.start",
     "run.execute",
     "run.status",
     "run.retry",
@@ -39,14 +31,6 @@
     "bridge.execute_code",
     "bridge.check_task"
   ],
-  "requirements": {
-    "bind_to_project": true,
-    "bind_to_experiment": true,
-    "bind_model_and_parameter_hashes": true,
-    "bind_run_config_hash": true,
-    "audit_each_execution": true,
-    "block_paths_outside_project": true
-  },
   "prohibitions": [
     "raw_itasca_tool_access_by_agent",
     "parallel_evidence_ledger",

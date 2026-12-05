@@ -70,6 +70,23 @@ NEXT_TOOL_CALLS = {
     "REPORT_READY": ["workflow_status"],
 }
 
+# Semantic resume actions must map to tools the gateway actually exposes.
+NEXT_TOOLS_BY_ACTION = {
+    "workflow_bind": ["workflow_bind"],
+    "workflow_decide": ["workflow_decide"],
+    "workflow_status": ["workflow_status"],
+    "workflow_advance": ["workflow_advance"],
+    "workflow_create": ["workflow_create"],
+    "query_operation_status": ["hl_run_status"],
+    "prepare_operation_permit": ["workflow_decide", "execution_credential_issue"],
+    "start_new_or_follow_up_workflow": ["workflow_create"],
+}
+
+
+def next_tool_calls_for(action: str) -> list[str]:
+    """Return only real gateway tool names for a semantic resume action."""
+    return list(NEXT_TOOLS_BY_ACTION.get(str(action), []))
+
 
 def display_stage(state: str) -> str:
     return {
@@ -316,7 +333,13 @@ def build_resume_packet(
             resume_status = "READY_FOR_P3_OPERATION"
             next_action = "prepare_operation_permit"
             next_topics = []
-    elif target:
+    elif target and current_state not in {
+        "SAFETY_STOPPED",
+        "RECOVERY_REQUIRED",
+        "BLOCKED",
+        "FAILED",
+        "INTERRUPTED",
+    }:
         plan = build_stage_entry_plan(
             current_state,
             target,
@@ -341,25 +364,45 @@ def build_resume_packet(
             next_action = "workflow_bind"
             resume_status = "BLOCKED"
             next_topics = list(plan["required_user_decisions"])
+    elif current_state == "SAFETY_STOPPED":
+        plan = None
+        target = "CANCELLED"
+        resume_status = "TERMINAL_CANCELLATION_REQUIRED"
+        next_action = "workflow_advance"
+        next_topics = []
+        must_not.append("resume_after_safety_stop")
+    elif current_state == "RECOVERY_REQUIRED":
+        plan = None
+        target = "SIMULATION_READY"
+        resume_status = "RECOVERY_DECISION_REQUIRED"
+        next_action = "workflow_decide"
+        next_topics = ["恢复条件与旧 Run 处置"]
+        must_not.append("resume_without_recovery_permit")
+    elif current_state in {"BLOCKED", "FAILED", "INTERRUPTED"}:
+        plan = None
+        target = "RECOVERY_REQUIRED"
+        resume_status = "RECOVERY_REQUIRED"
+        next_action = "workflow_advance"
+        next_topics = []
+        must_not.append("resume_without_recovery_permit")
     else:
         plan = None
         next_topics = []
         if current_state in {"REPORT_READY", "CANCELLED"}:
             resume_status = "COMPLETE"
             next_action = "start_new_or_follow_up_workflow"
-        elif current_state in {
-            "BLOCKED",
-            "FAILED",
-            "INTERRUPTED",
-            "RECOVERY_REQUIRED",
-            "SAFETY_STOPPED",
-        }:
-            resume_status = "RECOVERY_REQUIRED"
-            next_action = "ask_recovery_condition"
-            must_not.append("resume_without_recovery_permit")
         else:
             resume_status = "HOLD"
             next_action = "workflow_status"
+
+    if plan is not None:
+        next_tool_calls = [
+            str(item) for item in plan.get("next_tool_calls") or [] if item
+        ]
+    else:
+        next_tool_calls = next_tool_calls_for(next_action)
+    if current_state == "RECOVERY_REQUIRED":
+        next_tool_calls = ["workflow_decide", "workflow_advance"]
 
     record_version = int(workflow.get("record_version") or 0)
     resume_key = hashlib.sha256(
@@ -391,6 +434,7 @@ def build_resume_packet(
         "target_stage": display_stage(target) if target else "HOLD",
         "status": resume_status,
         "next_action": next_action,
+        "next_tool_calls": next_tool_calls,
         "operation_permit_required": current_state == "SIMULATION_READY",
         "next_question_topics": next_topics,
         "open_interactions": open_interactions,

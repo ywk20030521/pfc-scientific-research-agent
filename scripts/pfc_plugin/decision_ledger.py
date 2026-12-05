@@ -12,6 +12,7 @@ from .runtime import WorkflowStore, utc_now
 from .workflow_integrity import sign_record, verify_record
 
 SCHEMA_VERSION = "1.1.0"
+MAX_AUTHORIZATION_EXPIRY_SECONDS = 3600
 FINAL_STATUSES = {"CONFIRMED", "REJECTED", "DEFERRED"}
 DECISION_KINDS = {
     "STAGE_CONTINUATION",
@@ -338,6 +339,8 @@ class DecisionLedgerStore:
             raise DecisionLedgerError("EXECUTION_USER_RESPONSE_NOT_CONFIRMED")
         if response.get("source") != "USER_INPUT":
             raise DecisionLedgerError("EXECUTION_DECISION_SOURCE_MUST_BE_USER_INPUT")
+        if decision.get("authorization_id") or decision.get("consumed_at"):
+            raise DecisionLedgerError("EXECUTION_DECISION_ALREADY_CONSUMED")
 
         for field, value in (
             ("operation", operation), ("target", target), ("scope", scope),
@@ -362,6 +365,11 @@ class DecisionLedgerStore:
             seconds = max(60, int(expires_in_seconds))
         except (TypeError, ValueError):
             raise DecisionLedgerError("EXECUTION_EXPIRY_INVALID")
+        if seconds > MAX_AUTHORIZATION_EXPIRY_SECONDS:
+            raise DecisionLedgerError(
+                "EXECUTION_EXPIRY_TOO_LONG:%s>%s"
+                % (seconds, MAX_AUTHORIZATION_EXPIRY_SECONDS)
+            )
         expires = (
             datetime.now(timezone.utc) + timedelta(seconds=seconds)
         ).isoformat(timespec="seconds")
@@ -395,6 +403,11 @@ class DecisionLedgerStore:
             "revoked": False,
         }
         task.setdefault("authorizations", []).append(auth)
+        # A confirmed permit is single-use: record the authorization on the
+        # decision so a second authorize() fails closed.
+        decision["authorization_id"] = auth["authorization_id"]
+        decision["consumed_at"] = auth["created_at"]
+        decision["updated_at"] = auth["created_at"]
         self._write(payload)
         return {"status": "PASS", "authorization": auth}
 

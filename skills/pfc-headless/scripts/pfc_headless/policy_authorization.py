@@ -103,10 +103,6 @@ def _configured_project_roots(policy: Dict[str, Any]) -> list[Path]:
         if not item:
             continue
         roots.append(Path(item).expanduser().resolve())
-    if not roots:
-        workflow = os.environ.get("PFC_WORKFLOW_DIR", "").strip()
-        if workflow:
-            roots.append(Path(workflow).expanduser().resolve().parent)
     return roots
 
 
