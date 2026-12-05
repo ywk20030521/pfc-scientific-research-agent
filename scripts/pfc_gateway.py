@@ -63,11 +63,27 @@ _PENDING_SERVER_REQUESTS: dict[str, dict[str, Any]] = {}
 _CLIENT_CAPABILITIES: dict[str, Any] = {}
 _CLIENT_INFO: dict[str, Any] = {}
 _REQUEST_STATE_LOCK = threading.Lock()
+HISTORY_TAIL = 20
+
+
+def _configure_stdout() -> None:
+    """Emit UTF-8 JSON-RPC so Chinese content is not escaped byte by byte."""
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="strict")
+    except (AttributeError, OSError, ValueError):
+        pass
 
 
 def _write_message(message: dict[str, Any]) -> None:
     with _OUTPUT_LOCK:
-        sys.stdout.write(json.dumps(message, ensure_ascii=True) + "\n")
+        sys.stdout.write(
+            json.dumps(
+                message,
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+            + "\n"
+        )
         sys.stdout.flush()
 
 
@@ -802,6 +818,35 @@ def _run_script(
         parsed.setdefault("returncode", process.returncode)
         parsed.setdefault("stderr", process.stderr.strip())
     return parsed
+
+
+def _trim_workflow_history(value: Any, *, depth: int = 0) -> Any:
+    """Cap response-embedded workflow history without touching stored records.
+
+    The signed record keeps the full append-only history; responses carry only
+    the tail because every transition adds to it and the host pays for it in
+    context tokens on each call.
+    """
+    if depth > 8:
+        return value
+    if isinstance(value, dict):
+        trimmed: dict[str, Any] = {}
+        for key, item in value.items():
+            if (
+                key == "workflow"
+                and isinstance(item, dict)
+                and isinstance(item.get("history"), list)
+                and len(item["history"]) > HISTORY_TAIL
+            ):
+                item = dict(item)
+                item["history_total"] = len(item["history"])
+                item["history_truncated"] = True
+                item["history"] = item["history"][-HISTORY_TAIL:]
+            trimmed[key] = _trim_workflow_history(item, depth=depth + 1)
+        return trimmed
+    if isinstance(value, list):
+        return [_trim_workflow_history(item, depth=depth + 1) for item in value]
+    return value
 
 
 class Gateway:
@@ -2292,7 +2337,8 @@ class Gateway:
             return envelope({"status": "FAIL", "error": schema_error})
         if name not in self.handlers:
             return envelope({"status": "FAIL", "error": "UNKNOWN_TOOL:%s" % name})
-        return envelope(self.handlers[name](args))
+        result = self.handlers[name](args)
+        return envelope(_trim_workflow_history(result))
 
     @staticmethod
     def resources() -> list[dict[str, Any]]:
@@ -2393,7 +2439,11 @@ def _handle(gateway: Gateway, message: dict[str, Any]) -> dict[str, Any] | None:
             return _reply(request_id, {
                 "content": [{
                     "type": "text",
-                    "text": json.dumps(result, ensure_ascii=True, indent=2),
+                    "text": json.dumps(
+                        result,
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                    ),
                 }],
                 "structuredContent": result,
                 "isError": is_error,
@@ -2443,11 +2493,16 @@ def _respond_in_background(
 
 
 def main() -> int:
+    _configure_stdout()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list-tools", action="store_true")
     args = parser.parse_args()
     if args.list_tools:
-        print(json.dumps({"tools": TOOLS}, ensure_ascii=True, indent=2))
+        print(json.dumps(
+            {"tools": TOOLS},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ))
         return 0
 
     gateway = Gateway()

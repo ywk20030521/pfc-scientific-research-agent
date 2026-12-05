@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 705,
-  "sha256": "sha256:a0639bf4635e97607cfb1f870115f975c16ae92e1f2ed1743053196240bada53",
+  "sha256": "sha256:eef58945903e9a73fe6bad47cffdbb616f42b5974eabe23d9b3d10fe0a6addde",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -18,8 +18,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 20454,
-      "sha256": "c23db33870237d77174ff3e77b4ae03ac56519ffe0a8c6af975aa93c69bb2147"
+      "size_bytes": 21655,
+      "sha256": "7615ca17f8ee5af1f52e93faa057322e6978b35a1551e3c02fe4554fd6d9b068"
     },
     {
       "path": "LICENSE",
@@ -393,8 +393,8 @@
     },
     {
       "path": "scripts/pfc_gateway.py",
-      "size_bytes": 95540,
-      "sha256": "b10c54eee46bee09f0bf6d71be03d9ce92f0f798f419dae82ab6d9523acccb20"
+      "size_bytes": 97324,
+      "sha256": "406de1a217529150b33b831fc76d8b157750dbd273a6463dba47baf6fbc8222a"
     },
     {
       "path": "scripts/pfc_plugin/__init__.py",
@@ -448,8 +448,8 @@
     },
     {
       "path": "scripts/pfc_plugin/runtime.py",
-      "size_bytes": 42798,
-      "sha256": "14979c2bcf2d4b3f1f90d4e63545bcca6dc8e9279c1de5a2f4f2c8cb870b3f39"
+      "size_bytes": 43978,
+      "sha256": "96e7a8ac7dbdbd1725e050b7657df9573ea3b8d46567e5d4a45d8f9846a4112c"
     },
     {
       "path": "scripts/pfc_plugin/stage_policy.py",
@@ -463,8 +463,8 @@
     },
     {
       "path": "scripts/pfc_plugin/workflow_integrity.py",
-      "size_bytes": 2349,
-      "sha256": "a5635d151202aa4c2646cbbafaaec5de99ac6ae9e90b8a4a7b245fa5cd3e0599"
+      "size_bytes": 3598,
+      "sha256": "adb2353ae10335f756f8fda6aab5c3ca434a6c405bd10eda3bd3a9a6d4a8bfd5"
     },
     {
       "path": "scripts/plugin_status.py",
@@ -3258,8 +3258,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/analysis/engine.py",
-      "size_bytes": 35341,
-      "sha256": "de61a630f2bbb476e46ee2985c0d5babfe01f12f0bad227db3db5a513635d85a"
+      "size_bytes": 35806,
+      "sha256": "f8390067f16e684d2d6a620a9ebcb22bcced1d28238c4d74541c7b80376c12ec"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/analysis/formatting.py",

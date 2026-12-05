@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Cached the workflow integrity key by file identity (`path`, inode, mtime,
+  size) instead of re-reading and `chmod`-ing it on every signature check.
+  A replaced or rotated key is still detected. Scanning 500 closed operation
+  receipts dropped from 5.5 s to 2 ms.
+- JSON-RPC responses now use UTF-8 instead of `\uXXXX` escaping and compact
+  separators; the `content[].text` copy is no longer pretty-printed. Chinese
+  payloads are about 5.8x smaller before the history cap is applied.
+- Responses carry only the last 20 workflow history entries plus
+  `history_total` and `history_truncated`. The signed record and JSONL audit
+  keep the complete history.
+- Closed operation receipts move to `operations/<project>/closed/`, so
+  `pending()` no longer scans every receipt ever written. `PARTIAL` and
+  `EXECUTED_UNRECORDED` receipts remain in the open set. Legacy closed receipts
+  are archived on the next scan; re-reconciling a closed receipt reports
+  `OPERATION_RECEIPT_NOT_PENDING`.
+- Vectorized displacement, velocity and acceleration derivation in
+  `analysis/engine.py`. On the 121k-row reference case the three functions
+  dropped from 1.57 s to 37 ms, with element-wise identical output.
 - Added `workflow_resume`, a no-argument discovery entry point for sessions
   that do not know `state_dir` or `project_id`. It follows
   `PFC_WORKFLOW_DIR` -> workspace pointer -> bounded workspace search, verifies

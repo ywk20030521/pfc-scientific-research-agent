@@ -906,6 +906,22 @@ class OperationReceiptStore:
         self.directory = (
             self.state_dir / "operations" / _safe_record_name(self.project_id)
         )
+        self.closed_directory = self.directory / "closed"
+
+    def _archive(self, path: Path) -> Path:
+        """Move a closed receipt out of the scan path, best-effort.
+
+        Crash safety does not depend on this move: a receipt left in the open
+        directory with a non-pending status is ignored by ``pending`` and is
+        archived on the next scan.
+        """
+        try:
+            self.closed_directory.mkdir(parents=True, exist_ok=True)
+            target = self.closed_directory / path.name
+            os.replace(path, target)
+            return target
+        except OSError:
+            return path
 
     @property
     def path_pattern(self) -> str:
@@ -964,7 +980,14 @@ class OperationReceiptStore:
         receipt["error"] = str(error) if error else None
         receipt["updated_utc"] = utc_now()
         _atomic_write_json(path, sign_record(receipt))
-        return {**receipt, "record_path": str(path)}
+        final_path = path
+        if receipt["status"] not in {
+            "STARTED",
+            "PARTIAL",
+            "EXECUTED_UNRECORDED",
+        }:
+            final_path = self._archive(path)
+        return {**receipt, "record_path": str(final_path)}
 
     def pending(self) -> list[dict[str, Any]]:
         if not self.directory.is_dir():
@@ -987,6 +1010,9 @@ class OperationReceiptStore:
                 "EXECUTED_UNRECORDED",
             }:
                 pending.append(receipt)
+            else:
+                # Migrate legacy closed receipts out of the hot scan path.
+                self._archive(path)
         return pending
 
     def reconcile(
@@ -1010,6 +1036,10 @@ class OperationReceiptStore:
         if not note:
             raise ValueError("OPERATION_RECONCILIATION_NOTE_REQUIRED")
         path = self.directory / ("%s.json" % str(receipt_id))
+        if not path.is_file():
+            archived = self.closed_directory / ("%s.json" % str(receipt_id))
+            if archived.is_file():
+                path = archived
         if not path.is_file():
             raise ValueError("OPERATION_RECEIPT_NOT_FOUND")
         receipt = read_json(path)
@@ -1041,6 +1071,7 @@ class OperationReceiptStore:
         }
         receipt["updated_utc"] = now
         _atomic_write_json(path, sign_record(receipt))
+        final_path = self._archive(path)
 
         audit = {
             "event": "RECONCILE",
@@ -1065,7 +1096,7 @@ class OperationReceiptStore:
                 ) + "\n")
         except OSError:
             pass
-        return {**receipt, "record_path": str(path)}
+        return {**receipt, "record_path": str(final_path)}
 
 
 def invocation_envelope(

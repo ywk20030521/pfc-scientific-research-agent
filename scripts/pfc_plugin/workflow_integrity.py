@@ -6,12 +6,16 @@ import hashlib
 import hmac
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
 KEY_FILE_ENV = "PFC_WORKFLOW_INTEGRITY_KEY_FILE"
 DEFAULT_KEY_PATH = Path.home() / ".pfc" / "workflow-state.key"
 ALGORITHM = "hmac-sha256-v1"
+_KEY_CACHE_LIMIT = 8
+_KEY_CACHE: dict[tuple[str, int, int, int], bytes] = {}
+_KEY_LOCK = threading.Lock()
 
 
 class WorkflowIntegrityError(ValueError):
@@ -23,8 +27,43 @@ def _key_path() -> Path:
     return Path(configured).expanduser() if configured else DEFAULT_KEY_PATH
 
 
+def _key_identity(path: Path) -> tuple[str, int, int, int] | None:
+    """Identify a key file version without reading its bytes.
+
+    The cache must notice a replaced key (rotation or an operator restoring a
+    backup), so identity includes metadata rather than only the path.
+    """
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return (
+        str(path),
+        int(getattr(stat, "st_ino", 0)),
+        int(stat.st_mtime_ns),
+        int(stat.st_size),
+    )
+
+
+def _cached_key(identity: tuple[str, int, int, int]) -> bytes | None:
+    with _KEY_LOCK:
+        return _KEY_CACHE.get(identity)
+
+
+def _remember_key(identity: tuple[str, int, int, int], key: bytes) -> None:
+    with _KEY_LOCK:
+        if len(_KEY_CACHE) >= _KEY_CACHE_LIMIT:
+            _KEY_CACHE.pop(next(iter(_KEY_CACHE)))
+        _KEY_CACHE[identity] = key
+
+
 def _load_key() -> bytes:
     path = _key_path()
+    identity = _key_identity(path)
+    if identity is not None:
+        cached = _cached_key(identity)
+        if cached is not None:
+            return cached
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if not path.is_file():
         try:
@@ -45,6 +84,9 @@ def _load_key() -> bytes:
         path.chmod(0o600)
     except OSError:
         pass
+    identity = _key_identity(path)
+    if identity is not None:
+        _remember_key(identity, key)
     return key
 
 

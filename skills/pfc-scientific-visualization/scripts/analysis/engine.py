@@ -66,79 +66,102 @@ def load_standardized_case(experiment_root: Path, case: dict[str, Any]) -> dict[
         return {key: archive[key] for key in archive.files}
 
 
+def _group_by_frame(
+    values: np.ndarray,
+    frame_index: np.ndarray,
+    frame_count: int,
+) -> list[np.ndarray]:
+    """Split row values by frame while preserving row order within a frame."""
+    if frame_count <= 0:
+        return []
+    frame_index = np.asarray(frame_index, dtype=np.int64)
+    values = np.asarray(values)
+    order = np.argsort(frame_index, kind="stable")
+    frames = frame_index[order]
+    ordered = values[order]
+    counts = np.bincount(frames, minlength=frame_count)
+    offsets = np.concatenate(([0], np.cumsum(counts)))
+    return [ordered[offsets[index]:offsets[index + 1]] for index in range(frame_count)]
+
+
+def _observation_order(
+    ids: np.ndarray,
+    frame_index: np.ndarray,
+) -> np.ndarray:
+    """Sort by entity, then frame, then original row (stable, like the loop)."""
+    return np.lexsort((
+        np.arange(len(ids)),
+        np.asarray(frame_index, dtype=np.int64),
+        np.asarray(ids),
+    ))
+
+
 def _per_entity_position_history(arrays: dict[str, np.ndarray]) -> tuple[np.ndarray, list[np.ndarray]]:
-    ids = arrays["ball_id"]
-    xyz = arrays["ball_xyz"]
-    frame_index = arrays["ball_frame_index"]
+    ids = np.asarray(arrays["ball_id"])
+    xyz = np.asarray(arrays["ball_xyz"], dtype=np.float64)
+    frame_index = np.asarray(arrays["ball_frame_index"], dtype=np.int64)
     frame_count = len(arrays["cycle"])
-    first_seen: dict[int, np.ndarray] = {}
-    displacement = np.full(xyz.shape, np.nan, dtype=np.float64)
-    distance = np.full(xyz.shape[0], np.nan, dtype=np.float64)
-    for row, (entity_id, position, frame) in enumerate(zip(ids, xyz, frame_index)):
-        key = int(entity_id)
-        if key not in first_seen:
-            first_seen[key] = position.copy()
-        delta = position - first_seen[key]
-        displacement[row] = delta
-        distance[row] = float(np.linalg.norm(delta))
-    per_frame = [
-        np.asarray([], dtype=np.float64) for _ in range(frame_count)
-    ]
-    for row, frame in enumerate(frame_index):
-        per_frame[int(frame)] = np.append(per_frame[int(frame)], distance[row])
+    _, first_index, inverse = np.unique(
+        ids,
+        return_index=True,
+        return_inverse=True,
+    )
+    displacement = xyz - xyz[first_index][inverse]
+    distance = np.linalg.norm(displacement, axis=1)
+    per_frame = _group_by_frame(distance, frame_index, frame_count)
     return displacement, per_frame
 
 
 def _entity_velocity(
     arrays: dict[str, np.ndarray],
 ) -> tuple[np.ndarray, np.ndarray]:
-    ids = arrays["ball_id"]
-    xyz = arrays["ball_xyz"]
-    frame_index = arrays["ball_frame_index"]
-    times = arrays["mechanical_time_total"]
+    ids = np.asarray(arrays["ball_id"])
+    xyz = np.asarray(arrays["ball_xyz"], dtype=np.float64)
+    frame_index = np.asarray(arrays["ball_frame_index"], dtype=np.int64)
+    times = np.asarray(arrays["mechanical_time_total"], dtype=np.float64)
     velocity = np.full(xyz.shape, np.nan, dtype=np.float64)
     speed = np.full(xyz.shape[0], np.nan, dtype=np.float64)
-    by_id: dict[int, list[tuple[int, int]]] = {}
-    for row, (entity_id, frame) in enumerate(zip(ids, frame_index)):
-        by_id.setdefault(int(entity_id), []).append((row, int(frame)))
-    for observations in by_id.values():
-        observations.sort(key=lambda item: item[1])
-        for (left_row, left_frame), (right_row, right_frame) in zip(
-            observations, observations[1:]
-        ):
-            dt = float(times[right_frame] - times[left_frame])
-            if dt <= 0:
-                continue
-            value = (xyz[right_row] - xyz[left_row]) / dt
-            velocity[right_row] = value
-            speed[right_row] = float(np.linalg.norm(value))
+    if len(ids) < 2:
+        return velocity, speed
+    order = _observation_order(ids, frame_index)
+    left_rows = order[:-1]
+    right_rows = order[1:]
+    same_entity = ids[left_rows] == ids[right_rows]
+    dt = times[frame_index[right_rows]] - times[frame_index[left_rows]]
+    valid = same_entity & (dt > 0)
+    if np.any(valid):
+        selected_right = right_rows[valid]
+        delta = xyz[selected_right] - xyz[left_rows[valid]]
+        value = delta / dt[valid, None]
+        velocity[selected_right] = value
+        speed[selected_right] = np.linalg.norm(value, axis=1)
     return velocity, speed
 
 
 def _entity_acceleration(
     velocity: np.ndarray, arrays: dict[str, np.ndarray]
 ) -> np.ndarray:
-    ids = arrays["ball_id"]
-    frame_index = arrays["ball_frame_index"]
-    times = arrays["mechanical_time_total"]
+    ids = np.asarray(arrays["ball_id"])
+    frame_index = np.asarray(arrays["ball_frame_index"], dtype=np.int64)
+    times = np.asarray(arrays["mechanical_time_total"], dtype=np.float64)
     acceleration = np.full(velocity.shape, np.nan, dtype=np.float64)
-    by_id: dict[int, list[tuple[int, int]]] = {}
-    for row, (entity_id, frame) in enumerate(zip(ids, frame_index)):
-        by_id.setdefault(int(entity_id), []).append((row, int(frame)))
-    for observations in by_id.values():
-        observations.sort(key=lambda item: item[1])
-        for (left_row, left_frame), (right_row, right_frame) in zip(
-            observations, observations[1:]
-        ):
-            if not np.all(np.isfinite(velocity[left_row])) or not np.all(
-                np.isfinite(velocity[right_row])
-            ):
-                continue
-            dt = float(times[right_frame] - times[left_frame])
-            if dt > 0:
-                acceleration[right_row] = (
-                    velocity[right_row] - velocity[left_row]
-                ) / dt
+    if len(ids) < 2:
+        return acceleration
+    order = _observation_order(ids, frame_index)
+    left_rows = order[:-1]
+    right_rows = order[1:]
+    same_entity = ids[left_rows] == ids[right_rows]
+    dt = times[frame_index[right_rows]] - times[frame_index[left_rows]]
+    valid = (
+        same_entity
+        & (dt > 0)
+        & np.isfinite(velocity[left_rows]).all(axis=1)
+        & np.isfinite(velocity[right_rows]).all(axis=1)
+    )
+    if np.any(valid):
+        acceleration[right_rows[valid]] = (
+            velocity[right_rows[valid]] - velocity[left_rows[valid]]
+        ) / dt[valid, None]
     return acceleration
 
 
@@ -416,13 +439,20 @@ def _derive_case(case: dict[str, Any], arrays: dict[str, np.ndarray]) -> tuple[d
     derived["ball_speed_m_s"] = speed
     derived["ball_acceleration_xyz"] = acceleration
     derived["ball_acceleration_magnitude"] = acceleration_norm
-    per_speed = [np.asarray([], dtype=np.float64) for _ in range(len(arrays["cycle"]))]
-    per_acc = [np.asarray([], dtype=np.float64) for _ in range(len(arrays["cycle"]))]
-    for row, frame in enumerate(arrays["ball_frame_index"]):
-        if np.isfinite(speed[row]):
-            per_speed[int(frame)] = np.append(per_speed[int(frame)], speed[row])
-        if np.isfinite(acceleration_norm[row]):
-            per_acc[int(frame)] = np.append(per_acc[int(frame)], acceleration_norm[row])
+    frame_index = np.asarray(arrays["ball_frame_index"], dtype=np.int64)
+    frame_count = len(arrays["cycle"])
+    speed_finite = np.isfinite(speed)
+    acc_finite = np.isfinite(acceleration_norm)
+    per_speed = _group_by_frame(
+        speed[speed_finite],
+        frame_index[speed_finite],
+        frame_count,
+    )
+    per_acc = _group_by_frame(
+        acceleration_norm[acc_finite],
+        frame_index[acc_finite],
+        frame_count,
+    )
     speed_mean, speed_max = _frame_mean_per_max(per_speed)
     acc_mean, acc_max = _frame_mean_per_max(per_acc)
     derived["frame_speed_mean_m_s"] = speed_mean
