@@ -9,8 +9,29 @@
     "preferred": "mcp-elicitation",
     "fallback": "agent-native-question-or-chat",
     "native_panel_opened_is_observable": true,
-    "minimum_host_version": "5.12.3",
-    "live_verification": "PARTIAL"
+    "host_match": [
+      "workbuddy"
+    ],
+    "elicitation": {
+      "capability_keys": [
+        "elicitation",
+        "mcpServerOpenaiFormElicitation"
+      ],
+      "method": "elicitation/create",
+      "mode": "form",
+      "schema_profile": "flat-enum"
+    },
+    "agent": {
+      "tool": "AskUserQuestion",
+      "schema_profile": "agent-askuserquestion",
+      "max_questions": 4,
+      "max_options": 4,
+      "header_max_chars": 12,
+      "options_overflow": "chat"
+    },
+    "chat_fallback": true,
+    "live_verification": "PARTIAL",
+    "minimum_host_version": "5.12.3"
   },
   "supports_tools": [
     "common_list_capabilities",

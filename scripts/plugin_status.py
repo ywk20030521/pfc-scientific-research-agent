@@ -425,11 +425,25 @@ def _dependency_status() -> dict[str, Any]:
         if (ROOT / "workflow" / "state_machine.json").is_file()
         else "FAIL",
     }
+    try:
+        declared_adapters = sorted((load_matrix(ROOT).get("host_adapters") or {}))
+    except (OSError, ValueError):
+        declared_adapters = sorted(
+            path.name
+            for path in (ROOT / "host_adapters").iterdir()
+            if path.is_dir()
+        )
+    missing_adapters = [
+        name
+        for name in declared_adapters
+        if not (ROOT / "host_adapters" / name / "adapter.json").is_file()
+    ]
     checks["host_adapters"] = {
         "status": "PASS"
-        if (ROOT / "host_adapters" / "codex" / "adapter.json").is_file()
-        and (ROOT / "host_adapters" / "generic-mcp" / "adapter.json").is_file()
-        else "FAIL"
+        if declared_adapters and not missing_adapters
+        else "FAIL",
+        "declared": declared_adapters,
+        "missing": missing_adapters,
     }
     all_pass = all(
         item.get("status") == "PASS"

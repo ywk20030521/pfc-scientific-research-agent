@@ -10,6 +10,11 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
+from .host_questions import (
+    build_agent_question_action,
+    resolve_host_question_transport,
+)
+
 
 ROOT = Path(__file__).resolve().parents[2]
 INTERACTION_ROOT = ROOT / "skills" / "pfc-interaction"
@@ -202,6 +207,8 @@ def _normalize_questions(request: dict[str, Any]):
             })
             metadata.append({
                 "card_id": str(item.get("id") or f"question_{index + 1}"),
+                "title": str(item.get("title") or ""),
+                "stage_id": str(item.get("stage_id") or ""),
                 "option_map": option_map,
             })
         return questions, metadata
@@ -338,13 +345,17 @@ def _agent_handoff_result(
     form: dict[str, Any],
     interaction_id: str,
     host_context: dict[str, Any] | None,
+    resolution: dict[str, Any],
+    *,
+    forced_agent: bool = False,
+    decision_pending: bool = False,
 ) -> dict[str, Any]:
     """Create a two-phase request for hosts without MCP elicitation.
 
     An MCP server cannot invoke another host's internal question tool. This
-    handoff therefore gives the host Agent the exact structured payload it must
-    render natively and explicitly leaves the decision unrecorded until the real
-    answer is sent through ``workflow_decide``.
+    handoff therefore gives the host Agent a ready-to-call structured payload
+    and explicitly leaves the decision unrecorded until the real answer is sent
+    through ``workflow_decide``.
     """
     questions = _handoff_questions(form)
     request_hash = "sha256:" + hashlib.sha256(
@@ -355,17 +366,52 @@ def _agent_handoff_result(
             separators=(",", ":"),
         ).encode("utf-8")
     ).hexdigest()
+    host_action, host_action_error = build_agent_question_action(
+        form["questions"],
+        form["metadata"],
+        resolution.get("profile"),
+    )
+    transport = "agent-handoff" if host_action else "chat"
+    if host_action:
+        tool = host_action["tool"]
+        instruction = (
+            "Your next tool call MUST be `%s` with `host_action.arguments` "
+            "verbatim. Do not rephrase the questions, reorder the options, or "
+            "ask them in prose. After the panel returns, call "
+            "`workflow_decide` with action=answer, interaction_id=`%s`, the "
+            "returned labels mapped through `metadata.option_map`, and "
+            "channel=`native_panel:%s`."
+            % (tool, interaction_id, tool)
+        )
+    else:
+        instruction = (
+            "The host exposes no structured question tool for this card set. "
+            "Ask the same questions in chat, preserve the option order, and "
+            "label the transport as chat. Do not invent, infer, or prefill an "
+            "answer; record only the user's real reply through "
+            "`workflow_decide`."
+        )
     result = {
         "status": "PASS",
         "outcome": "host_handoff",
         "interaction_id": interaction_id,
         "panel": {
-            "tool": "host-agent-native-question",
-            "transport": "agent-handoff",
+            "tool": "host-agent-question" if host_action else "chat",
+            "transport": transport,
             "native_panel_opened": False,
             "requested_transport": "mcp-elicitation",
-            "fallback_reason": "ASK_USER_HOST_UNSUPPORTED",
+            "fallback_reason": (
+                host_action_error
+                if host_action_error
+                else (
+                    "ASK_USER_FALLBACK_AGENT"
+                    if forced_agent
+                    else "ASK_USER_HOST_UNSUPPORTED"
+                )
+            ),
+            "host_tool": host_action["tool"] if host_action else "",
             "host": _host_identity(host_context),
+            "capability_keys": list(resolution.get("capability_keys") or []),
         },
         "request_hash": request_hash,
         "questions": questions,
@@ -373,16 +419,13 @@ def _agent_handoff_result(
         "answers": [],
         "answers_by_card_id": {},
         "decision_recorded": False,
+        "decision_pending": bool(decision_pending),
         "host_handoff": {
-            "strategy": "agent-native-question",
-            "requires_host_action": True,
-            "instruction": (
-                "Use the host Agent's native structured question UI when it "
-                "exposes one. Preserve the questions exactly, including the "
-                "recommended option order and custom-text choice. If the host "
-                "has no structured question UI, ask the same questions in chat "
-                "and label that transport as chat fallback."
-            ),
+            "strategy": "agent-native-question" if host_action else "chat",
+            "requires_host_action": host_action is not None,
+            "host_action": host_action,
+            "host_action_error": host_action_error,
+            "instruction": instruction,
             "answer_mapping": "metadata.option_map",
             "decision_tool": "workflow_decide",
             "decision_action": "answer",
@@ -460,6 +503,60 @@ def _map_host_content(
     return mapped, by_card
 
 
+def _pending_decision(
+    request: dict[str, Any],
+    form: dict[str, Any],
+    interaction_id: str,
+) -> str:
+    """Create the OPEN ledger entry that ``workflow_decide answer`` completes.
+
+    This is opt-in: the caller supplies ``project_id`` and ``topic`` (or a
+    ``decision`` object). Without them the tool keeps its original stateless
+    handoff contract.
+    """
+    context = request.get("decision")
+    context = context if isinstance(context, dict) else {}
+    state_dir = request.get("state_dir")
+    project_id = str(
+        request.get("project_id") or context.get("project_id") or ""
+    ).strip()
+    topic = str(request.get("topic") or context.get("topic") or "").strip()
+    if not state_dir or not project_id or not topic:
+        return ""
+    question = str(
+        request.get("decision_question")
+        or context.get("question")
+        or (form["questions"][0]["prompt"] if form["questions"] else topic)
+    )
+    options: list[str] = []
+    for item in form["questions"]:
+        for option in item.get("options") or []:
+            label = str(option.get("label") or "").strip()
+            if label and label not in options:
+                options.append(label)
+    decision_kind = str(
+        request.get("decision_kind")
+        or context.get("decision_kind")
+        or "SCIENTIFIC_APPROVAL"
+    )
+    from .decision_ledger import DecisionLedgerError, DecisionLedgerStore
+
+    try:
+        proposed = DecisionLedgerStore(str(state_dir), project_id).propose(
+            topic=topic,
+            question=question,
+            options=options,
+            interaction_id=interaction_id,
+            decision_kind=decision_kind,
+        )
+    except DecisionLedgerError as exc:
+        raise AskUserError(
+            "ASK_USER_DECISION_CONTEXT_INVALID",
+            str(exc),
+        ) from exc
+    return str(proposed["decision"]["interaction_id"])
+
+
 def run_ask_user(
     request: dict[str, Any],
     *,
@@ -476,12 +573,21 @@ def run_ask_user(
             "ASK_USER_FALLBACK_INVALID",
             "fallback must be one of: auto, agent, fail",
         )
+    resolution = resolve_host_question_transport(host_context)
+    pending_decision = (
+        ""
+        if fallback == "fail"
+        else _pending_decision(request, form, interaction_id)
+    )
     if fallback == "agent":
         return _agent_handoff_result(
             request,
             form,
             interaction_id,
             host_context,
+            resolution,
+            forced_agent=True,
+            decision_pending=bool(pending_decision),
         )
     try:
         if elicitor is None:
@@ -502,6 +608,8 @@ def run_ask_user(
             form,
             interaction_id,
             host_context,
+            resolution,
+            decision_pending=bool(pending_decision),
         )
     action = str(response.get("action") or "cancel")
     if action == "decline":
@@ -535,12 +643,18 @@ def run_ask_user(
         "outcome": outcome,
         "interaction_id": interaction_id,
         "panel": {
-            "tool": "codex-host-elicitation",
+            "tool": "host-elicitation",
             "transport": "mcp-elicitation",
+            "native_panel_opened": True,
+            "host_tool": "elicitation/create",
+            "host": _host_identity(host_context),
+            "capability": resolution.get("capability") or "",
+            "capability_keys": list(resolution.get("capability_keys") or []),
             "field_count": len(form["requestedSchema"]["properties"]),
         },
         "answers": mapped,
         "answers_by_card_id": by_card,
+        "decision_pending": bool(pending_decision),
     }
     state_dir = request.get("state_dir")
     if state_dir:

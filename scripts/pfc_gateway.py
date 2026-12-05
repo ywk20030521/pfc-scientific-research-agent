@@ -21,6 +21,7 @@ from typing import Any, Callable
 
 from pfc_plugin.decision_ledger import DecisionLedgerError, DecisionLedgerStore
 from pfc_plugin.ask_user import AskUserError, run_ask_user
+from pfc_plugin.host_questions import resolve_host_question_transport
 from pfc_plugin.installation import discover_installation
 from pfc_plugin.compatibility import check_compatibility, load_matrix
 from pfc_plugin.execution_guard import (
@@ -112,14 +113,12 @@ def _elicit_user(
     requested_schema: dict[str, Any],
     timeout: int,
 ) -> dict[str, Any]:
-    with _REQUEST_STATE_LOCK:
-        client_capabilities = dict(_CLIENT_CAPABILITIES)
-    if "elicitation" not in client_capabilities and not client_capabilities.get(
-        "mcpServerOpenaiFormElicitation"
-    ):
+    resolution = resolve_host_question_transport(_client_context())
+    if resolution["transport"] != "mcp-elicitation":
         raise AskUserError(
             "ASK_USER_HOST_UNSUPPORTED",
-            "The connected MCP client did not declare elicitation support",
+            "The connected MCP client did not declare a supported "
+            "elicitation capability (%s)" % resolution["reason"],
         )
     return _host_request(
         "elicitation/create",
@@ -334,7 +333,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "ask_user",
-        "description": "Ask up to three related questions through the host's native MCP elicitation panel. If elicitation is unavailable, return a structured host-Agent handoff for the host's own question UI instead of inventing an answer.",
+        "description": "Ask up to three related questions through the host's native MCP elicitation panel. If elicitation is unavailable, return a ready-to-call host Agent structured-question payload instead of inventing an answer. Supply project_id and topic to open the pending decision that workflow_decide answer completes.",
         "inputSchema": _object_schema(
             {
                 "questions": {"type": "array", "items": {"type": "object"}},
@@ -343,6 +342,11 @@ TOOLS: list[dict[str, Any]] = [
                 "factory_args": {"type": "object"},
                 "interaction_id": {"type": "string"},
                 "state_dir": {"type": "string"},
+                "project_id": {"type": "string"},
+                "topic": {"type": "string"},
+                "decision_question": {"type": "string"},
+                "decision_kind": {"type": "string"},
+                "decision": {"type": "object"},
                 "timeout_seconds": {"type": "integer"},
                 "fallback": {
                     "type": "string",

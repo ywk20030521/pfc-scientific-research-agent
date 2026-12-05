@@ -35,6 +35,14 @@ capabilities:
 host_adapters:
   - codex
   - generic-mcp
+  - claude
+  - gemini
+  - cursor
+  - zcode
+  - kimi
+  - trae
+  - deepseek-harness
+  - workbuddy
 
 runtime_dependencies:
   - python>=3.11

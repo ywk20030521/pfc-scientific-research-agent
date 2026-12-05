@@ -14,6 +14,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import pfc_gateway  # noqa: E402
 from pfc_plugin.ask_user import AskUserError, build_host_form, run_ask_user  # noqa: E402
+from pfc_plugin.decision_ledger import DecisionLedgerStore  # noqa: E402
+from pfc_plugin.host_questions import resolve_host_question_transport  # noqa: E402
 
 
 Elicitor = Callable[[str, dict[str, Any], int], dict[str, Any]]
@@ -207,7 +209,7 @@ class AskUserNativePanelTests(unittest.TestCase):
             )
         self.assertEqual(result["outcome"], "completed")
         self.assertEqual(result["panel"]["transport"], "mcp-elicitation")
-        self.assertEqual(result["panel"]["tool"], "codex-host-elicitation")
+        self.assertEqual(result["panel"]["tool"], "host-elicitation")
         self.assertEqual(
             result["answers_by_card_id"]["hl_launch_path"],
             "console",
@@ -385,7 +387,8 @@ class AskUserNativePanelTests(unittest.TestCase):
                 self.assertEqual(result["status"], "PASS")
                 self.assertEqual(result["outcome"], "host_handoff")
                 self.assertFalse(result["panel"]["native_panel_opened"])
-                self.assertEqual(result["panel"]["transport"], "agent-handoff")
+                self.assertEqual(result["panel"]["transport"], "chat")
+                self.assertIsNone(result["host_handoff"]["host_action"])
                 self.assertFalse(result["decision_recorded"])
                 self.assertEqual(result["answers"], [])
                 self.assertEqual(result["answers_by_card_id"], {})
@@ -447,6 +450,125 @@ class AskUserNativePanelTests(unittest.TestCase):
         self.assertFalse(called)
         self.assertEqual(result["outcome"], "host_handoff")
         self.assertFalse(result["panel"]["native_panel_opened"])
+
+    def test_claude_handoff_builds_native_ask_user_question_payload(self) -> None:
+        result = run_ask_user(
+            {
+                "fallback": "agent",
+                "questions": [{
+                    "id": "launch",
+                    "title": "P3 启动路径选择",
+                    "prompt": "下一步应如何连接 PFC？",
+                    "stage_id": "P3",
+                    "options": [
+                        {"label": "Console 无头启动", "value": "console"},
+                        {"label": "GUI 手动启动", "value": "gui"},
+                    ],
+                }],
+            },
+            elicitor=None,
+            host_context={
+                "client_info": {"name": "claude-code", "version": "2.0.0"},
+                "capability_keys": [],
+            },
+        )
+        self.assertEqual(result["panel"]["transport"], "agent-handoff")
+        self.assertEqual(result["panel"]["host_tool"], "AskUserQuestion")
+        action = result["host_handoff"]["host_action"]
+        self.assertIsNotNone(action)
+        self.assertEqual(action["tool"], "AskUserQuestion")
+        shaped = action["arguments"]["questions"][0]
+        self.assertEqual(shaped["header"], "P3")
+        self.assertEqual(shaped["question"], "下一步应如何连接 PFC？")
+        self.assertEqual(
+            [option["label"] for option in shaped["options"]],
+            ["Console 无头启动", "GUI 手动启动"],
+        )
+        self.assertIn("workflow_decide", result["host_handoff"]["instruction"])
+
+    def test_option_overflow_routes_to_chat_instead_of_truncating(self) -> None:
+        result = run_ask_user(
+            {
+                "fallback": "agent",
+                "questions": [{
+                    "id": "many",
+                    "title": "Too many options",
+                    "prompt": "Pick one",
+                    "options": [
+                        {"label": "A"}, {"label": "B"},
+                        {"label": "C"}, {"label": "D"}, {"label": "E"},
+                    ],
+                }],
+            },
+            elicitor=None,
+            host_context={
+                "client_info": {"name": "claude-code"},
+                "capability_keys": [],
+            },
+        )
+        self.assertEqual(result["panel"]["transport"], "chat")
+        self.assertIsNone(result["host_handoff"]["host_action"])
+        self.assertEqual(
+            result["host_handoff"]["host_action_error"],
+            "ASK_USER_OPTIONS_OVERFLOW",
+        )
+
+    def test_vendor_elicitation_capability_key_is_recognized(self) -> None:
+        resolution = resolve_host_question_transport({
+            "client_info": {"name": "workbuddy"},
+            "capability_keys": ["mcpServerOpenaiFormElicitation"],
+        })
+        self.assertEqual(resolution["transport"], "mcp-elicitation")
+        self.assertEqual(resolution["host_id"], "workbuddy")
+
+    def test_unknown_host_without_agent_tool_uses_chat(self) -> None:
+        result = run_ask_user(
+            {
+                "fallback": "agent",
+                "questions": [{
+                    "title": "Confirm",
+                    "prompt": "Proceed?",
+                    "options": [{"label": "Yes"}, {"label": "No"}],
+                }],
+            },
+            elicitor=None,
+            host_context={
+                "client_info": {"name": "unknown-terminal"},
+                "capability_keys": [],
+            },
+        )
+        self.assertEqual(result["panel"]["transport"], "chat")
+        self.assertIsNone(result["host_handoff"]["host_action"])
+
+    def test_ask_user_opens_the_pending_decision_it_returns(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            result = run_ask_user(
+                {
+                    "fallback": "agent",
+                    "state_dir": temp,
+                    "project_id": "p1",
+                    "topic": "P1.研究对象",
+                    "interaction_id": "pending-01",
+                    "questions": [{
+                        "id": "subject",
+                        "title": "研究对象",
+                        "prompt": "选择研究载体",
+                        "options": [{"label": "岩样 A"}, {"label": "岩样 B"}],
+                    }],
+                },
+                elicitor=None,
+            )
+            self.assertTrue(result["decision_pending"])
+            store = DecisionLedgerStore(temp, "p1")
+            ledger = store.load()
+            decision = ledger["research_task"]["decisions"][0]
+            self.assertEqual(decision["interaction_id"], "pending-01")
+            self.assertEqual(decision["status"], "OPEN")
+            answered = store.answer(
+                interaction_id="pending-01",
+                response="岩样 A",
+            )
+            self.assertEqual(answered["decision"]["status"], "CONFIRMED")
 
     def test_invalid_fallback_mode_is_rejected(self) -> None:
         self.assertEqual(

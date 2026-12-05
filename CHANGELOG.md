@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Added a host question-transport registry driven by
+  `host_adapters/*/adapter.json`. Capability keys, host name patterns and the
+  host Agent's structured-question limits are now configuration instead of
+  hard-coded gateway logic. Added adapters for Claude, Gemini, Cursor, ZCode,
+  Kimi, TRAE and DeepSeek Harness alongside Codex, WorkBuddy and generic MCP.
+- `ask_user` handoffs now include `host_handoff.host_action`, a ready-to-call
+  payload for the host Agent's native structured-question tool (for example
+  `AskUserQuestion`). Cards that exceed the tool's question or option limits
+  route explicitly to chat instead of being silently truncated.
+- `ask_user` can now open the pending `OPEN` decision itself when the caller
+  supplies `project_id` and `topic`, so the documented
+  `workflow_decide action=answer` path no longer fails with
+  `DECISION_INTERACTION_NOT_FOUND`.
+- Added `scripts/host_panel_probe.py` to record which transport each adapter
+  resolves to and whether the native or Agent payload path was exercised.
 - Added the formal `ask_user` MCP tool. It converts official
   `question_cards.py` factories and serialized cards into the host's native MCP
   elicitation panel and returns card-linked values.

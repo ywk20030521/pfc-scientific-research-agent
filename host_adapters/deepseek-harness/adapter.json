@@ -1,0 +1,69 @@
+{
+  "adapter_id": "deepseek-harness",
+  "version": "1.0.0",
+  "transport": "stdio-json-rpc",
+  "compatibility_level": "C1",
+  "skills_root": "./skills/",
+  "mcp_config": "./mcp.json",
+  "question_transport": {
+    "preferred": "mcp-elicitation",
+    "fallback": "agent-native-question-or-chat",
+    "native_panel_opened_is_observable": true,
+    "host_match": [
+      "deepseek"
+    ],
+    "elicitation": {
+      "capability_keys": [
+        "elicitation",
+        "mcpServerOpenaiFormElicitation"
+      ],
+      "method": "elicitation/create",
+      "mode": "form",
+      "schema_profile": "flat-enum"
+    },
+    "agent": {
+      "tool": "",
+      "schema_profile": "agent-askuserquestion",
+      "max_questions": 4,
+      "max_options": 4,
+      "header_max_chars": 12,
+      "options_overflow": "chat"
+    },
+    "chat_fallback": true,
+    "live_verification": "NOT_VERIFIED"
+  },
+  "supports_tools": [
+    "common_list_capabilities",
+    "common_get_capability",
+    "common_check_compatibility",
+    "common_installation_status",
+    "common_dependency_status",
+    "research_route",
+    "ask_user",
+    "workflow_create",
+    "workflow_status",
+    "workflow_bind",
+    "workflow_assert",
+    "workflow_advance",
+    "workflow_decide",
+    "workflow_verify",
+    "execution_credential_issue",
+    "hl_prepare_run",
+    "hl_execute_run",
+    "hl_run_status",
+    "hl_finalize_run",
+    "hl_interrupt_run",
+    "hl_verify_data",
+    "sv_analyze",
+    "cv_inspect",
+    "re_register",
+    "cv_calibrate",
+    "bridge_session",
+    "cv_surrogate_ab"
+  ],
+  "limitations": [
+    "ask_user uses MCP elicitation when the host declares it.",
+    "The host Agent's private structured-question tool is not callable by an MCP server; ask_user returns a host_action payload for the Agent instead.",
+    "Panel support is recorded by scripts/host_panel_probe.py, not assumed from this declaration."
+  ]
+}

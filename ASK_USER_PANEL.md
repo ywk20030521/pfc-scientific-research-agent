@@ -54,13 +54,19 @@ and routing layer; it does not patch each host binary:
 |---|---|---|
 | Codex | MCP elicitation after the host declares it | Agent native structured question; otherwise labelled chat |
 | WorkBuddy 5.12.3+ | MCP form elicitation | Agent `AskUserQuestion`; otherwise labelled chat |
-| Claude Code | MCP elicitation when advertised | Agent native structured question; otherwise labelled chat |
+| Claude Code | MCP elicitation when advertised | Agent `AskUserQuestion`; otherwise labelled chat |
 | ZCode / Cursor / Gemini CLI | MCP elicitation when advertised | Agent native structured question; otherwise labelled chat |
 | Kimi / TRAE / DeepSeek Harness | MCP elicitation when advertised | Rule-directed Agent question; otherwise labelled chat |
 
+A host Agent's private structured-question tool is not callable by an MCP
+server. For those hosts the handoff carries `host_handoff.host_action`, a
+ready-to-call `{tool, arguments}` payload shaped to that tool's limits. If a
+card set exceeds the tool's limits (for example more than four options), the
+tool routes to chat instead of silently truncating options.
+
 The table is a routing contract, not a claim that every host has passed a live
 panel test. Host-specific live status remains `NOT_VERIFIED` until recorded by
-the installation doctor.
+`scripts/host_panel_probe.py` under `verification/host_panels/`.
 
 ## Tool sources
 
@@ -117,14 +123,24 @@ may still choose to serialize the visible panels.
 The tool returns:
 
 - `interaction_id`;
-- `panel.transport=mcp-elicitation|agent-handoff`;
+- `panel.transport=mcp-elicitation|agent-handoff|chat`;
 - `panel.native_panel_opened=true|false`;
+- `panel.host_tool` and `panel.capability_keys`;
 - `answers_by_card_id`;
 - selected labels, custom text and restored original card values;
 - `outcome=completed|rejected|cancelled|host_handoff`;
+- `host_handoff.host_action={tool, arguments}` when the host Agent has a
+  native structured-question tool;
+- `decision_pending=true` and `decision_recorded=false` when the caller
+  supplied `project_id` and `topic`;
 - an optional persisted result at
   `<state_dir>/ask_user_results/<interaction_id>.json` after elicitation, or
   `<state_dir>/ask_user_pending/<interaction_id>.json` for a handoff.
+
+Pass `project_id` and `topic` (or a `decision` object) so `ask_user` proposes
+the OPEN decision with the same `interaction_id`. This is what makes the
+subsequent `workflow_decide action=answer` succeed; the panel itself never
+records a confirmed decision.
 
 The returned answer is not automatically an execution permit. The orchestrator
 must still record it through `workflow_decide`; formal execution still requires

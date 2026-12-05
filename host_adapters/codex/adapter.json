@@ -9,6 +9,27 @@
     "preferred": "mcp-elicitation",
     "fallback": "agent-native-question-or-chat",
     "native_panel_opened_is_observable": true,
+    "host_match": [
+      "codex"
+    ],
+    "elicitation": {
+      "capability_keys": [
+        "elicitation",
+        "mcpServerOpenaiFormElicitation"
+      ],
+      "method": "elicitation/create",
+      "mode": "form",
+      "schema_profile": "flat-enum"
+    },
+    "agent": {
+      "tool": "",
+      "schema_profile": "agent-askuserquestion",
+      "max_questions": 4,
+      "max_options": 4,
+      "header_max_chars": 12,
+      "options_overflow": "chat"
+    },
+    "chat_fallback": true,
     "live_verification": "NOT_VERIFIED"
   },
   "supports_tools": [

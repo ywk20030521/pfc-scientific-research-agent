@@ -30,6 +30,27 @@
     },
     "generic-mcp": {
       "version": "1.0.0"
+    },
+    "claude": {
+      "version": "1.0.0"
+    },
+    "gemini": {
+      "version": "1.0.0"
+    },
+    "cursor": {
+      "version": "1.0.0"
+    },
+    "zcode": {
+      "version": "1.0.0"
+    },
+    "kimi": {
+      "version": "1.0.0"
+    },
+    "trae": {
+      "version": "1.0.0"
+    },
+    "deepseek-harness": {
+      "version": "1.0.0"
     }
   },
   "contracts": {
