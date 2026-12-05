@@ -152,6 +152,45 @@ class CapturePreflightTests(unittest.TestCase):
         self.assertIn("STATIC_WALL_FACETS_MISSING:2", result["errors"])
         self.assertIn("STATIC_WALL_VERTEX_AMBIGUOUS:10:1,2", result["errors"])
 
+    def test_platen_adjustment_closes_the_cubic_packing_gap(self) -> None:
+        commands: list[str] = []
+        walls = {
+            "bottom": types.SimpleNamespace(
+                pos=lambda: [0.0, 0.0, 0.0],
+                set_pos=lambda value: walls["bottom"].__dict__.update(
+                    {"position": list(value)}
+                ),
+            ),
+            "top": types.SimpleNamespace(
+                pos=lambda: [0.0, 0.0, 0.1],
+                set_pos=lambda value: walls["top"].__dict__.update(
+                    {"position": list(value)}
+                ),
+            ),
+        }
+        fake_itasca = types.SimpleNamespace(
+            command=lambda value: commands.append(value),
+            ballarray=types.SimpleNamespace(
+                pos=lambda: [[0.0, 0.0, 0.002], [0.0, 0.0, 0.098]],
+                radius=lambda: [0.002, 0.002],
+            ),
+            wall=types.SimpleNamespace(find=lambda name: walls.get(name)),
+        )
+        with mock.patch.dict(sys.modules, {"itasca": fake_itasca}):
+            module = _load_capture_module()
+        with tempfile.TemporaryDirectory() as temp:
+            module.COMMAND_TRACE_PATH = Path(temp) / "command_trace.jsonl"
+            result = module.adjust_platens_to_ball_extents(
+                {"build_loading": {"target_strain": 0.02, "duration_s": 100.0}}
+            )
+        self.assertAlmostEqual(result["actual_height_m"], 0.1)
+        self.assertAlmostEqual(result["loading_velocity_m_s"], 2.0e-5)
+        self.assertEqual(walls["top"].position[2], 0.1)
+        self.assertEqual(
+            commands[-1],
+            "wall attribute velocity-z -2e-05 range name 'top'",
+        )
+
     def test_failed_command_is_recorded_with_exact_source(self) -> None:
         calls: list[str] = []
 

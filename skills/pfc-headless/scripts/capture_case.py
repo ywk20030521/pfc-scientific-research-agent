@@ -248,6 +248,71 @@ def write_csv(path: Path, header: list[str], rows: list[list[Any]]) -> None:
         writer.writerows(rows)
 
 
+def _values(value: Any) -> list[float]:
+    try:
+        return [float(item) for item in value]
+    except TypeError:
+        return [float(value)]
+
+
+def _xyz(value: Any) -> list[float]:
+    values = _values(value)
+    if len(values) >= 3:
+        return values[:3]
+    if len(values) == 2:
+        return [values[0], values[1], 0.0]
+    if len(values) == 1:
+        return [values[0], 0.0, 0.0]
+    return [0.0, 0.0, 0.0]
+
+
+def adjust_platens_to_ball_extents(config: dict[str, Any]) -> dict[str, Any]:
+    """Place top/bottom platens on the actual particle envelope.
+
+    A cubic packing can end below the nominal box height by up to one ball
+    diameter.  Leaving the platen at the nominal height creates the BUG-005
+    gap (zero load).  This deterministic post-build step uses ballarray and
+    then re-applies the loading velocity so the requested strain remains
+    defined on the actual specimen height.
+    """
+    positions = itasca.ballarray.pos()
+    radii = _values(itasca.ballarray.radius())
+    if not radii:
+        raise RuntimeError("MODEL_BUILD_EMPTY: no balls to place platens against")
+    z_values = [_xyz(position)[2] for position in positions]
+    bottom = min(z - radius for z, radius in zip(z_values, radii))
+    top = max(z + radius for z, radius in zip(z_values, radii))
+    if top <= bottom:
+        raise RuntimeError("MODEL_BUILD_PLATEN_INVALID: non-positive specimen height")
+
+    for name, target in (("bottom", bottom), ("top", top)):
+        wall = itasca.wall.find(name)
+        if wall is None:
+            raise RuntimeError(f"MODEL_BUILD_WALL_MISSING: wall named {name!r}")
+        position = _xyz(wall.pos())
+        wall.set_pos([position[0], position[1], target])
+
+    loading = config.get("build_loading") or {}
+    strain = loading.get("target_strain")
+    duration = loading.get("duration_s")
+    if strain is not None and duration:
+        velocity = float(strain) * (top - bottom) / float(duration)
+        run_command(
+            f"wall attribute velocity-z -{velocity:g} range name 'top'",
+            label="build_reapply_loading_velocity",
+        )
+    return {
+        "bottom_z": bottom,
+        "top_z": top,
+        "actual_height_m": top - bottom,
+        "loading_velocity_m_s": (
+            float(strain) * (top - bottom) / float(duration)
+            if strain is not None and duration
+            else None
+        ),
+    }
+
+
 def install_capture(
     run_dir: Path,
     stride_cycles: int,
@@ -851,6 +916,9 @@ def main() -> int:
 
         for index, command in enumerate(config.get("setup", [])):
             run_command(command, label="setup_%d" % index)
+
+        if bool(config.get("build_adjust_walls", False)):
+            result["build_adjustment"] = adjust_platens_to_ball_extents(config)
 
         result["pre_snapshot"] = snapshot()
         for key, expected in expected_initial.items():

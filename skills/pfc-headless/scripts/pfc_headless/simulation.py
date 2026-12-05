@@ -134,11 +134,21 @@ def prepare_project_case(
             "script"
         )
     _preflight = preflight_config(_cfg)
+    effective_sampling = sampling
+    if compiled:
+        patch = compiled["config_patch"]
+        effective_sampling = {
+            "mode": patch["sample_mode"],
+            "interval": patch["sample_stride_cycles"],
+            "capture_contacts": patch["capture_contacts"],
+            "fracture_observer": patch["fracture_observer"],
+            **(sampling or {}),
+        }
     created = project.new_run(
         case_id,
         run_id=run_id,
         parameters=parameters,
-        sampling=sampling,
+        sampling=effective_sampling,
         instance_id=instance_id,
         collection_plan=collection_plan,
         feedback_id=feedback_id,

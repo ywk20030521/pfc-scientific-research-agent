@@ -11,6 +11,10 @@
   `MODEL_BUILD_SPEC_REQUIRED` unless they restore an existing model or set the
   diagnostic `allow_freeform_model` flag. The Agent no longer authors PFC
   syntax for the supported specimen workflow.
+- The compiled specimen build moves both platens onto the actual particle
+  envelope after setup and re-derives the loading velocity from the measured
+  height. This closes the cubic-packing plate gap (BUG-005) without a
+  hand-written Python snippet.
 - Formal Runs now reject an empty model build before execution. A config must
   provide non-empty `setup`, `restore_initial: true`, or the explicit
   diagnostic flag `allow_empty_model`; a solve is required unless

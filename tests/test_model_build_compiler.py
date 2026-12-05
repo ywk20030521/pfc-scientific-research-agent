@@ -140,6 +140,21 @@ class ModelBuildCompilerTests(unittest.TestCase):
             compile_spec(spec)
         self.assertEqual(caught.exception.code, "MODEL_SAMPLING_INVALID")
 
+    def test_linear_model_compiles_without_bond_command(self) -> None:
+        spec = _spec()
+        spec["contact_model"] = {
+            "type": "linear",
+            "emod_pa": 1.0e10,
+            "kratio": 2.5,
+            "friction": 0.5,
+        }
+        spec["sampling"]["fracture_observer"] = False
+        commands = compile_spec(spec)["config_patch"]["setup"]
+        self.assertTrue(
+            any(command.startswith("contact cmat default model linear ") for command in commands)
+        )
+        self.assertFalse(any("contact method bond" in command for command in commands))
+
     def test_apply_compiled_build_replaces_legacy_empty_setup(self) -> None:
         compiled = compile_spec(_spec())
         applied = apply_compiled_build(
