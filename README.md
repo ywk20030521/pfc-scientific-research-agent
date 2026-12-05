@@ -68,6 +68,13 @@ export PFC_ITASCA_MCP_COMMAND="uvx itasca-mcp@0.11.8"
 
 An explicit `MCPStdioTransport(command=...)` still takes precedence.
 
+Formal Runs pass the registered instance's `bridge_port` to the upstream MCP
+server as `--bridge-port`, so an instance on 9002+ is reached without a
+process-wide `ITASCA_MCP_BRIDGE_URL`. That variable still selects a non-local
+Bridge host. The first formal call also checks the live `tools/list` surface
+against the frozen contract; an untested upstream version fails closed with
+`UPSTREAM_TOOL_CONTRACT_REJECTED`.
+
 `plugin_status.py doctor` checks these dependencies; run it with the Python
 that has them (e.g. `.venv/Scripts/python.exe` on Windows or `.venv/bin/python`
 on Unix). A `package_install.installed=false` result is expected when running

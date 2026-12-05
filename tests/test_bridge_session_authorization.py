@@ -25,9 +25,33 @@ class BridgeSessionAuthorizationTests(unittest.TestCase):
             }),
             encoding="utf-8",
         )
+        instance_dir = project / "instances" / "pfc3d_9001"
+        instance_dir.mkdir(parents=True)
+        (instance_dir / "instance.json").write_text(
+            json.dumps({
+                "schema_version": "1.0.0",
+                "instance_id": "pfc3d_9001",
+                "engine_type": "PFC3D_CONSOLE",
+                "executable_path": "pfc3d-console",
+                "pid": 1234,
+                "bridge_port": 9001,
+                "state": "READY",
+                "bootstrap_path": "bootstrap.py",
+                "identity_verified": True,
+                "health_verified": True,
+                "execution_verified": True,
+                "mcp_verified": True,
+                "started_utc": "2026-01-01T00:00:00+00:00",
+                "stopped_utc": None,
+            }),
+            encoding="utf-8",
+        )
         fake = temp / "fake_mcp.py"
         fake.write_text(
             "import json, sys\n"
+            "if '--bridge-port' not in sys.argv:\n"
+            "    print('MISSING_BRIDGE_PORT', file=sys.stderr)\n"
+            "    raise SystemExit(3)\n"
             "for line in sys.stdin:\n"
             "    message = json.loads(line)\n"
             "    if message.get('method') == 'initialize':\n"

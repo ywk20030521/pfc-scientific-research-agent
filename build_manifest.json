@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 705,
-  "sha256": "sha256:eef58945903e9a73fe6bad47cffdbb616f42b5974eabe23d9b3d10fe0a6addde",
+  "sha256": "sha256:f5f233d105316255d946eb555bbac0fa123bee24a5dbf1f12c618fc80ece93dc",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -18,8 +18,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 21655,
-      "sha256": "7615ca17f8ee5af1f52e93faa057322e6978b35a1551e3c02fe4554fd6d9b068"
+      "size_bytes": 22521,
+      "sha256": "a0c902e80ea8697ec07de4875a9a58b553cb52b37e8e027b63992fe5ea6a811f"
     },
     {
       "path": "LICENSE",
@@ -28,8 +28,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 24593,
-      "sha256": "5992dd0de43a596846620da5fc8ac0c195d8e40e0f75d17cd2a2771910e3e9ce"
+      "size_bytes": 25009,
+      "sha256": "3cbb256c5a9fddbdff553b26a8a74788864df3af34df772ec3c602b44d4e51c7"
     },
     {
       "path": "SKILL.md",
@@ -323,8 +323,8 @@
     },
     {
       "path": "scripts/bridge_session.py",
-      "size_bytes": 14229,
-      "sha256": "a6f82ae38cfbe410e618536b2e73990213af7578e72c8676288190be80480c08"
+      "size_bytes": 14693,
+      "sha256": "265e1bcc04739fc52d5b4497ecd880709748f52bf98346397c673f39933a752f"
     },
     {
       "path": "scripts/build_package.py",
@@ -358,8 +358,8 @@
     },
     {
       "path": "scripts/hl_gateway_adapter.py",
-      "size_bytes": 12034,
-      "sha256": "b2f824759683417c52a606aca957e21348f2baa95afdc64cc63e2049642c735d"
+      "size_bytes": 12457,
+      "sha256": "f0388fbaad8ca0763b3f0bae3fbef6df6de39fb3b967c7f3748dedf2a551e8ac"
     },
     {
       "path": "scripts/host_official_install.py",
@@ -773,8 +773,8 @@
     },
     {
       "path": "skills/pfc-headless/SKILL.md",
-      "size_bytes": 14790,
-      "sha256": "f4f4c9ce46a602a891fedb3ac49d0f8e520242b03d20e0fddc76941e20695d3f"
+      "size_bytes": 15072,
+      "sha256": "2f0b2edd5a708cb859698abe4af344e929d3a8ab9f4c8ce87f7f77ab85575cbe"
     },
     {
       "path": "skills/pfc-headless/agents/openai.yaml",
@@ -873,8 +873,8 @@
     },
     {
       "path": "skills/pfc-headless/references/headless-bridge.md",
-      "size_bytes": 3890,
-      "sha256": "1005d1c093151b9ebcd99064ff46712d5efb4b1b9898db7af22c05e2b43326b5"
+      "size_bytes": 4138,
+      "sha256": "f6936dfe29062127c5a104068b4e5d22b21768826087bc317e3af28a25fdabb3"
     },
     {
       "path": "skills/pfc-headless/references/pfc3d9_command_pitfalls.md",
@@ -1068,8 +1068,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/mcp_evidence.py",
-      "size_bytes": 9172,
-      "sha256": "c41b733cce72866bcc45fa728f564285c40b639f5c435336578aeb2f21c514b8"
+      "size_bytes": 9376,
+      "sha256": "419a258e4667de74eb2a8da68b736bf3074307ae39aa8b1b6f1773e92c510806"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/policy_authorization.py",
@@ -1103,8 +1103,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/runtime/itasca_mcp_execution.py",
-      "size_bytes": 10262,
-      "sha256": "231cd1e8652450d47fe17ca75ca3102758484a89eac0545612d1b95c0b9179e8"
+      "size_bytes": 14405,
+      "sha256": "2106ef68496d05c91e5cbf41e6dab11a63acbab7705abefd95815da54b53db9b"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/runtime/pfc_runtime_bootstrap.py",
@@ -1113,8 +1113,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/runtime/runtime_connection_manager.py",
-      "size_bytes": 4281,
-      "sha256": "3d446f0590a26c3997756f45f71a5022c4933b2a3d03b15161e10e7d150abcf4"
+      "size_bytes": 5526,
+      "sha256": "856be2a0f0da5643d2e7b16db85c2871d9b11d5ff6abc58e5ad5ab6aa5bcee31"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/runtime/runtime_state.py",

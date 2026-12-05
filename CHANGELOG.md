@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Upstream `tools/call` replies are now unwrapped at the private gateway
+  boundary. A business failure such as `{"ok": false, "error": {"code":
+  "bridge_unavailable"}}` raises `UpstreamToolError` with the code and message
+  instead of being stored as a successful response. Evidence validation also
+  inspects `result.structuredContent`, so older full-reply evidence fails
+  closed.
+- Formal Run calls build the upstream MCP command from the registered
+  instance's `bridge_port` (`--bridge-port`) instead of relying on the default
+  9001. `PFC_ITASCA_MCP_COMMAND` is still honored, and a missing instance
+  record fails closed.
+- The private MCP client validates the live `tools/list` surface against the
+  frozen contract before its first tool call. Unknown tools, missing required
+  parameters, or a changed fingerprint raise `UPSTREAM_TOOL_CONTRACT_REJECTED`.
 - Cached the workflow integrity key by file identity (`path`, inode, mtime,
   size) instead of re-reading and `chmod`-ing it on every signature check.
   A replaced or rotated key is still detected. Scanning 500 closed operation

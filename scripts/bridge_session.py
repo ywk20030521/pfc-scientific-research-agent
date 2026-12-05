@@ -31,7 +31,14 @@ sys.path.insert(0, str(HEADLESS_SCRIPTS))
 from pfc_headless.instance import load_instance  # noqa: E402
 from pfc_headless.policy_authorization import policy_dispatch  # noqa: E402
 from pfc_headless.project import Project  # noqa: E402
-from pfc_headless.runtime.itasca_mcp_execution import MCPStdioTransport  # noqa: E402
+from pfc_headless.runtime.itasca_mcp_execution import (  # noqa: E402
+    MCPStdioTransport,
+    UpstreamToolError,
+    unwrap_upstream_reply,
+)
+from pfc_headless.runtime.runtime_connection_manager import (  # noqa: E402
+    command_for_instance,
+)
 
 
 def _operation_args(
@@ -143,7 +150,9 @@ def _refresh_evidence(
     if not nonce:
         raise RuntimeError("instance has no readiness_nonce")
 
-    transport = MCPStdioTransport()
+    transport = MCPStdioTransport(
+        command=command_for_instance(project, instance_id)
+    )
     try:
         transport.connect()
         transport.notify_initialized()
@@ -209,28 +218,30 @@ def _run_id_from_project(project: Path, run_id: str) -> dict[str, Any]:
 
 
 def _task_status(reply: dict[str, Any]) -> dict[str, Any]:
-    if "error" in reply:
-        return {"task_status": "ERROR", "error": reply["error"]}
-    result = reply.get("result") or {}
-    if result.get("isError") is True:
-        return {"task_status": "ERROR", "error": result}
-    content = result.get("content") or []
-    text = content[0].get("text") if content else ""
-    data: dict[str, Any] = {}
-    if text:
-        try:
-            payload = json.loads(text)
-            data = payload.get("data") or payload
-        except json.JSONDecodeError:
-            data = {"output": text}
+    try:
+        payload = unwrap_upstream_reply(reply, tool="itasca_check_task_status")
+    except UpstreamToolError as exc:
+        return {
+            "task_status": "ERROR",
+            "error": {
+                "code": exc.code,
+                "message": exc.message,
+                "details": exc.details,
+            },
+        }
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        data = payload
     return {
         "task_status": data.get("task_status") or data.get("status") or "UNKNOWN",
         "data": data,
     }
 
 
-def _connect_transport() -> MCPStdioTransport:
-    transport = MCPStdioTransport()
+def _connect_transport(project: Path, instance_id: str) -> MCPStdioTransport:
+    transport = MCPStdioTransport(
+        command=command_for_instance(project, instance_id)
+    )
     transport.connect()
     transport.notify_initialized()
     return transport
@@ -280,15 +291,18 @@ def cmd_status(args: argparse.Namespace) -> dict[str, Any]:
     task_id = str(run.get("mcp_task_id") or "")
     if not task_id:
         raise RuntimeError("run has no mcp_task_id")
+    instance_id = str(run.get("instance_id") or "")
+    if not instance_id:
+        raise RuntimeError("run has no instance_id")
     operation = _operation_args(
         domain="bridge",
         command="check_task",
         project=project,
-        instance_id=str(run.get("instance_id") or ""),
+        instance_id=instance_id,
     )
 
     def execute() -> dict[str, Any]:
-        transport = _connect_transport()
+        transport = _connect_transport(project, instance_id)
         try:
             reply = transport.request(
                 21,
@@ -315,19 +329,22 @@ def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
     task_id = str(run.get("mcp_task_id") or "")
     if not task_id:
         raise RuntimeError("run has no mcp_task_id")
+    instance_id = str(run.get("instance_id") or args.instance_id or "")
+    if not instance_id:
+        raise RuntimeError("run has no instance_id")
 
     operation = _operation_args(
         domain="bridge",
         command="execute_code" if args.ensure else "check_task",
         project=project,
-        instance_id=str(run.get("instance_id") or args.instance_id or ""),
+        instance_id=instance_id,
     )
 
     def execute() -> dict[str, Any]:
         if args.ensure:
             evidence = Path(args.evidence).resolve()
             output = Path(args.output).resolve()
-            _ensure_connection(project, args.instance_id, evidence, output, args.task_id)
+            _ensure_connection(project, instance_id, evidence, output, args.task_id)
 
         deadline = time.monotonic() + args.timeout_s
         interval = args.interval_s
@@ -338,7 +355,7 @@ def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
         try:
             while time.monotonic() < deadline:
                 if transport is None:
-                    transport = _connect_transport()
+                    transport = _connect_transport(project, instance_id)
                 try:
                     reply = transport.request(
                         request_id,

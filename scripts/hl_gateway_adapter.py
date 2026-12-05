@@ -27,6 +27,11 @@ from pfc_headless.policy_authorization import policy_dispatch  # noqa: E402
 from pfc_headless.project import Project  # noqa: E402
 from pfc_headless.runtime.itasca_mcp_execution import (  # noqa: E402
     ItascaMCPClient,
+    MCPStdioTransport,
+    unwrap_upstream_reply,
+)
+from pfc_headless.runtime.runtime_connection_manager import (  # noqa: E402
+    command_for_instance,
 )
 from pfc_headless.simulation import (  # noqa: E402
     attach_task,
@@ -60,22 +65,28 @@ def _find_key(value: Any, names: set[str]) -> Any:
     return None
 
 
-def _mcp_call(tool: str, arguments: dict[str, Any], *, request_id: int) -> dict[str, Any]:
-    client = ItascaMCPClient()
+def _mcp_call(
+    tool: str,
+    arguments: dict[str, Any],
+    *,
+    request_id: int,
+    project: Path,
+    instance_id: str,
+) -> dict[str, Any]:
+    if not str(instance_id or "").strip():
+        raise RuntimeError(f"Run has no instance_id; cannot route {tool} to a Bridge")
+    command = command_for_instance(project, instance_id)
+    client = ItascaMCPClient(MCPStdioTransport(command=command))
     try:
         client.initialize()
+        client.validate_contract()
         reply = client.transport.request(request_id, "tools/call", {
             "name": tool,
             "arguments": arguments,
         })
+        return unwrap_upstream_reply(reply, tool=tool)
     finally:
         client.close()
-    result = reply.get("result")
-    if isinstance(result, dict) and result.get("isError") is True:
-        raise RuntimeError(f"itasca-mcp tool failed: {tool}: {reply}")
-    if "error" in reply:
-        raise RuntimeError(f"itasca-mcp JSON-RPC error: {reply['error']}")
-    return reply
 
 
 def _operation_args(
@@ -204,6 +215,8 @@ def execute_run(args: argparse.Namespace) -> dict[str, Any]:
             "itasca_execute_task",
             request,
             request_id=101,
+            project=project_path,
+            instance_id=str(run.get("instance_id") or ""),
         )
         task_id = _find_key(reply, {"task_id", "taskId"})
         if not task_id:
@@ -254,6 +267,8 @@ def run_status(args: argparse.Namespace) -> dict[str, Any]:
             "itasca_check_task_status",
             request,
             request_id=201,
+            project=project_path,
+            instance_id=str(run.get("instance_id") or ""),
         )
         evidence = _evidence(
             tool="itasca_check_task_status",

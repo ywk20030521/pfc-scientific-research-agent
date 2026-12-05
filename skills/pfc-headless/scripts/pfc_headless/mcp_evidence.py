@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .common import HeadlessError, read_json
+from .runtime.itasca_mcp_execution import upstream_payload
 
 
 EVIDENCE_SCHEMA_VERSION = "1.0.0"
@@ -105,7 +106,7 @@ def validate_evidence(
         raise HeadlessError("MCP evidence request must be an object")
     if not isinstance(evidence.get("response"), dict):
         raise HeadlessError("MCP evidence response must be an object")
-    response = evidence["response"]
+    response = upstream_payload(evidence["response"])
     if response.get("ok") is False or response.get("isError") is True:
         raise HeadlessError("MCP evidence response reports failure")
     if response.get("error"):
@@ -132,14 +133,13 @@ def extract_task_id(evidence: dict[str, Any]) -> str | None:
         return str(explicit)
     response = evidence.get("response")
     if isinstance(response, dict):
-        for key in ("task_id", "taskId"):
-            if response.get(key):
-                return str(response[key])
-        data = response.get("data")
-        if isinstance(data, dict):
+        payload = upstream_payload(response)
+        for source in (payload, response, payload.get("data")):
+            if not isinstance(source, dict):
+                continue
             for key in ("task_id", "taskId"):
-                if data.get(key):
-                    return str(data[key])
+                if source.get(key):
+                    return str(source[key])
     return None
 
 
@@ -153,8 +153,11 @@ def extract_task_error(evidence: dict[str, Any]) -> dict[str, Any] | None:
     response = evidence.get("response")
     if not isinstance(response, dict):
         return None
-    candidates: list[Any] = [response.get("error")]
-    data = response.get("data")
+    payload = upstream_payload(response)
+    candidates: list[Any] = [payload.get("error"), response.get("error")]
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        data = response.get("data")
     if isinstance(data, dict):
         candidates.extend([data.get("error"), data.get("message")])
         output = data.get("output")

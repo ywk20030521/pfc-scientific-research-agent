@@ -92,6 +92,11 @@ multiple engines are supported in two ways:
    `--bridge-port 9002` (or `ITASCA_MCP_BRIDGE_URL`), each as its own MCP
    server entry. This requires a session restart to take effect.
 
+   The plugin's formal Run path does this automatically: it reads
+   `bridge_port` from the Run's registered instance and appends
+   `--bridge-port`. Manual registration above is only needed when a host
+   exposes raw `itasca-mcp` tools directly.
+
 Either way, headless Run evidence carries `instance_id` + `identity_fingerprint`,
 so two Runs on different bridges stay independent and verifiable.
 

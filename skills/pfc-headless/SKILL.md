@@ -14,7 +14,11 @@ layer; `itasca-mcp` and `itasca-mcp-bridge` remain the execution layer, while
 `pfc-scientific-visualization` owns analysis, charts, Viewer and publication.
 The upstream MCP command defaults to `uvx itasca-mcp@0.8.1`; operators may
 override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
-`MCPStdioTransport(command=...)` still takes precedence.
+`MCPStdioTransport(command=...)` still takes precedence. Formal Runs append
+`--bridge-port` from the registered instance, so a second instance on another
+port is routed without a global `ITASCA_MCP_BRIDGE_URL`. The first formal call
+also validates `tools/list` against the frozen contract and fails closed on an
+untested upstream version.
 
 ## Non-negotiable rules
 
