@@ -340,11 +340,14 @@ decisions, and workflow transitions.
 ## Decision ledger
 
 The formal `ask_user` MCP tool renders official `question_cards.py` cards in the
-host's native MCP elicitation panel and returns card-linked answers. It requires
-no browser, Node, Bun, npm sidecar or external ask-user-questions checkout. All
+host's native MCP elicitation panel when the client advertises that capability.
+Hosts without MCP elicitation receive `outcome=host_handoff`; the host Agent must
+render the same questions with its own native structured-question tool, or
+explicitly identify a chat fallback when no such tool exists. It requires no
+browser, Node, Bun, npm sidecar or external ask-user-questions checkout. All
 five bundled Skills use the same `pfc-expert` tool surface. See
-[ASK_USER_PANEL.md](ASK_USER_PANEL.md) for factory, card, raw question
-and result details.
+[ASK_USER_PANEL.md](ASK_USER_PANEL.md) for transport, factory, card, raw
+question and result details.
 
 Real user decisions are written through the signed decision ledger. Do not
 invent a confirmed decision or edit the JSON manually:

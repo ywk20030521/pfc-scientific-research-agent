@@ -5,13 +5,18 @@
 - Added the formal `ask_user` MCP tool. It converts official
   `question_cards.py` factories and serialized cards into the host's native MCP
   elicitation panel and returns card-linked values.
+- Added a two-transport `ask_user` router. Hosts without MCP elicitation now
+  receive `outcome=host_handoff` with the exact cards for the host Agent's own
+  structured-question UI; host errors and timeouts are never silently converted
+  into chat fallbacks. The handoff remains explicitly unrecorded until
+  `workflow_decide`.
 - The native panel path has no browser, loopback server, Node, Bun, npm shim,
   MCP sidecar or external ask-user-questions checkout. The gateway keeps reading
   JSON-RPC while an elicitation is pending, so multiple bundled Skills can ask
   concurrently without deadlocking.
 - Added an explicit WorkBuddy adapter for native MCP form elicitation. WorkBuddy
-  5.12.3+ renders the request in its own question UI; older hosts fail closed
-  with `ASK_USER_HOST_UNSUPPORTED`.
+  5.12.3+ renders the request in its own question UI; older hosts receive the
+  common Agent handoff contract.
 - Added `environment diagnose` to separate installation, engine dependency and
   Bridge runtime evidence, so `bridge_unavailable` cannot be reported as PFC
   absence.

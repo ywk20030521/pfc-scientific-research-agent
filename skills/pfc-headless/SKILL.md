@@ -55,8 +55,9 @@ override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
   simulated tests and real PFC acceptance in every report.
 
 When this Skill truly needs structured user input, use the shared `ask_user`
-tool so it appears in the host's native MCP elicitation panel. Do not create a
-separate web panel or treat a panel answer as execution authorization; IT owns
+tool. It uses the host's native MCP elicitation panel when supported, otherwise
+it returns a structured host-Agent handoff for the host's own question UI. Do
+not create a separate web panel or infer an answer from a handoff; IT owns
 decision and permit recording.
 
 ## Eight-module workflow

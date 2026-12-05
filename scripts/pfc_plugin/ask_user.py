@@ -1,6 +1,7 @@
 """Native host-panel adapter for PFC Interaction question cards."""
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
 import os
@@ -25,6 +26,7 @@ FACTORY_ALIASES = {
     "gui_connection_confirmation": "gui_connection_confirmation_card",
 }
 Elicitor = Callable[[str, dict[str, Any], int], dict[str, Any]]
+FALLBACK_MODES = ("auto", "agent", "fail")
 
 
 class AskUserError(RuntimeError):
@@ -304,6 +306,102 @@ def build_host_form(request: dict[str, Any]):
     }
 
 
+def _host_identity(host_context: dict[str, Any] | None) -> dict[str, Any]:
+    """Return non-fabricated client identity from the MCP initialize handshake."""
+    context = host_context if isinstance(host_context, dict) else {}
+    client = context.get("client_info")
+    client_info = dict(client) if isinstance(client, dict) else {}
+    return {
+        key: str(client_info.get(key) or "")
+        for key in ("name", "version", "title")
+        if client_info.get(key)
+    }
+
+
+def _handoff_questions(form: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return host-Agent-neutral records without exposing an answer as decided."""
+    return [
+        {
+            "card_id": meta["card_id"],
+            "title": question["title"],
+            "prompt": question["prompt"],
+            "options": question["options"],
+            "multiSelect": question["multiSelect"],
+            "stage_id": question["stage_id"],
+        }
+        for question, meta in zip(form["questions"], form["metadata"])
+    ]
+
+
+def _agent_handoff_result(
+    request: dict[str, Any],
+    form: dict[str, Any],
+    interaction_id: str,
+    host_context: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Create a two-phase request for hosts without MCP elicitation.
+
+    An MCP server cannot invoke another host's internal question tool. This
+    handoff therefore gives the host Agent the exact structured payload it must
+    render natively and explicitly leaves the decision unrecorded until the real
+    answer is sent through ``workflow_decide``.
+    """
+    questions = _handoff_questions(form)
+    request_hash = "sha256:" + hashlib.sha256(
+        json.dumps(
+            {"questions": questions, "metadata": form["metadata"]},
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    result = {
+        "status": "PASS",
+        "outcome": "host_handoff",
+        "interaction_id": interaction_id,
+        "panel": {
+            "tool": "host-agent-native-question",
+            "transport": "agent-handoff",
+            "native_panel_opened": False,
+            "requested_transport": "mcp-elicitation",
+            "fallback_reason": "ASK_USER_HOST_UNSUPPORTED",
+            "host": _host_identity(host_context),
+        },
+        "request_hash": request_hash,
+        "questions": questions,
+        "metadata": form["metadata"],
+        "answers": [],
+        "answers_by_card_id": {},
+        "decision_recorded": False,
+        "host_handoff": {
+            "strategy": "agent-native-question",
+            "requires_host_action": True,
+            "instruction": (
+                "Use the host Agent's native structured question UI when it "
+                "exposes one. Preserve the questions exactly, including the "
+                "recommended option order and custom-text choice. If the host "
+                "has no structured question UI, ask the same questions in chat "
+                "and label that transport as chat fallback."
+            ),
+            "answer_mapping": "metadata.option_map",
+            "decision_tool": "workflow_decide",
+            "decision_action": "answer",
+            "decision_source": "USER_INPUT",
+            "must_not_infer_answer": True,
+        },
+    }
+    state_dir = request.get("state_dir")
+    if state_dir:
+        result_path = (
+            Path(state_dir).resolve()
+            / "ask_user_pending"
+            / f"{interaction_id}.json"
+        )
+        _atomic_json(result_path, result)
+        result["pending_path"] = str(result_path)
+    return result
+
+
 def _map_host_content(
     content: dict[str, Any],
     questions: list[dict[str, Any]],
@@ -365,17 +463,46 @@ def _map_host_content(
 def run_ask_user(
     request: dict[str, Any],
     *,
-    elicitor: Elicitor,
+    elicitor: Elicitor | None,
+    host_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Wait for a native host elicitation response and map it to cards."""
     form = build_host_form(request)
     interaction_id = str(request.get("interaction_id") or uuid.uuid4().hex[:12])
     timeout = int(request.get("timeout_seconds") or 0)
-    response = elicitor(
-        form["message"],
-        form["requestedSchema"],
-        timeout,
-    )
+    fallback = str(request.get("fallback") or "auto").strip().lower()
+    if fallback not in FALLBACK_MODES:
+        raise AskUserError(
+            "ASK_USER_FALLBACK_INVALID",
+            "fallback must be one of: auto, agent, fail",
+        )
+    if fallback == "agent":
+        return _agent_handoff_result(
+            request,
+            form,
+            interaction_id,
+            host_context,
+        )
+    try:
+        if elicitor is None:
+            raise AskUserError(
+                "ASK_USER_HOST_UNSUPPORTED",
+                "No host elicitation transport is available",
+            )
+        response = elicitor(
+            form["message"],
+            form["requestedSchema"],
+            timeout,
+        )
+    except AskUserError as exc:
+        if exc.code != "ASK_USER_HOST_UNSUPPORTED" or fallback == "fail":
+            raise
+        return _agent_handoff_result(
+            request,
+            form,
+            interaction_id,
+            host_context,
+        )
     action = str(response.get("action") or "cancel")
     if action == "decline":
         outcome = "rejected"

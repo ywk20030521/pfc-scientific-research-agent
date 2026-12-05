@@ -277,6 +277,57 @@ class HookInstallBindingTests(unittest.TestCase):
                     (output / nested).resolve(),
                 )
 
+    def test_every_host_materializes_agent_question_handoff(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = make_fixture(root / "source")
+            for host in (
+                "codex",
+                "claude",
+                "workbuddy",
+                "zcode",
+                "cursor",
+                "gemini",
+                "kimi",
+                "trae",
+                "deepseek-harness",
+            ):
+                with self.subTest(host=host):
+                    output = root / ("host-" + host)
+                    process = subprocess.run(
+                        [
+                            sys.executable,
+                            str(ROOT / "scripts" / "host_official_install.py"),
+                            "--host",
+                            host,
+                            "--source",
+                            str(source),
+                            "--output",
+                            str(output),
+                        ],
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        timeout=30,
+                    )
+                    self.assertEqual(
+                        process.returncode,
+                        0,
+                        process.stderr + process.stdout,
+                    )
+                    report = json.loads(process.stdout)
+                    self.assertEqual(report["status"], "PASS")
+                    instruction = (
+                        output / "AGENTS.md"
+                        if host in {"kimi", "trae", "deepseek-harness"}
+                        else output / "hooks" / "prompt_gate.py"
+                    )
+                    self.assertTrue(instruction.is_file(), instruction)
+                    self.assertIn(
+                        "host_handoff",
+                        instruction.read_text(encoding="utf-8"),
+                    )
+
     def test_workbuddy_installer_materializes_real_target(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

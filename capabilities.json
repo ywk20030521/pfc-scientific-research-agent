@@ -22,6 +22,7 @@
       "limitations": [
         "Interaction rules do not authorize PFC execution.",
         "ask_user requires a host that advertises MCP elicitation support.",
+        "Hosts without MCP elicitation receive an Agent handoff and must render the same cards through their own native question tool or an explicit chat fallback.",
         "The host may serialize concurrent native question panels.",
         "A returned panel answer is still recorded separately through workflow_decide."
       ],

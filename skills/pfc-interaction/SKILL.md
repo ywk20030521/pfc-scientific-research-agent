@@ -172,11 +172,12 @@ GUI 的 IPython 控制台执行 `import itasca_mcp_bridge` 与
 Use the formal `ask_user` MCP tool for any card that must reach the operator.
 It accepts an official factory name plus `factory_args`, serialized
 `Question.to_dict()` cards, or a generic structured question set. The tool
-opens the host's native MCP elicitation panel, waits for the real user answer,
-and returns
-`answers_by_card_id` with original option values restored. Never answer for the
-user: `rejected`, `cancelled`, timeout and `DEFERRED` remain explicit. Do not
-substitute ordinary chat text when the host supports the native panel.
+opens the host's native MCP elicitation panel when supported, waits for the real
+user answer, and returns `answers_by_card_id` with original option values
+restored. If elicitation is unavailable, it returns `outcome=host_handoff`;
+render the same cards with the host Agent's native structured-question tool, or
+explicitly label a chat fallback when none exists. Never answer for the user:
+`rejected`, `cancelled`, timeout, `host_handoff` and `DEFERRED` remain explicit.
 
 ## Non-negotiable truth rules
 

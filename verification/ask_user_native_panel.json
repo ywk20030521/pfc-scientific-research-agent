@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "verified_at": "2026-12-05T03:05:00+08:00",
+  "verified_at": "2026-12-05T11:03:32+08:00",
   "status": "PARTIAL",
   "scope": "formal ask_user native MCP elicitation implementation, host capability, concurrency and installation",
   "checks": {
@@ -11,9 +11,15 @@
     "decline_cancel_distinct": "PASS",
     "no_elicitation_capability_fail_closed": "PASS",
     "concurrent_json_rpc_elicitations": "PASS",
+    "agent_handoff_contract": "PASS",
+    "agent_handoff_does_not_record_decision": "PASS",
+    "agent_fallback_bypasses_elicitation": "PASS",
+    "host_error_is_not_silently_converted": "PASS",
     "all_five_skills_declare_shared_ask_user": "PASS",
     "gateway_tool_declared": "PASS",
     "gateway_tool_count": 27,
+    "nine_host_offline_install_matrix": "PASS",
+    "nine_host_handoff_instruction_materialized": "PASS",
     "workbuddy_5_12_3_elicitation_create_support": "PASS",
     "workbuddy_5_12_3_requested_schema_support": "PASS",
     "workbuddy_5_12_3_enum_names_and_one_of_support": "PASS",
@@ -27,10 +33,21 @@
   },
   "evidence": {
     "unit_tests": "python -m unittest tests.test_ask_user",
-    "root_tests": "169/169 PASS",
+    "root_tests": "174/174 PASS",
     "headless_tests": "32/32 PASS",
     "research_evidence_tests": "3/3 PASS",
     "host_smoke": "scripts/mcp_host_smoke.py PASS",
+    "host_install_matrix": [
+      "codex",
+      "claude",
+      "workbuddy",
+      "zcode",
+      "cursor",
+      "gemini",
+      "kimi",
+      "trae",
+      "deepseek-harness"
+    ],
     "workbuddy_client_resource": "D:/ProgramData/WorkBuddy/versions/5.12.3/resources/app.asar",
     "workbuddy_install_root": "C:/Users/L/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/pfc-scientific-research-agent",
     "workbuddy_backup_root": "C:/Users/L/.workbuddy/plugin-backups/pfc-scientific-research-agent/20261205T022958Z"

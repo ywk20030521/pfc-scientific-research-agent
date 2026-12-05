@@ -5,6 +5,13 @@
   "compatibility_level": "C2",
   "skills_root": "./skills/",
   "mcp_config": "./mcp.json",
+  "question_transport": {
+    "preferred": "mcp-elicitation",
+    "fallback": "agent-native-question-or-chat",
+    "native_panel_opened_is_observable": true,
+    "minimum_host_version": "5.12.3",
+    "live_verification": "PARTIAL"
+  },
   "supports_tools": [
     "common_list_capabilities",
     "common_get_capability",

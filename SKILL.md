@@ -23,12 +23,17 @@ The implementation boundaries are `profile/pfc_research_expert.yaml`,
 ## Native user-question panel
 
 Every bundled Skill uses the one shared `ask_user` MCP tool for structured user
-input. It opens the host's native MCP elicitation panel and has no browser,
-loopback UI or third-party question runtime. When a Skill needs a structured
-user answer, call `ask_user` instead of emitting the card only as chat text or
-starting another panel service. `accept`, `decline`, `cancel` and timeout remain
-distinct; an answer is user input, not scientific validation and not an
-execution permit. IT records decisions through `workflow_decide`.
+input. It first opens the host's native MCP elicitation panel when the client
+advertises that capability. Hosts without elicitation receive
+`outcome=host_handoff`: the Agent must render the returned cards through its own
+native structured-question tool, or explicitly label a chat fallback when no
+such tool exists. There is no browser, loopback UI or third-party question
+runtime. When a Skill needs a structured user answer, call `ask_user` instead of
+emitting the card only as chat text or starting another panel service.
+`accept`, `decline`, `cancel`, `host_handoff` and timeout remain distinct; an
+answer is user input, not scientific validation and not an execution permit.
+IT records decisions through `workflow_decide`; it must never infer an answer
+from a handoff.
 
 ## Route the request
 

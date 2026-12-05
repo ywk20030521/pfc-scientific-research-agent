@@ -54,6 +54,7 @@ SCRIPTS = ROOT / "scripts"
 _OUTPUT_LOCK = threading.Lock()
 _PENDING_SERVER_REQUESTS: dict[str, dict[str, Any]] = {}
 _CLIENT_CAPABILITIES: dict[str, Any] = {}
+_CLIENT_INFO: dict[str, Any] = {}
 _REQUEST_STATE_LOCK = threading.Lock()
 
 
@@ -129,6 +130,15 @@ def _elicit_user(
         },
         timeout=timeout,
     )
+
+
+def _client_context() -> dict[str, Any]:
+    """Return the initialize identity and capability keys for ask_user routing."""
+    with _REQUEST_STATE_LOCK:
+        return {
+            "client_info": dict(_CLIENT_INFO),
+            "capability_keys": sorted(_CLIENT_CAPABILITIES),
+        }
 
 
 def _object_schema(
@@ -208,6 +218,9 @@ def validate_tool_arguments(name: str, args: dict[str, Any]) -> str | None:
             dict,
         ):
             return "INVALID_ARGUMENT_TYPE:factory_args"
+        fallback = str(args.get("fallback") or "auto").strip().lower()
+        if fallback not in {"auto", "agent", "fail"}:
+            return "ASK_USER_FALLBACK_INVALID"
     if name == "workflow_decide":
         action = str(args.get("action") or "")
         conditional_required = {
@@ -321,7 +334,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "ask_user",
-        "description": "Ask up to three related questions through the host's native MCP elicitation panel using the official PFC Interaction question-card schema. Returns card-linked answers and never substitutes a default for a real user decision.",
+        "description": "Ask up to three related questions through the host's native MCP elicitation panel. If elicitation is unavailable, return a structured host-Agent handoff for the host's own question UI instead of inventing an answer.",
         "inputSchema": _object_schema(
             {
                 "questions": {"type": "array", "items": {"type": "object"}},
@@ -331,6 +344,11 @@ TOOLS: list[dict[str, Any]] = [
                 "interaction_id": {"type": "string"},
                 "state_dir": {"type": "string"},
                 "timeout_seconds": {"type": "integer"},
+                "fallback": {
+                    "type": "string",
+                    "enum": ["auto", "agent", "fail"],
+                    "default": "auto",
+                },
             },
             [],
         ),
@@ -1299,7 +1317,11 @@ class Gateway:
 
     def ask_user(self, args: dict[str, Any]) -> dict[str, Any]:
         try:
-            return run_ask_user(args, elicitor=self.elicitor)
+            return run_ask_user(
+                args,
+                elicitor=self.elicitor,
+                host_context=_client_context(),
+            )
         except AskUserError as exc:
             return {
                 "status": "FAIL",
@@ -1827,12 +1849,16 @@ def _handle(gateway: Gateway, message: dict[str, Any]) -> dict[str, Any] | None:
         return None
     try:
         if method == "initialize":
-            global _CLIENT_CAPABILITIES
+            global _CLIENT_CAPABILITIES, _CLIENT_INFO
             params = message.get("params") or {}
             capabilities = params.get("capabilities")
+            client_info = params.get("clientInfo")
             with _REQUEST_STATE_LOCK:
                 _CLIENT_CAPABILITIES = (
                     dict(capabilities) if isinstance(capabilities, dict) else {}
+                )
+                _CLIENT_INFO = (
+                    dict(client_info) if isinstance(client_info, dict) else {}
                 )
             return _reply(request_id, {
                 "protocolVersion": "2025-06-18",

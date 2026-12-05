@@ -105,24 +105,34 @@ class JsonRpcHost:
             raise AssertionError(f"Unexpected JSON-RPC response: {response}")
         return response
 
-    def call_ask_user(self, request_id: int, title: str) -> None:
+    def call_ask_user(
+        self,
+        request_id: int,
+        title: str,
+        *,
+        fallback: str | None = None,
+    ) -> None:
+        arguments = {
+            "task_id": f"ask-{request_id}",
+            "state_dir": self.state_dir,
+            "interaction_id": f"ask-{request_id}",
+            "questions": [{
+                "id": f"card-{request_id}",
+                "title": title,
+                "prompt": f"Decide {title}",
+                "options": [{"label": "Proceed"}, {"label": "Hold"}],
+            }],
+            "timeout_seconds": 5,
+        }
+        if fallback is not None:
+            arguments["fallback"] = fallback
         self.send({
             "jsonrpc": "2.0",
             "id": request_id,
             "method": "tools/call",
             "params": {
                 "name": "ask_user",
-                "arguments": {
-                    "task_id": f"ask-{request_id}",
-                    "state_dir": self.state_dir,
-                    "questions": [{
-                        "id": f"card-{request_id}",
-                        "title": title,
-                        "prompt": f"Decide {title}",
-                        "options": [{"label": "Proceed"}, {"label": "Hold"}],
-                    }],
-                    "timeout_seconds": 5,
-                },
+                "arguments": arguments,
             },
         })
 
@@ -350,7 +360,7 @@ class AskUserNativePanelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             host = JsonRpcHost(temp, capabilities={})
             try:
-                host.call_ask_user(2, "Unsupported host")
+                host.call_ask_user(2, "Unsupported host", fallback="fail")
                 response = host.read()
                 structured = response["result"]["structuredContent"]
                 self.assertEqual(response["result"]["isError"], True)
@@ -361,6 +371,95 @@ class AskUserNativePanelTests(unittest.TestCase):
                 )
             finally:
                 host.close()
+
+    def test_json_rpc_host_without_elicitation_returns_agent_handoff(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            host = JsonRpcHost(temp, capabilities={})
+            try:
+                host.call_ask_user(2, "Host fallback")
+                response = host.read()
+                envelope = response["result"]["structuredContent"]
+                result = envelope["result"]
+                self.assertEqual(response["result"]["isError"], False)
+                self.assertEqual(envelope["status"], "PASS")
+                self.assertEqual(result["status"], "PASS")
+                self.assertEqual(result["outcome"], "host_handoff")
+                self.assertFalse(result["panel"]["native_panel_opened"])
+                self.assertEqual(result["panel"]["transport"], "agent-handoff")
+                self.assertFalse(result["decision_recorded"])
+                self.assertEqual(result["answers"], [])
+                self.assertEqual(result["answers_by_card_id"], {})
+                self.assertTrue(Path(result["pending_path"]).is_file())
+                self.assertFalse(
+                    (Path(temp) / "ask_user_results" / "ask-2.json").exists()
+                )
+                self.assertFalse(
+                    (Path(temp) / "state" / "decision_ledger.json").exists()
+                )
+            finally:
+                host.close()
+
+    def test_host_error_is_not_silently_converted_to_agent_handoff(self) -> None:
+        def failing_elicitor(
+            _message: str,
+            _schema: dict[str, Any],
+            _timeout: int,
+        ) -> dict[str, Any]:
+            raise AskUserError("ASK_USER_HOST_ERROR", "host policy failed")
+
+        with self.assertRaisesRegex(AskUserError, "host policy failed"):
+            run_ask_user(
+                {
+                    "questions": [{
+                        "id": "confirm",
+                        "title": "Confirm",
+                        "prompt": "Proceed?",
+                        "options": [{"label": "Yes"}, {"label": "No"}],
+                    }],
+                },
+                elicitor=failing_elicitor,
+            )
+
+    def test_agent_fallback_bypasses_elicitation(self) -> None:
+        called = False
+
+        def should_not_run(
+            _message: str,
+            _schema: dict[str, Any],
+            _timeout: int,
+        ) -> dict[str, Any]:
+            nonlocal called
+            called = True
+            return {"action": "cancel"}
+
+        result = run_ask_user(
+            {
+                "fallback": "agent",
+                "questions": [{
+                    "id": "confirm",
+                    "title": "Confirm",
+                    "prompt": "Proceed?",
+                    "options": [{"label": "Yes"}, {"label": "No"}],
+                }],
+            },
+            elicitor=should_not_run,
+        )
+        self.assertFalse(called)
+        self.assertEqual(result["outcome"], "host_handoff")
+        self.assertFalse(result["panel"]["native_panel_opened"])
+
+    def test_invalid_fallback_mode_is_rejected(self) -> None:
+        self.assertEqual(
+            pfc_gateway.validate_tool_arguments(
+                "ask_user",
+                {
+                    "task_id": "x",
+                    "questions": [{"prompt": "x"}],
+                    "fallback": "browser",
+                },
+            ),
+            "ASK_USER_FALLBACK_INVALID",
+        )
 
     def test_one_question_source_is_required(self) -> None:
         with self.assertRaisesRegex(
