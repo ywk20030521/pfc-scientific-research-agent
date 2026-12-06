@@ -79,7 +79,9 @@ derived from `target_strain * height_m / duration_s`; `duration_s` is the
    particle envelope (`min(z-r)`, `max(z+r)`) and re-applies the loading
    velocity from the measured height. This closes the cubic-packing plate gap
    without a hand-written Python snippet.
-8. `contact cmat apply`, `contact method bond gap 0.0` on ball-ball contacts.
+8. `contact cmat apply`, `contact method bond gap 0.0` on ball-ball contacts,
+   then `contact method pb_deformability emod kratio` so the parallel bonds get
+   their stiffness (`method deformability` only sets the linear part).
 9. Settle cycles, bottom fixed, top velocity applied.
 10. `model solve time duration_s`, segmented by `solve.segment_cycles`.
 

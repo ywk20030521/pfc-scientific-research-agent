@@ -77,6 +77,17 @@ class ModelBuildCompilerTests(unittest.TestCase):
             "contact method bond gap 0.0 range contact type 'ball-ball'",
             commands,
         )
+        pb_deformability = (
+            "contact method pb_deformability emod 1e+10 kratio 2.5 "
+            "range contact type 'ball-ball'"
+        )
+        self.assertIn(pb_deformability, commands)
+        self.assertLess(
+            commands.index(
+                "contact method bond gap 0.0 range contact type 'ball-ball'"
+            ),
+            commands.index(pb_deformability),
+        )
         self.assertTrue(
             any(command.startswith("wall generate name 'bottom' polygon") for command in commands)
         )
@@ -154,6 +165,9 @@ class ModelBuildCompilerTests(unittest.TestCase):
             any(command.startswith("contact cmat default model linear ") for command in commands)
         )
         self.assertFalse(any("contact method bond" in command for command in commands))
+        self.assertFalse(
+            any("pb_deformability" in command for command in commands)
+        )
 
     def test_apply_compiled_build_replaces_legacy_empty_setup(self) -> None:
         compiled = compile_spec(_spec())

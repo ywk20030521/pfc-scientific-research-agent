@@ -32,6 +32,12 @@ class SpecimenBuilderTests(unittest.TestCase):
         )
         self.assertIn(bond_command, commands)
         bond_index = commands.index(bond_command)
+        pb_deformability = (
+            "contact method pb_deformability emod 1e+10 kratio 2.5 "
+            "range contact type 'ball-ball'"
+        )
+        self.assertIn(pb_deformability, commands)
+        self.assertLess(bond_index, commands.index(pb_deformability))
         cycle_index = next(
             index
             for index, line in enumerate(lines)

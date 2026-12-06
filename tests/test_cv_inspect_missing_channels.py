@@ -101,5 +101,54 @@ class CvInspectMissingChannelTests(unittest.TestCase):
         )
 
 
+    def test_condition_is_not_invented_without_delivery_metadata(self) -> None:
+        self._write_stats({
+            "axial_stress_pa": {"status": "GENERATED", "max": 12345.0},
+            "axial_strain": {"status": "GENERATED", "max": 0.01},
+        })
+        report = _load_module().inspect(
+            self.delivery, self.analysis, "195b0d", self.output
+        )
+        condition = report["project"]["condition"]
+        for key in (
+            "contact_model",
+            "gradation",
+            "preparation",
+            "boundary",
+            "loading",
+        ):
+            self.assertEqual(condition[key], "NOT_RECORDED", key)
+        self.assertIsNone(condition["porosity"])
+        self.assertEqual(condition["dimension"], "3D")
+
+    def test_condition_reads_recorded_delivery_parameters(self) -> None:
+        (self.delivery / "metadata.json").write_text(
+            json.dumps({
+                "engine_version": "9.0.0",
+                "parameters": {
+                    "contact_model": "linearpbond",
+                    "gradation": "3.6 mm cubic",
+                    "loading": "top wall -0.04 m/s",
+                    "emod_pa": 1.0e10,
+                },
+            }),
+            encoding="utf-8",
+        )
+        self._write_stats({
+            "axial_stress_pa": {"status": "GENERATED", "max": 12345.0},
+            "axial_strain": {"status": "GENERATED", "max": 0.01},
+        })
+        report = _load_module().inspect(
+            self.delivery, self.analysis, "195b0d", self.output
+        )
+        condition = report["project"]["condition"]
+        self.assertEqual(condition["contact_model"], "linearpbond")
+        self.assertEqual(condition["gradation"], "3.6 mm cubic")
+        self.assertEqual(condition["loading"], "top wall -0.04 m/s")
+        self.assertEqual(condition["pfc_version"], "9.0.0")
+        parameter = next(iter(report["project"]["parameters"].values()))
+        self.assertEqual(parameter["current_value"], 1.0e10)
+
+
 if __name__ == "__main__":
     unittest.main()

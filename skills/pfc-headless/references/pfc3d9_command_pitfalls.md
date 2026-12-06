@@ -17,10 +17,22 @@ CORRECT:
 ```
 contact cmat default model linearpbond method deformability emod 1.0e10 kratio 2.5 \
   property pb_ten 4.0e6 pb_coh 4.0e7 pb_fa 30.0 fric 0.5 dp_nratio 0.7
+...
+contact cmat apply
+contact method bond gap 0.0 range contact type 'ball-ball'
+contact method pb_deformability emod 1.0e10 kratio 2.5 \
+  range contact type 'ball-ball'
 ```
 Verified valid pb_* properties on 9.0: `pb_ten`, `pb_coh`, `pb_fa`, `pb_kn`, `pb_ks`.
 Note: in CV surrogate reports `pb_fric` is an internal feature-label name and is
 legitimate there — do NOT rename those labels; only use `pb_fa` in PFC commands.
+
+**Do not stop at `method deformability` (run-003 failure, 2026-12-06).**
+`method deformability` sets only the linear contact stiffness; the parallel bond
+keeps `pb_kn`/`pb_ks` at 0. The specimen is then bonded but has no bond
+stiffness, and every gate can still pass. Set the bond stiffness explicitly with
+`contact method pb_deformability emod E kratio K` after `contact method bond`
+(or `property pb_kn/pb_ks`), as in PFC's own `parallel_bonded.dat` example.
 
 ## 2. ball radius: attribute vs property, and the Python setter (BUG-003)
 

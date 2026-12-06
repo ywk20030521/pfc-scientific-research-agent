@@ -61,6 +61,23 @@ def _keyring_dir() -> Path:
     return _key_path().parent / "keys"
 
 
+def _rotation_marker() -> Path:
+    return _keyring_dir() / "rotated"
+
+
+def mark_key_rotation() -> None:
+    """Record that an operator rotated the key through the repair command.
+
+    Archived keys are only consulted for records signed before an explicit
+    rotation.  An arbitrary replacement of the key file stays untrusted, so a
+    swapped key cannot retroactively validate old records.
+    """
+    try:
+        _rotation_marker().write_text("rotated\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _key_id(key: bytes) -> str:
     return hashlib.sha256(key).hexdigest()[:8]
 
@@ -86,6 +103,8 @@ def _store_key(key: bytes) -> None:
 
 
 def _read_key(key_id: str) -> bytes | None:
+    if not _rotation_marker().is_file():
+        return None
     try:
         path = _keyring_dir() / key_id
         if path.is_file():

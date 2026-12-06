@@ -1,0 +1,48 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "pfc-scientific-research-agent",
+  "version": "1.2.6",
+  "description": "Portable PFC scientific research plugin that combines five specialist skills with a controlled execution gateway, executable workflow, provenance, and explicit verification states.",
+  "author": {
+    "name": "PFC Scientific Research Agent"
+  },
+  "license": "MIT",
+  "keywords": [
+    "pfc",
+    "particle-flow-code",
+    "scientific-research",
+    "simulation",
+    "calibration",
+    "visualization",
+    "evidence"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "PFC Scientific Research",
+        "shortDescription": "Traceable PFC research capabilities",
+        "longDescription": "Install one PFC research capability package with interaction, headless execution, calibration and validation, scientific visualization, and research evidence. PFC execution is available only through the controlled plugin gateway and confirmed project boundary. Technical execution success is kept separate from scientific validation.",
+        "developerName": "PFC Scientific Research Agent",
+        "category": "Science",
+        "capabilities": [
+          "Coordinate the scientific workflow through IT",
+          "Execute and capture PFC runs",
+          "Calibrate and validate meso parameters",
+          "Analyze and visualize standardized data",
+          "Maintain a provenance-aware evidence ledger"
+        ],
+        "defaultPrompt": [
+          "Plan and run a traceable PFC uniaxial compression experiment.",
+          "Analyze a standardized PFC delivery and preserve provenance.",
+          "Review the evidence status of a PFC calibration chain."
+        ],
+        "composerIcon": "./assets/composer-icon.svg",
+        "logo": "./assets/logo.svg",
+        "brandColor": "#1F5A7A",
+        "brandColorDark": "#83C7E8"
+      },
+      "onboardingSkill": "./skills/pfc-interaction/SKILL.md",
+      "hooks": "./hooks/hooks.json"
+    }
+  }
+}

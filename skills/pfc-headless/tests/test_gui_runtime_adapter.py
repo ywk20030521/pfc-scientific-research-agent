@@ -40,6 +40,22 @@ class TestGuiRuntimeAdapter(unittest.TestCase):
         self.assertEqual(ident["pid"], "NOT_CAPTURED")
         self.assertEqual(ident["product_version"], "NOT_CAPTURED")
 
+    def test_failed_version_probe_is_not_reported_as_product_version(self):
+        probe = dict(PROBE)
+        probe["version_sources"] = {
+            "model_version_command": (
+                "ERR:Unused extra parameter 2 (version) found on command line."
+            ),
+            "itasca.version": "9.0.0",
+        }
+        self.assertEqual(identity_from_probe(probe)["product_version"], "9.0.0")
+        probe["version_sources"] = {
+            "model_version_command": "ERR:Unused extra parameter 2"
+        }
+        self.assertEqual(
+            identity_from_probe(probe)["product_version"], "NOT_CAPTURED"
+        )
+
     def test_health_unreachable_does_not_raise(self):
         r = probe_bridge_health("127.0.0.1", 59999, timeout_s=0.3)
         self.assertEqual(r["status"], "UNREACHABLE")

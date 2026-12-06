@@ -456,6 +456,15 @@ def _commands(
         commands.append(
             "contact method bond gap 0.0 range contact type 'ball-ball'"
         )
+        # ``method deformability`` only sets the linear contact stiffness.
+        # The parallel bond keeps pb_kn/pb_ks at 0 unless pb_deformability (or
+        # explicit pb_kn/pb_ks) is applied to the bonded contacts; without this
+        # line the specimen is bonded but has no bond stiffness.
+        commands.append(
+            "contact method pb_deformability emod %g kratio %g "
+            "range contact type 'ball-ball'"
+            % (contact["emod_pa"], contact["kratio"])
+        )
     commands.extend(
         [
             "cycle %d" % solve["settle_cycles"],

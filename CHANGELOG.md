@@ -161,6 +161,17 @@
   without bonded contacts" now fail the Run instead of passing every gate.
   The static preflight also rejects `linearpbond` + `method deformability`
   without explicit `pb_kn`/`pb_deformability`.
+- The `bonded_specimen` compiler and `specimen_builder.py` now emit
+  `contact method pb_deformability` after bonding. `method deformability` only
+  sets the linear stiffness; without this command the parallel bonds keep
+  `pb_kn`/`pb_ks` at 0 (the run-003 failure in the 2026-12-06 end-to-end
+  validation).
+- CV condition metadata is read from the delivery instead of hardcoded
+  constants; absent fields are reported as `NOT_RECORDED` and never inferred.
+- The runtime identity probe no longer reports a failed `model version`
+  command as the product version; error strings become `NOT_CAPTURED`.
+- All host adapters list `hl_finalize_delivery`, and the local marketplace
+  points at the repository root (`./`) instead of the git-ignored `dist/`.
 - Bond-break evidence now distinguishes "no bond broke" from "the event channel
   did not record it": the capture records callback events, spool rows and the
   initial/final bonded-contact transition, and `cv_inspect` reports

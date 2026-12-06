@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "pfc-scientific-research-agent",
-      "source": "./dist/host-claude",
+      "source": "./",
       "category": "Science",
       "description": "Portable PFC scientific research plugin with controlled execution gateway and workflow."
     }
