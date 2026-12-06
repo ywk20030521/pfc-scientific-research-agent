@@ -222,15 +222,16 @@ exits after identity verification.
 
 ## Version namespaces
 
-This repository intentionally carries two version namespaces:
+This repository carries two version namespaces:
 
-- **Agent Plugin package version** — `plugin.json` and
-  `.workbuddy-plugin/plugin.json` (`1.2.6`). This is the version shown by the
-  host plugin manager.
-- **Portable tooling / build-schema version** — `pyproject.toml`,
-  `manifest.yaml`, `build_manifest.json` and `CHANGELOG.md` (`1.0.0`). These
-  fields describe the V1.0 portable package layer, not a competing plugin
-  release.
+- **Agent Plugin package version** — `plugin.json`,
+  `.claude-plugin/plugin.json`, `.workbuddy-plugin/plugin.json` and the local
+  marketplace (`1.3.0`). This is the version shown by the host plugin manager.
+- **Build-schema version** — the manifest schema stays `1.0.0`, while the
+  release fields in `pyproject.toml`, `manifest.yaml`, `plugin.yaml`,
+  `version_matrix.json`, `build_manifest.json` and `CHANGELOG.md` follow the
+  package release version (`1.3.0`). They are kept in lockstep so the host
+  manager and the build manifest cannot report different releases.
 
 Do not hand-edit a single version field: `build_manifest.json` pins file
 hashes, so version changes must be regenerated as a set. When reporting a

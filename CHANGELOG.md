@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 - 2026-12-06
 
 - Added a detached Bridge watch (`bridge_session` actions `watch_start`,
   `watch_status`, `watch_stop`). The watcher holds one resident MCP session and

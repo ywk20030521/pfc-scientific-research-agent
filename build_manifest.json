@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0.0",
   "plugin_id": "pfc.scientific_research",
-  "version": "1.2.6",
+  "version": "1.3.0",
   "capability_count": 5,
   "file_count": 714,
-  "sha256": "sha256:cf4151b86af42f09a6b8a30403340c0049a473dbe80bad92639ab30b0e22a1f6",
+  "sha256": "sha256:30a1e7609851e3b7459a1f1eee27bd99f79f856cfacf4d8de877c29d785aef08",
   "files": [
     {
       "path": ".mcp.json",
@@ -14,7 +14,7 @@
     {
       "path": ".workbuddy-plugin/plugin.json",
       "size_bytes": 1924,
-      "sha256": "45e2e1260168e36c46f3006aaae3d27b6eda78c3f0772ff1659adf7814ffcbdf"
+      "sha256": "8025af51a9708a9b5241e5fe21872a518c75ee2b44bca3923ddd62de38f563e0"
     },
     {
       "path": "ASK_USER_PANEL.md",
@@ -23,8 +23,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 28899,
-      "sha256": "b0bedd0e0ac08b532dc926bb5d9ba62b7e8651b2a7760a0d0ff5b99ad5c26a99"
+      "size_bytes": 28907,
+      "sha256": "6ba0829674e80fb28dbf5ef1bf39737794d4be09c34c164085fc1a9141865f8c"
     },
     {
       "path": "LICENSE",
@@ -33,8 +33,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 25001,
-      "sha256": "9ee686e93a1ea4e914e6a39207d34d3f43e94bc08fa0e85d8b490d4e1361cf70"
+      "size_bytes": 25175,
+      "sha256": "e5311f396a3bc57a9d54dc5c2396f32ddedf9b13335f6f2caf69717a23dfb2a4"
     },
     {
       "path": "SKILL.md",
@@ -284,7 +284,7 @@
     {
       "path": "manifest.yaml",
       "size_bytes": 1375,
-      "sha256": "ec473a78129aa8aa59598d4fd81bc321be91318da778360cc2bce4f75e115534"
+      "sha256": "ae0f14f6ffe3ecadc54534c144dcda220940d20362f83e2db6307aa24a1efb5b"
     },
     {
       "path": "mcp.json",
@@ -294,12 +294,12 @@
     {
       "path": "plugin.json",
       "size_bytes": 2045,
-      "sha256": "231bf725a6db6e5064a6352b098f78bbbfbcf5baec9f290a3414c6857d2a6e63"
+      "sha256": "6a2554acef7ed199ff3ed52033501e9ac724fa01bc92b8ebc42bec3ce2a6d93c"
     },
     {
       "path": "plugin.yaml",
       "size_bytes": 1645,
-      "sha256": "4174e630f0bbdc6c77e6df7ffdf2edf18ae741e197690f29629ed1cd5686e0a3"
+      "sha256": "0f0f8ce4a8dd96171f0419f75b5736487ca182a858f9828da8ad82ce8ea7770c"
     },
     {
       "path": "policies/execution_boundary.json",
@@ -319,7 +319,7 @@
     {
       "path": "pyproject.toml",
       "size_bytes": 256,
-      "sha256": "15ea96325675decae4c0f237cb726e8411d944bf24d1cbe2209ef6eb57688aa8"
+      "sha256": "dcf609c66c1cc1cea34e0efb213899388dce566a377b549039400d4ad27969e4"
     },
     {
       "path": "scripts/behavior_eval.py",
@@ -3564,7 +3564,7 @@
     {
       "path": "version_matrix.json",
       "size_bytes": 1557,
-      "sha256": "9e6819022279afddbf8bd0a4544761ee6b7fdc7715d4e870e2df548f2db2c48e"
+      "sha256": "8e493f681972731afa3b04b58bd9b157fe52415825c85f78c7c823547522d6ce"
     },
     {
       "path": "workflow/research_workflow.yaml",
