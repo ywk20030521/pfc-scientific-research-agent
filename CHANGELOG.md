@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+- P4 analysis scope is now an input: `sv_analyze` accepts `analysis_scope` and
+  `run_pipeline.py --analysis-scope`, and every requested item is reported as
+  `COMPUTED`, `NOT_CAPTURED` or `UNSUPPORTED` in
+  `03_analysis/requested_metrics.json` and in the analysis report. Previously
+  the approved scope only unlocked a gate and was never executed.
+- Nominal stress uses a declared area basis. Cylindrical 3D specimens take the
+  confining side-Wall radius (`pi*r^2`); the old top-platen bounding-box product
+  over-estimated the area (~33% in the acceptance specimen) and biased every
+  stress low. The basis is recorded in the standardized metadata.
+- Added a pre-load physical-plausibility gate: initial axial stress, top/bottom
+  force balance, gross overlap, zero-stiffness bonded contacts and "bond model
+  without bonded contacts" now fail the Run instead of passing every gate.
+  The static preflight also rejects `linearpbond` + `method deformability`
+  without explicit `pb_kn`/`pb_deformability`.
+- Bond-break evidence now distinguishes "no bond broke" from "the event channel
+  did not record it": the capture records callback events, spool rows and the
+  initial/final bonded-contact transition, and `cv_inspect` reports
+  `EVENT_CHANNEL_INCONSISTENT`/`FILE_WRITE_MISMATCH` as a diagnostic.
+- `hl_prepare_run` keeps `AGENT_ACTION_REQUIRED` instead of recording a failed
+  receipt for a successfully prepared Run.
+- Workflow integrity: explicit bindings still fail closed, but ambiguous
+  discovery skips untrusted records; keys are stored in a keyring so rotation
+  does not orphan old records; `scripts/workflow_repair.py` verifies,
+  quarantines and rotates; `PFC_PROJECT_ID` pins multi-project discovery.
+- `final_delivery/delivery_manifest.json` is now a REPORT_READY precondition
+  (`workflow_verify kind=report_scope`), produced by the new
+  `hl_finalize_delivery` tool. P4 artifacts are resolved from their SV
+  equivalents; genuinely absent items stay NOT_CAPTURED.
+- Publication figures render without a browser: `charts/static_render.py`
+  produces per-chart SVG and `06_publication_figures/figure_1.svg` from chart
+  specs (line/scatter/area, histogram, heatmap, correlation).
+- Packaging: added `.mcp.json` with `${CLAUDE_PLUGIN_ROOT}`, a discoverable
+  `.claude-plugin/marketplace.json`, and aligned `manifest.yaml`, `plugin.yaml`
+  and `pyproject.toml` to the plugin version.
+- Added `contact_capture_stride` to decimate contact-force capture with an
+  explicit metadata record.
+
 - Added the formal `ask_user` MCP tool. It converts official
   `question_cards.py` factories and serialized cards into the host's native MCP
   elicitation panel and returns card-linked values.

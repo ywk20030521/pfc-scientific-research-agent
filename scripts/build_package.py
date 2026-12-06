@@ -26,6 +26,7 @@ TOP_LEVEL_FILES = {
     "plugin.json",
     "manifest.yaml",
     "mcp.json",
+    ".mcp.json",
     "plugin.yaml",
     "capabilities.json",
     "deployment_profiles.json",
@@ -92,10 +93,19 @@ def _manifest_from_tree(output: Path) -> dict[str, Any]:
     capabilities = json.loads(
         (output / "capabilities.json").read_text(encoding="utf-8")
     )["capabilities"]
+    version = "1.0.0"
+    plugin_manifest = output / "plugin.json"
+    if plugin_manifest.is_file():
+        try:
+            version = str(
+                json.loads(plugin_manifest.read_text(encoding="utf-8"))["version"]
+            )
+        except (OSError, KeyError, json.JSONDecodeError):
+            pass
     return {
         "schema_version": "1.0.0",
         "plugin_id": "pfc.scientific_research",
-        "version": "1.0.0",
+        "version": version,
         "capability_count": len(capabilities),
         "file_count": len(files),
         "sha256": "sha256:" + digest.hexdigest(),

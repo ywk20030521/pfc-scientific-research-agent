@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "pfc-local",
+  "version": "1.2.6",
+  "description": "Local marketplace for the PFC scientific research agent plugin.",
+  "owner": {
+    "name": "PFC Scientific Research Agent"
+  },
+  "plugins": [
+    {
+      "name": "pfc-scientific-research-agent",
+      "source": "./dist/host-claude",
+      "category": "Science",
+      "description": "Portable PFC scientific research plugin with controlled execution gateway and workflow."
+    }
+  ]
+}

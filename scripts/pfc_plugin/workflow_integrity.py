@@ -23,6 +23,46 @@ def _key_path() -> Path:
     return Path(configured).expanduser() if configured else DEFAULT_KEY_PATH
 
 
+def _keyring_dir() -> Path:
+    return _key_path().parent / "keys"
+
+
+def _key_id(key: bytes) -> str:
+    return hashlib.sha256(key).hexdigest()[:8]
+
+
+def _store_key(key: bytes) -> None:
+    """Keep every key used to sign a record so rotation does not orphan it.
+
+    Without this, rotating ``workflow-state.key`` makes every older record
+    permanently unverifiable and the Stop hook blocks the session.
+    """
+    directory = _keyring_dir()
+    try:
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        path = directory / _key_id(key)
+        if not path.is_file():
+            path.write_bytes(key)
+            try:
+                path.chmod(0o600)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def _read_key(key_id: str) -> bytes | None:
+    try:
+        path = _keyring_dir() / key_id
+        if path.is_file():
+            key = path.read_bytes()
+            if len(key) >= 32:
+                return key
+    except OSError:
+        pass
+    return None
+
+
 def _load_key() -> bytes:
     path = _key_path()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -45,10 +85,11 @@ def _load_key() -> bytes:
         path.chmod(0o600)
     except OSError:
         pass
+    _store_key(key)
     return key
 
 
-def _digest(record: dict[str, Any]) -> str:
+def _digest(record: dict[str, Any], key: bytes | None = None) -> str:
     payload = {key: value for key, value in record.items() if key != "integrity"}
     raw = json.dumps(
         payload,
@@ -57,14 +98,16 @@ def _digest(record: dict[str, Any]) -> str:
         separators=(",", ":"),
         allow_nan=False,
     ).encode("utf-8")
-    return hmac.new(_load_key(), raw, hashlib.sha256).hexdigest()
+    return hmac.new(key or _load_key(), raw, hashlib.sha256).hexdigest()
 
 
 def sign_record(record: dict[str, Any]) -> dict[str, Any]:
     payload = {key: value for key, value in record.items() if key != "integrity"}
+    key = _load_key()
     payload["integrity"] = {
         "algorithm": ALGORITHM,
-        "digest": _digest(payload),
+        "key_id": _key_id(key),
+        "digest": _digest(payload, key),
     }
     return payload
 
@@ -73,7 +116,14 @@ def verify_record(record: dict[str, Any]) -> None:
     integrity = record.get("integrity")
     if not isinstance(integrity, dict) or integrity.get("algorithm") != ALGORITHM:
         raise WorkflowIntegrityError("workflow state has no trusted integrity record")
-    expected = _digest(record)
     actual = str(integrity.get("digest") or "")
-    if not actual or not hmac.compare_digest(actual, expected):
+    if not actual:
         raise WorkflowIntegrityError("workflow state integrity check failed")
+    current = _digest(record)
+    if hmac.compare_digest(actual, current):
+        return
+    # A rotated key keeps its predecessor in the keyring under ``key_id``.
+    rotated = _read_key(str(integrity.get("key_id") or ""))
+    if rotated is not None and hmac.compare_digest(actual, _digest(record, rotated)):
+        return
+    raise WorkflowIntegrityError("workflow state integrity check failed")

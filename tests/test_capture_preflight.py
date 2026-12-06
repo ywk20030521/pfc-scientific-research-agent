@@ -19,6 +19,8 @@ from capture_preflight import (  # noqa: E402
     create_bridge_entry,
     validate_static_topology,
 )
+from pfc_headless.common import HeadlessError  # noqa: E402
+from pfc_headless.preflight import preflight_config  # noqa: E402
 from run_case import prepare_run_directory_from_config  # noqa: E402
 
 
@@ -32,6 +34,26 @@ def _load_capture_module():
 
 
 class CapturePreflightTests(unittest.TestCase):
+    def test_bond_model_without_pb_kn_is_rejected(self) -> None:
+        with self.assertRaises(HeadlessError) as caught:
+            preflight_config({
+                "setup": [
+                    "contact cmat default model linearpbond "
+                    "method deformability emod 1.0e10 kratio 2.5"
+                ],
+            })
+        self.assertIn("BOND_STIFFNESS_NOT_SET", str(caught.exception))
+
+    def test_explicit_pb_kn_passes_bond_check(self) -> None:
+        report = preflight_config({
+            "setup": [
+                "contact cmat default model linearpbond "
+                "method deformability emod 1.0e10 kratio 2.5 "
+                "property pb_kn 2.5e7 pb_ks 1.0e7"
+            ],
+        })
+        self.assertIn(report["status"], {"PASS", "PASS_WITH_WARNINGS"})
+
     def test_prepare_uses_minimal_bridge_entry(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -49,6 +71,7 @@ class CapturePreflightTests(unittest.TestCase):
             self.assertTrue(entry.is_file())
             self.assertTrue(capture.is_file())
             self.assertTrue((entry.parent / "capture_preflight.py").is_file())
+            self.assertTrue((entry.parent / "geometry.py").is_file())
             source = entry.read_text(encoding="utf-8")
             ast.parse(source)
             self.assertNotIn("from __future__", source)

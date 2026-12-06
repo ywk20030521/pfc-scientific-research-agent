@@ -14,6 +14,7 @@ from typing import Any, Iterable
 import numpy as np
 
 from capture_preflight import validate_static_topology
+from pfc_headless.geometry import sample_cross_section
 from schema import (
     SCHEMA_VERSION,
     make_case,
@@ -401,24 +402,18 @@ def _sample_geometry(static: dict[str, Any]) -> dict[str, Any] | None:
     top, bottom = by_id[top_id], by_id[bottom_id]
     height0 = float(top["position"][k]) - float(bottom["position"][k])
     dimension = int(static.get("source", {}).get("dimension", 3))
-    transverse_spans = []
-    for axis_index in range(3):
-        if axis_index == k:
-            continue
-        values = [float(vertex["position"][axis_index]) for vertex in top["vertices"]]
-        extent = max(values) - min(values) if values else 0.0
-        if extent > 0:
-            transverse_spans.append({"axis": "xyz"[axis_index], "extent": extent})
-    if dimension == 2:
-        if height0 <= 0 or len(transverse_spans) != 1:
-            return None
-        area0 = transverse_spans[0]["extent"]
-        area_kind = "unit_thickness_length"
-    else:
-        if height0 <= 0 or len(transverse_spans) != 2:
-            return None
-        area0 = transverse_spans[0]["extent"] * transverse_spans[1]["extent"]
-        area_kind = "cross_section_area"
+    section = sample_cross_section(
+        walls,
+        top_id=top_id,
+        bottom_id=bottom_id,
+        axis_index=k,
+        dimension=dimension,
+    )
+    if section is None or section["area0"] <= 0 or height0 <= 0:
+        return None
+    area0 = float(section["area0"])
+    transverse_spans = section["transverse_spans"]
+    area_kind = section["area_kind"]
     if area0 <= 0:
         return None
     return {
@@ -430,6 +425,8 @@ def _sample_geometry(static: dict[str, Any]) -> dict[str, Any] | None:
         "height0": height0,
         "area0": area0,
         "area_kind": area_kind,
+        "area_basis": section["area_basis"],
+        "side_wall_radius": section["side_wall_radius"],
         "transverse_spans": transverse_spans,
     }
 
@@ -1202,6 +1199,8 @@ def standardize_experiment(
                 "cycle_end": int(arrays["cycle"][-1]),
                 "mechanical_time_start": float(arrays["mechanical_time_total"][0]),
                 "mechanical_time_end": float(arrays["mechanical_time_total"][-1]),
+                "physics_gate": legacy.get("physics_gate"),
+                "bond_event_channel": legacy.get("bond_event_channel"),
             },
             provenance=provenance,
         )

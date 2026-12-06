@@ -75,6 +75,10 @@ def prepare_run_directory_from_config(
         SCRIPT_DIR / "capture_preflight.py",
         entry_dir / "capture_preflight.py",
     )
+    shutil.copy2(
+        SCRIPT_DIR / "pfc_headless" / "geometry.py",
+        entry_dir / "geometry.py",
+    )
     bridge_entry = create_bridge_entry(
         entry_dir,
         config_out,

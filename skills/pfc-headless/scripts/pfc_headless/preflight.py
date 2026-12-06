@@ -101,6 +101,22 @@ def preflight_config(config: dict[str, Any]) -> dict[str, Any]:
                 "responsive and tasks interruptible."
             )
 
+    # Bond stiffness: ``method deformability`` sets the *linear* contact
+    # stiffness only.  A parallel-bond model that never sets pb_kn/pb_ks (or
+    # uses pb_deformability) silently installs zero-stiffness bonds, which
+    # still passes every topology check and produces a friction-only specimen.
+    joined = "\n".join(commands)
+    if re.search(r"\b(linearpbond|pbond|parallelbond)\b", joined, re.I):
+        if not re.search(r"\bpb_deformability\b", joined, re.I) and not re.search(
+            r"\bpb_kn\b", joined, re.I
+        ):
+            errors.append(
+                "BOND_STIFFNESS_NOT_SET: the parallel-bond model is requested "
+                "but no 'pb_kn' is set. 'method deformability' sets only the "
+                "linear stiffness; use 'pb_deformability' or explicit "
+                "pb_kn/pb_ks."
+            )
+
     if errors:
         raise HeadlessError("PFC command preflight failed:\n  - " + "\n  - ".join(errors))
 

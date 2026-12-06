@@ -106,6 +106,22 @@ class VerificationServiceTests(unittest.TestCase):
     def _service(self) -> VerificationService:
         return VerificationService(self.state_dir, "p1")
 
+    def _write_final_delivery(self) -> Path:
+        path = self.state_dir / "final_delivery" / "delivery_manifest.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({
+                "schema_version": "1.0.0",
+                "contract": "pfc.final-delivery@1.0.0",
+                "captured": [],
+                "gaps": [],
+                "completeness": "COMPLETE",
+                "verification": "NOT_VERIFIED",
+            }),
+            encoding="utf-8",
+        )
+        return path
+
     def _reach_data_ready(self) -> None:
         with mock.patch(
             "pfc_plugin.verification_service._verify_delivery",
@@ -326,12 +342,21 @@ class VerificationServiceTests(unittest.TestCase):
             interaction_id="scope1",
             response="只报告技术同源链，科学结论未验证",
         )
+        self._write_final_delivery()
         result = self._service().verify_report_scope(
             evidence_summary=evidence,
             decision_id="scope1",
         )
         self.assertEqual(result["state"], "REPORT_READY")
         self.assertEqual(result["scientific_status"], "NOT_VERIFIED")
+        # Packaging is a REPORT_READY precondition: without the final delivery
+        # manifest the scope verification must fail instead of silently passing.
+        (self.state_dir / "final_delivery" / "delivery_manifest.json").unlink()
+        with self.assertRaisesRegex(Exception, "FINAL_DELIVERY_MANIFEST_NOT_FOUND"):
+            self._service().verify_report_scope(
+                evidence_summary=evidence,
+                decision_id="scope1",
+            )
 
     def test_evidence_and_report_scope_form_the_complete_p4_chain(self) -> None:
         self._reach_data_ready()
@@ -435,6 +460,7 @@ class VerificationServiceTests(unittest.TestCase):
             interaction_id="scope-1",
             response="仅限技术同源链",
         )
+        self._write_final_delivery()
         scope_result = self._service().verify_report_scope(
             evidence_summary=summary_path,
             decision_id="scope-1",

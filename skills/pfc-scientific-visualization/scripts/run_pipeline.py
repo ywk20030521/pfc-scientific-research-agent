@@ -17,10 +17,9 @@ from analysis import analyze_experiment
 from analysis.physics import (
     infer_physics_context, redundancy_analysis, coverage_analysis,
 )
-from analysis.physics import (
-    infer_physics_context, redundancy_analysis, coverage_analysis,
-)
+from analysis.requested_scope import compute_requested_scope
 from charts import write_publication_plan
+from charts.static_render import compose_figure, render_chart_spec
 from packaging import materialize_output_contract
 from schema import (
     make_analysis_data_layer,
@@ -96,6 +95,27 @@ def _report(output_root: Path, pipeline: dict[str, Any]) -> None:
             f"- `{key}`: `{value}`"
             for key, value in pipeline["capability_summary"].items()
         )
+        lines.append("")
+    scope = pipeline.get("requested_scope")
+    if scope:
+        lines.extend(["## 已批准的 P4 分析范围", ""])
+        if scope.get("plot_authorization"):
+            lines.append(f"- 绘图授权：{scope['plot_authorization']}")
+        for case in scope.get("cases", []):
+            for item in case.get("items", []):
+                value = item.get("value")
+                if item.get("status") == "COMPUTED":
+                    lines.append(
+                        f"- `{item['id']}`: COMPUTED = {value} {item.get('unit', '')}".rstrip()
+                    )
+                else:
+                    lines.append(
+                        f"- `{item['id']}`: `{item.get('status')}` — {item.get('reason', '')}"
+                    )
+        for unsupported in scope.get("unsupported_metrics", []):
+            lines.append(
+                f"- `{unsupported}`: `UNSUPPORTED` — 不在本分析器支持范围内，未计算。"
+            )
         lines.append("")
     (output_root / "report" / "experiment_report.md").write_text(
         "\n".join(lines), encoding="utf-8", newline="\n"
@@ -281,6 +301,7 @@ def run_pipeline(
     title: str | None = None,
     max_frames: int = 0,
     chart_overrides: dict[str, Any] | None = None,
+    analysis_scope: Any = None,
     measure: bool = False,
     warm: bool = False,
 ) -> dict[str, Any]:
@@ -324,6 +345,15 @@ def run_pipeline(
     if recorder is not None:
         recorder.end([analysis_root], status="success")
         recorder.begin("data_layers", [analysis_root])
+
+    requested_scope = None
+    if analysis_scope is not None:
+        requested_scope = compute_requested_scope(analysis, analysis_scope)
+        analysis["requested_metrics"] = requested_scope
+        # Rewrite the top-level analysis record so the approved scope is part
+        # of the analysis artifact itself, not a side file only.
+        _dump(analysis_root / "analysis.json", analysis)
+        _dump(analysis_root / "requested_metrics.json", requested_scope)
 
     _write_source_contract(output_root, source_contract)
     data_layers = _write_data_layers(
@@ -381,6 +411,50 @@ def run_pipeline(
     )
     if recorder is not None:
         recorder.end([publication_root], status="success")
+    # Offline publication figures: no browser export step is required.  Missing
+    # or unsupported panels stay absent and are listed by the renderer.
+    rendered_figures: dict[str, Any] = {"status": "NOT_GENERATED", "rendered": []}
+    try:
+        spec_by_id = {str(item.get("id")): item for item in analysis.get("charts", [])}
+        selected_ids: list[str] = []
+        figures = figure_plan.get("figures") or []
+        if figures:
+            selected_ids = [
+                str(panel.get("chart_id"))
+                for panel in figures[0].get("panels", [])
+                if panel.get("chart_id")
+            ]
+        rendered_dir = publication_root / "rendered"
+        rendered_ids: list[str] = []
+        for chart_id in selected_ids:
+            spec = spec_by_id.get(chart_id)
+            if spec is None:
+                continue
+            svg = render_chart_spec(spec)
+            if svg is None:
+                continue
+            safe = "".join(
+                character if character.isalnum() or character in {"-", "_"} else "_"
+                for character in chart_id
+            )
+            rendered_dir.mkdir(parents=True, exist_ok=True)
+            (rendered_dir / (safe + ".svg")).write_text(svg, encoding="utf-8")
+            rendered_ids.append(chart_id)
+        composed = compose_figure(
+            [spec_by_id[chart_id] for chart_id in selected_ids if chart_id in spec_by_id],
+            publication_root / "figure_1.svg",
+        )
+        rendered_figures = {
+            **composed,
+            "rendered_charts": rendered_ids,
+            "composed_path": "06_publication_figures/figure_1.svg",
+        }
+    except Exception as exc:  # never fail the analysis because a figure could not render
+        rendered_figures = {
+            "status": "NOT_GENERATED",
+            "error": str(exc),
+            "rendered_charts": [],
+        }
     chart_decisions = json.loads(
         (analysis_root / "chart_decisions.json").read_text(encoding="utf-8")
     )
@@ -456,8 +530,24 @@ def run_pipeline(
             },
             {
                 "id": "publication_composed_svg",
-                "status": "NOT_GENERATED",
-                "reason": "Viewer SVG exports are required.",
+                "status": (
+                    "GENERATED"
+                    if rendered_figures.get("status") == "GENERATED"
+                    else "NOT_GENERATED"
+                ),
+                "path": (
+                    "06_publication_figures/figure_1.svg"
+                    if rendered_figures.get("status") == "GENERATED"
+                    else None
+                ),
+                "renderer": rendered_figures.get("renderer"),
+                "rendered_charts": rendered_figures.get("rendered_charts", []),
+                "reason": (
+                    None
+                    if rendered_figures.get("status") == "GENERATED"
+                    else rendered_figures.get("error")
+                    or "No chart was renderable without a browser."
+                ),
             },
             {
                 "id": "publication_pdf",
@@ -517,6 +607,13 @@ def run_pipeline(
         "07_metadata/output_index.json",
         "report/experiment_report.md",
     ]
+    if requested_scope is not None:
+        generated.append("03_analysis/requested_metrics.json")
+    if rendered_figures.get("status") == "GENERATED":
+        generated.extend([
+            "06_publication_figures/figure_1.svg",
+            "06_publication_figures/rendered/",
+        ])
     pipeline = {
         "status": "GENERATED",
         "verification": "NOT_VERIFIED",
@@ -532,10 +629,14 @@ def run_pipeline(
         "generated": generated,
         "rejected": chart_decisions.get("rejected", []),
         "capability_summary": capabilities.get("common", {}),
-        "not_generated": [
-            "06_publication_figures/composed_figure.svg (requires Viewer SVG exports)",
-            "publication PNG (requires Viewer browser capture)",
-        ],
+        "requested_scope": requested_scope,
+        "publication_figures": rendered_figures,
+        "not_generated": (
+            []
+            if rendered_figures.get("status") == "GENERATED"
+            else ["06_publication_figures/figure_1.svg (no renderable chart)"]
+        )
+        + ["publication PNG (requires Viewer browser capture)"],
     }
     _report(output_root, pipeline)
     if recorder is not None:
@@ -584,6 +685,14 @@ def main() -> int:
         help="Optional JSON object keyed by chart ID; overrides are validated against data structure.",
     )
     parser.add_argument(
+        "--analysis-scope",
+        help=(
+            "JSON analysis scope approved at P4, e.g. "
+            '{"metrics":["peak_axial_stress","initial_axial_stiffness"],'
+            '"plot_authorization":"stress-strain"}.'
+        ),
+    )
+    parser.add_argument(
         "--measure",
         action="store_true",
         help="Record per-stage timing and dual-memory measurements in 07_metadata/stage_timings.json.",
@@ -599,12 +708,16 @@ def main() -> int:
         if args.chart_overrides
         else None
     )
+    analysis_scope = (
+        json.loads(args.analysis_scope) if args.analysis_scope else None
+    )
     result = run_pipeline(
         Path(args.input),
         Path(args.output),
         title=args.title,
         max_frames=args.max_frames,
         chart_overrides=chart_overrides,
+        analysis_scope=analysis_scope,
         measure=args.measure,
         warm=args.warm,
     )

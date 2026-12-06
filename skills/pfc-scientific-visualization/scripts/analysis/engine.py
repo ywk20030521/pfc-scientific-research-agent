@@ -543,6 +543,8 @@ def _derive_case(case: dict[str, Any], arrays: dict[str, np.ndarray]) -> tuple[d
                         "formula": "mean_axial_load/A0",
                         "inputs": ["mean_axial_load_n", "initial cross-section area"],
                         "unit": "Pa",
+                        "area_m2": float(geometry["area0"]),
+                        "area_basis": geometry.get("area_basis", "declared_area0"),
                         "applicability": "Nominal engineering stress, not a native PFC stress tensor.",
                     }
                 )
@@ -665,6 +667,8 @@ def _derive_case(case: dict[str, Any], arrays: dict[str, np.ndarray]) -> tuple[d
         "dimension": int(case["dimension"]),
         "frame_count": frame_count,
         "crack_available": bool(len(event_cycle)),
+        "bond_event_channel": case.get("metadata", {}).get("bond_event_channel"),
+        "physics_gate": case.get("metadata", {}).get("physics_gate"),
         "channels": channels,
         "statistics": {
             "displacement_m": _stats(derived["ball_displacement_magnitude"]),
