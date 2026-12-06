@@ -181,6 +181,24 @@ def inspect(
         data_status = DataStatus.inferred
     else:
         data_status = DataStatus.computed
+    physics_gate = case.get("physics_gate")
+    bond_channel = case.get("bond_event_channel")
+    if isinstance(physics_gate, dict) and physics_gate.get("status") not in {
+        "PASS",
+        "SKIPPED",
+    }:
+        diagnostics.append(
+            "PHYSICS_GATE_NOT_PASS: the run did not pass the pre-load physical "
+            "plausibility gate; its stress basis is not trustworthy."
+        )
+    if isinstance(bond_channel, dict) and bond_channel.get("status") in {
+        "EVENT_CHANNEL_INCONSISTENT",
+        "FILE_WRITE_MISMATCH",
+    }:
+        diagnostics.append(
+            "BOND_EVENT_CHANNEL_%s: the bond-break event channel disagrees with "
+            "the bonded-contact transition." % bond_channel.get("status")
+        )
 
     result = CalibrationResult(
         result_id=result_id or f"calresult_{task_id}",
@@ -205,6 +223,8 @@ def inspect(
             "axial_strain": strain_desc,
         },
         "missing_channels": missing_channels,
+        "physics_gate": physics_gate,
+        "bond_event_channel": bond_channel,
         "target_registered": target is not None,
         "source": {
             "delivery": str(delivery),

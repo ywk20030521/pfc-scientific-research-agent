@@ -17,6 +17,11 @@ from typing import Any
 import itasca
 from capture_preflight import validate_static_topology
 
+try:  # package layout (scripts dir on sys.path)
+    from pfc_headless.geometry import sample_cross_section
+except ImportError:  # Run entry layout: geometry.py is copied next to this file
+    from geometry import sample_cross_section
+
 
 SCHEMA_VERSION = 1
 DATA_BOUNDARY = "REAL_PFC"
@@ -532,6 +537,7 @@ def install_capture(
     sample_mode: str = "cycle",
     sample_value: float = 1.0,
     capture_contacts: bool = False,
+    contact_stride: int = 1,
 ) -> None:
     itasca.fish.set(
         "_pfc_live_capture_frame_path",
@@ -561,7 +567,12 @@ fish define _pfc_live_capture_init
   global _pfc_live_capture_last_time = -1.0
   global _pfc_live_capture_calls = 0
   global _pfc_live_capture_events = 0
+  global _pfc_live_capture_bond_events = 0
+  global _pfc_live_capture_bonds = 0
+  global _pfc_live_capture_bonds_initial = -1
   global _pfc_live_capture_contacts = false
+  global _pfc_live_capture_contact_stride = 1
+  global _pfc_live_capture_contact_counter = 0
   global _pfc_live_capture_wall_top = 1
   global _pfc_live_capture_wall_bottom = 2
   global _pfc_live_capture_3d = false
@@ -652,6 +663,9 @@ fish define _pfc_live_capture_frame
   file.close(wf)
 
   if _pfc_live_capture_contacts = true then
+    _pfc_live_capture_contact_counter = _pfc_live_capture_contact_counter + 1
+    if _pfc_live_capture_contact_counter >= _pfc_live_capture_contact_stride
+    _pfc_live_capture_contact_counter = 0
     local cf = file.open(_pfc_live_capture_contacts_path,'append','text')
     local crows = list()
     loop foreach local c contact.list
@@ -670,6 +684,7 @@ fish define _pfc_live_capture_frame
     endloop
     file.write(cf,crows)
     file.close(cf)
+    endif
   endif
 
   local ix = file.open(_pfc_live_capture_index_path,'append','text')
@@ -719,6 +734,10 @@ end
     itasca.fish.set("_pfc_live_capture_mode", sample_mode)
     itasca.fish.set("_pfc_live_capture_value", float(sample_value))
     itasca.fish.set("_pfc_live_capture_contacts", bool(capture_contacts))
+    itasca.fish.set(
+        "_pfc_live_capture_contact_stride",
+        max(1, int(contact_stride)),
+    )
     itasca.fish.set("_pfc_live_capture_3d", int(itasca.dim()) == 3)
     itasca.fish.set(
         "_pfc_live_capture_wall_top",
@@ -751,6 +770,178 @@ def update_capture_wall_roles(roles: dict[str, Any]) -> None:
     )
 
 
+def install_physics_gate() -> None:
+    """Install a pre-load physical-plausibility probe.
+
+    It reads the state *after* the setup commands but before the first captured
+    cycle, so a specimen that is already carrying a fabricated prestress (for
+    example from overlapping ``ball distribute`` packing) is rejected instead
+    of producing a plausible-looking stress-strain curve.
+    """
+    run_command(
+        """
+fish define _pfc_gate_comp(v, axis)
+  if axis = 'x'
+    _pfc_gate_comp = comp.x(v)
+  else
+    if axis = 'y'
+      _pfc_gate_comp = comp.y(v)
+    else
+      _pfc_gate_comp = comp.z(v)
+    endif
+  endif
+end
+
+fish define _pfc_physics_gate
+  local wt = wall.find(_pfc_gate_top_id)
+  local wb = wall.find(_pfc_gate_bottom_id)
+  local ft = wall.force.contact(wt)
+  local fb = wall.force.contact(wb)
+  global _pfc_gate_top_force = _pfc_gate_comp(ft, _pfc_gate_axis)
+  global _pfc_gate_bottom_force = _pfc_gate_comp(fb, _pfc_gate_axis)
+  local bonded = 0
+  local zerok = 0
+  loop foreach local c contact.list
+    if contact.isprop(c,'pb_state')
+      if contact.prop(c,'pb_state') = 3
+        bonded = bonded + 1
+        if contact.isprop(c,'pb_kn')
+          if contact.prop(c,'pb_kn') <= 0.0
+            zerok = zerok + 1
+          endif
+        endif
+      endif
+    endif
+  endloop
+  local maxpen = 0.0
+  loop foreach local c contact.list
+    local gap = contact.gap(c)
+    if -gap > maxpen
+      maxpen = -gap
+    endif
+  endloop
+  local rmin = 1.0e30
+  loop foreach local b ball.list
+    local radius = ball.radius(b)
+    if radius < rmin
+      rmin = radius
+    endif
+  endloop
+  global _pfc_gate_bonded = bonded
+  global _pfc_gate_zero_stiffness = zerok
+  global _pfc_gate_max_penetration = maxpen
+  global _pfc_gate_min_radius = rmin
+end
+""",
+        label="install_physics_gate",
+    )
+
+
+def _bond_model_requested(config: dict[str, Any]) -> bool:
+    commands = list(config.get("setup") or [])
+    if isinstance(config.get("solve"), str):
+        commands.append(config["solve"])
+    text = " ".join(str(command) for command in commands).lower()
+    return any(token in text for token in ("linearpbond", "pbond", "parallelbond"))
+
+
+def check_physics_gate(
+    config: dict[str, Any],
+    roles: dict[str, Any],
+    walls_static: dict[str, Any],
+) -> dict[str, Any]:
+    """Check initial force balance, bonded stiffness and gross overlap.
+
+    Raises on a hard violation; returns the measured metrics otherwise.
+    """
+    settings = dict(config.get("physics_gate") or {})
+    if settings.get("enabled", True) is False:
+        return {"status": "SKIPPED", "reason": "physics_gate_disabled"}
+    top = roles.get("top")
+    bottom = roles.get("bottom")
+    if top is None or bottom is None:
+        return {"status": "SKIPPED", "reason": "wall_roles_unresolved"}
+    axis = str(roles.get("axis") or "z").lower()
+    dimension = int(itasca.dim())
+    itasca.fish.set("_pfc_gate_top_id", int(top))
+    itasca.fish.set("_pfc_gate_bottom_id", int(bottom))
+    itasca.fish.set("_pfc_gate_axis", axis)
+    itasca.fish.call_function("_pfc_physics_gate")
+    top_force = float(itasca.fish.get("_pfc_gate_top_force"))
+    bottom_force = float(itasca.fish.get("_pfc_gate_bottom_force"))
+    bonded = int(itasca.fish.get("_pfc_gate_bonded"))
+    zero_stiffness = int(itasca.fish.get("_pfc_gate_zero_stiffness"))
+    max_penetration = float(itasca.fish.get("_pfc_gate_max_penetration"))
+    min_radius = float(itasca.fish.get("_pfc_gate_min_radius"))
+    axis_index = "xyz".index(axis) if axis in {"x", "y", "z"} else 2
+    section = sample_cross_section(
+        walls_static["walls"],
+        top_id=int(top),
+        bottom_id=int(bottom),
+        axis_index=axis_index,
+        dimension=dimension,
+    )
+    area = float(section["area0"]) if section else 0.0
+    mean_force = 0.5 * (top_force + bottom_force)
+    stress = abs(mean_force) / area if area > 0 else 0.0
+    imbalance = abs(top_force - bottom_force) / max(
+        abs(top_force), abs(bottom_force), 1.0e-9
+    )
+    overlap_ratio = (
+        max_penetration / min_radius
+        if min_radius > 0 and max_penetration > 0
+        else 0.0
+    )
+    metrics = {
+        "status": "PASS",
+        "load_axis": axis,
+        "top_force_n": top_force,
+        "bottom_force_n": bottom_force,
+        "initial_axial_stress_pa": stress,
+        "force_imbalance_ratio": imbalance,
+        "bonded_contacts": bonded,
+        "zero_stiffness_bonds": zero_stiffness,
+        "max_penetration_m": max_penetration,
+        "min_ball_radius_m": None if min_radius >= 1.0e29 else min_radius,
+        "overlap_ratio": overlap_ratio,
+        "area_m2": area,
+        "area_basis": section["area_basis"] if section else None,
+    }
+    errors: list[str] = []
+    max_stress = float(settings.get("max_initial_axial_stress_pa", 1.0e5))
+    max_imbalance = float(settings.get("max_force_imbalance_ratio", 0.05))
+    max_overlap = float(settings.get("max_overlap_ratio", 0.20))
+    if stress > max_stress:
+        errors.append(
+            "INITIAL_AXIAL_STRESS_EXCEEDS_LIMIT: %.6g Pa > %.6g Pa"
+            % (stress, max_stress)
+        )
+    if imbalance > max_imbalance:
+        errors.append(
+            "INITIAL_FORCE_IMBALANCE_EXCEEDS_LIMIT: %.6g > %.6g"
+            % (imbalance, max_imbalance)
+        )
+    if overlap_ratio > max_overlap:
+        errors.append(
+            "INITIAL_OVERLAP_EXCEEDS_LIMIT: %.6g r_min > %.6g r_min"
+            % (overlap_ratio, max_overlap)
+        )
+    if zero_stiffness > 0:
+        errors.append(
+            "BOND_STIFFNESS_ZERO: %d bonded contact(s) have pb_kn <= 0"
+            % zero_stiffness
+        )
+    if bond_model_requested(config) and bonded == 0:
+        errors.append("BOND_MODEL_WITHOUT_BONDED_CONTACTS")
+    if errors:
+        metrics["status"] = "FAIL"
+        metrics["errors"] = errors
+        raise RuntimeError(
+            "PHYSICAL_GATE_FAILED:" + json.dumps(metrics, ensure_ascii=False)
+        )
+    return metrics
+
+
 def install_fracture_observer(run_dir: Path) -> None:
     itasca.fish.set(
         "_pfc_live_capture_events_path",
@@ -758,10 +949,23 @@ def install_fracture_observer(run_dir: Path) -> None:
     )
     run_command(
         """
+fish define _pfc_live_capture_count_bonds
+  local bonded = 0
+  loop foreach local c contact.list
+    if contact.isprop(c,'pb_state')
+      if contact.prop(c,'pb_state') = 3
+        bonded = bonded + 1
+      endif
+    endif
+  endloop
+  global _pfc_live_capture_bonds = bonded
+end
+
 fish define _pfc_live_capture_bond(entries)
   if _pfc_live_capture_enabled = false then
     exit
   endif
+  global _pfc_live_capture_bond_events = _pfc_live_capture_bond_events + 1
   local contact = entries(1)
   local p = contact.pos(contact)
   local n = contact.normal(contact)
@@ -1213,6 +1417,8 @@ def main() -> int:
 
         walls_static = read_wall_static()
         roles = resolve_wall_roles(config, walls_static["walls"])
+        install_physics_gate()
+        result["physics_gate"] = check_physics_gate(config, roles, walls_static)
         static = {
             "schema_version": SCHEMA_VERSION,
             "data_boundary": DATA_BOUNDARY,
@@ -1274,9 +1480,14 @@ def main() -> int:
                 sample_mode=sample_mode,
                 sample_value=sample_value,
                 capture_contacts=capture_contacts,
+                contact_stride=int(config.get("contact_capture_stride", 1)),
             )
         if bool(config.get("fracture_observer", False)) or sample_mode == "event":
             install_fracture_observer(run_dir)
+            itasca.fish.call_function("_pfc_live_capture_count_bonds")
+            result["bond_count_initial"] = int(
+                itasca.fish.get("_pfc_live_capture_bonds")
+            )
 
         if capture_engine == "python":
             capture_python_frame()
@@ -1363,6 +1574,11 @@ def main() -> int:
             capture_python_frame()
         elif int(itasca.fish.get("_pfc_live_capture_last_cycle")) < int(itasca.cycle()):
             itasca.fish.call_function(CAPTURE_FRAME)
+        if bool(config.get("fracture_observer", False)) or sample_mode == "event":
+            itasca.fish.call_function("_pfc_live_capture_count_bonds")
+            result["bond_count_final"] = int(
+                itasca.fish.get("_pfc_live_capture_bonds")
+            )
         stop_capture()
 
         result["post_snapshot"] = snapshot()
@@ -1437,8 +1653,58 @@ def main() -> int:
                 )
             ),
             "capture_contacts": capture_contacts,
+            "contact_capture_stride": max(
+                1, int(config.get("contact_capture_stride", 1))
+            ),
             "field_status": field_status,
             "collection_plan": config.get("collection_plan"),
+        }
+        # Bond-break evidence must distinguish "no bond broke" from "the
+        # event channel never recorded a break".  Compare the callback count,
+        # the spool row count and the bonded-contact transition.
+        bond_callback_events = int(
+            itasca.fish.get("_pfc_live_capture_bond_events")
+        )
+        event_path = run_dir / "raw" / "fracture_events.csv"
+        event_file_rows = 0
+        if event_path.is_file():
+            with event_path.open(encoding="utf-8", newline="") as handle:
+                event_file_rows = max(0, sum(1 for _ in handle) - 1)
+        initial_bonds = int(result.get("bond_count_initial", -1))
+        final_bonds = int(result.get("bond_count_final", -1))
+        lost_bonds = (
+            initial_bonds - final_bonds
+            if initial_bonds >= 0 and final_bonds >= 0
+            else None
+        )
+        if bond_callback_events > 0 and event_file_rows != bond_callback_events:
+            channel_status = "FILE_WRITE_MISMATCH"
+        elif bond_callback_events > 0:
+            channel_status = "CONSISTENT"
+        elif lost_bonds is not None and lost_bonds > 0:
+            channel_status = "EVENT_CHANNEL_INCONSISTENT"
+        elif lost_bonds == 0:
+            channel_status = "NO_BOND_BREAKS"
+        else:
+            channel_status = "NO_EVENTS"
+        result["bond_event_channel"] = {
+            "semantics": (
+                "parallel-bond break events (pb_state 1/2); distinct from the "
+                "DFN fracture catalog"
+            ),
+            "callback_events": bond_callback_events,
+            "event_file_rows": event_file_rows,
+            "initial_bonded_contacts": initial_bonds,
+            "final_bonded_contacts": final_bonds,
+            "lost_bonded_contacts": lost_bonds,
+            "status": channel_status,
+            "status_meanings": {
+                "CONSISTENT": "callback fired and every event reached the file",
+                "FILE_WRITE_MISMATCH": "callback fired but the spool file lost rows",
+                "EVENT_CHANNEL_INCONSISTENT": "bonds were lost but no event was recorded",
+                "NO_BOND_BREAKS": "no bonded contact was lost and no event was expected",
+                "NO_EVENTS": "no bonded contact transition was measurable",
+            },
         }
         if frames < 2:
             raise RuntimeError(f"Capture produced only {frames} frame(s)")

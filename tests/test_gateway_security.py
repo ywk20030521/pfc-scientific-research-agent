@@ -465,6 +465,48 @@ class GatewaySecurityTests(unittest.TestCase):
                 else:
                     os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = previous
 
+    def test_formal_operation_keeps_agent_action_required_as_partial(self) -> None:
+        """A prepared Run is not a failed Run.
+
+        ``hl_prepare_run`` legitimately returns AGENT_ACTION_REQUIRED while the
+        Run is PREPARED and waiting for the agent to submit the MCP task.  The
+        receipt must record that state, not FAILED.
+        """
+        with tempfile.TemporaryDirectory() as temp:
+            previous = os.environ.get("PFC_WORKFLOW_INTEGRITY_KEY_FILE")
+            os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = str(
+                Path(temp) / "workflow-state.key"
+            )
+            try:
+                gateway = pfc_gateway.Gateway()
+                base = {
+                    "task_id": "prepare-receipt-test",
+                    "state_dir": temp,
+                    "project_id": "p1",
+                }
+                gateway.workflow_create(base)
+                result = gateway._run_formal_operation(
+                    base,
+                    operation="run.prepare",
+                    expected_states={"PROJECT_READY"},
+                    credential_required=False,
+                    success_statuses={"PASS", "AGENT_ACTION_REQUIRED"},
+                    action=lambda: {
+                        "status": "AGENT_ACTION_REQUIRED",
+                        "error": None,
+                    },
+                )
+                self.assertEqual(result["status"], "AGENT_ACTION_REQUIRED")
+                receipt = result["operation_receipt"]
+                self.assertEqual(receipt["status"], "PARTIAL")
+                self.assertEqual(receipt["verification_status"], "NOT_REQUIRED")
+                self.assertIsNone(receipt["error"])
+            finally:
+                if previous is None:
+                    os.environ.pop("PFC_WORKFLOW_INTEGRITY_KEY_FILE", None)
+                else:
+                    os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = previous
+
     def test_post_action_verification_failure_records_partial_receipt(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             previous = os.environ.get("PFC_WORKFLOW_INTEGRITY_KEY_FILE")

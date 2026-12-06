@@ -21,6 +21,7 @@ from capture_store import (
     utc_now,
     write_final_reports,
 )
+from pfc_headless.geometry import sample_cross_section
 
 
 def vec(value: Any) -> list[float]:
@@ -325,9 +326,16 @@ def write_frame_metrics(
         raise RuntimeError("Cannot determine top/bottom Wall roles")
     top_static = next(row for row in walls if row["id"] == roles["top"])
     bottom_static = next(row for row in walls if row["id"] == roles["bottom"])
-    x = [row["position"][0] for row in top_static["vertices"]]
-    y = [row["position"][1] for row in top_static["vertices"]]
-    area = (max(x) - min(x)) * (max(y) - min(y))
+    section = sample_cross_section(
+        walls,
+        top_id=int(roles["top"]),
+        bottom_id=int(roles["bottom"]),
+        axis_index=2,
+        dimension=3,
+    )
+    if section is None:
+        raise RuntimeError("Invalid static sample cross section")
+    area = float(section["area0"])
     height0 = top_static["position"][2] - bottom_static["position"][2]
     if area <= 0.0 or height0 <= 0.0:
         raise RuntimeError("Invalid static sample area or height")
@@ -397,11 +405,12 @@ def write_frame_metrics(
                 "raw_fields": [
                     "wall.force.contact(top)",
                     "wall.force.contact(bottom)",
-                    "static top Wall initial xy extent",
+                    "static sample cross-section (%s)" % section["area_basis"],
                 ],
                 "unit": "Pa",
                 "sign": "compression-positive",
                 "area_m2": area,
+                "area_basis": section["area_basis"],
             },
             "strain": {
                 "kind": "DERIVED_ENGINEERING_AXIAL_STRAIN",
