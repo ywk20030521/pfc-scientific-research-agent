@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Removed the checked-in `03_analysis_viewer/` output from the visualization
+  reference case. It is generated from `02_standardized_data` with
+  `run_pipeline.py`; keeping it made the repository and package about 32 MB
+  larger without adding runtime or test capability.
 - Split the P1/P2 readiness policy into `mandatory`, `conditional` and
   `advisory` topics in `hooks/decision_gates.json`. Mandatory decisions
   (material object, scientific question, experiment type, engine dimension,

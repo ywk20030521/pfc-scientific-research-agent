@@ -206,8 +206,9 @@ capabilities, exact generated files and acceptance evidence separately.
 ## References
 
 - [examples/reference_3d_case/confined_break_6k/README.md](examples/reference_3d_case/confined_break_6k/README.md):
-  primary complete real-data reference case (raw run + standardized delivery +
-  analysis/viewer). Mock showcases are regression fixtures only.
+  primary real-data reference case (raw run + standardized delivery; regenerate
+  the analysis/viewer output with `run_pipeline.py`). Mock showcases are
+  regression fixtures only.
 - [references/standardized-input.md](references/standardized-input.md): read-only
   contract received from `pfc-headless`.
 - [references/architecture.md](references/architecture.md): component boundaries.

@@ -8,9 +8,23 @@ Run ID: `run_case17_confined_break_6k_r1`
 
 - `01_raw_data/` — complete immutable PFC run directory: configuration snapshot, setup script, raw ball/wall/fracture/frame CSV files, result and validation metadata.
 - `02_standardized_data/` — immutable `pfc.standardized-experiment@1.0.0` delivery produced by `pfc-headless`.
-- `03_analysis_viewer/` — complete visualization-skill output: analysis, charts, viewer, payload, metadata and experiment report.
+- `03_analysis_viewer/` — generated visualization output, not checked in (32 MB). Regenerate it from `02_standardized_data` with `scripts/run_pipeline.py` (see below).
 
 This is a complete case, not a single `case.json` config.
+
+## Regenerate the visualization output
+
+```powershell
+& "<python>" "<skill>\scripts\run_pipeline.py" `
+  --input "02_standardized_data" `
+  --output "03_analysis_viewer" `
+  --title "Confined break 6k analysis" `
+  --max-frames 0
+```
+
+The pipeline verifies the standardized delivery, then writes analysis, viewer,
+charts and report. The repository keeps the raw run and the standardized
+delivery; the generated output is reproducible and is not versioned.
 
 ## Model summary
 
