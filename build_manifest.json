@@ -4,12 +4,12 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 540,
-  "sha256": "sha256:40009c17a96aeb8b50aaa9073fa69bb4e9e088587bf6cbc00cb4b132e2bbf7ee",
+  "sha256": "sha256:51ba7497cd5c67058995503b14773044171c87bdde7558a142eb897cc9a58dd5",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
-      "size_bytes": 1973,
-      "sha256": "92b8540a23fc5a06f4f1f48b941360a0949c34ab14d447902eaf76204728a663"
+      "size_bytes": 1924,
+      "sha256": "afdc42f6041ad1805e1c69f8e41407bd6e6fd054255ecbd7da4f105c5fcab989"
     },
     {
       "path": "ASK_USER_PANEL.md",
@@ -28,8 +28,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 25532,
-      "sha256": "fa72093922869eb4a4ce73dbba801529e665f287aea32a6ee666e1b92072ea11"
+      "size_bytes": 25001,
+      "sha256": "2f8092b0fc6e376bf729c735a9f687eb8b0f82e185ccb4889fe1376a3230edb0"
     },
     {
       "path": "SKILL.md",
@@ -288,8 +288,8 @@
     },
     {
       "path": "plugin.json",
-      "size_bytes": 2093,
-      "sha256": "27aadc4f3479d718884816620a0150a0b88e83bfb784b7784b04d8a9a2ac34c3"
+      "size_bytes": 2045,
+      "sha256": "c5a02b4799f2fe625aa3ab9ead8ff5ad95776beef669ec445ed89512cfcdb291"
     },
     {
       "path": "plugin.yaml",
@@ -2693,8 +2693,8 @@
     },
     {
       "path": "version_matrix.json",
-      "size_bytes": 1634,
-      "sha256": "12f88d8bbb3d4ed0fbf7d901e507e4ebd843a2d5e524c6269709c1cc01bacb64"
+      "size_bytes": 1557,
+      "sha256": "2a4e5d048ebd1b6e17cddaed8f364082952fc3edc5264fe9f00195a436fb4e2c"
     },
     {
       "path": "workflow/research_workflow.yaml",
