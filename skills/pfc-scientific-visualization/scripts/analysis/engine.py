@@ -873,6 +873,7 @@ def analyze_experiment(
     output_root: Path,
     *,
     chart_overrides: dict[str, Any] | None = None,
+    chart_selection: list[str] | None = None,
 ) -> dict[str, Any]:
     experiment_root = experiment_root.resolve()
     output_root = output_root.resolve()
@@ -895,6 +896,7 @@ def analyze_experiment(
         analyses,
         comparison,
         overrides=chart_overrides,
+        selection=chart_selection,
     )
     chart_specs = chart_decisions["charts"]
     payload = {

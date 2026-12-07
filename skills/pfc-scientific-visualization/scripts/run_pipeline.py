@@ -14,6 +14,7 @@ from typing import Any
 
 from adapters import inspect_experiment_capabilities
 from analysis import analyze_experiment
+from analysis.recommend import build_chart_plan
 from analysis.physics import (
     infer_physics_context, redundancy_analysis, coverage_analysis,
 )
@@ -281,6 +282,8 @@ def run_pipeline(
     title: str | None = None,
     max_frames: int = 0,
     chart_overrides: dict[str, Any] | None = None,
+    chart_selection: list[str] | None = None,
+    plan_only: bool = False,
     measure: bool = False,
     warm: bool = False,
 ) -> dict[str, Any]:
@@ -304,11 +307,12 @@ def run_pipeline(
         recorder.end([input_root / "experiment.json"], status="success")
     experiment = source_contract["experiment"]
     title = title or str(experiment["title"])
-    materialize_output_contract(
-        output_root,
-        title=title,
-        data_boundary=experiment.get("data_boundary", "UNKNOWN"),
-    )
+    if not plan_only:
+        materialize_output_contract(
+            output_root,
+            title=title,
+            data_boundary=experiment.get("data_boundary", "UNKNOWN"),
+        )
     analysis_root = output_root / "03_analysis"
     viewer_root = output_root / "04_viewer"
     chart_root = output_root / "05_charts"
@@ -320,9 +324,31 @@ def run_pipeline(
         input_root,
         analysis_root,
         chart_overrides=chart_overrides,
+        chart_selection=chart_selection,
     )
     if recorder is not None:
         recorder.end([analysis_root], status="success")
+    if plan_only:
+        decisions = json.loads(
+            (analysis_root / "chart_decisions.json").read_text(encoding="utf-8")
+        )
+        plan = build_chart_plan(decisions)
+        plan["source"] = {
+            "root": str(input_root),
+            "manifest_sha256": source_contract["manifest_sha256"],
+            "experiment_id": experiment["experiment_id"],
+        }
+        plan_path = output_root / "01_chart_plan" / "chart_plan.json"
+        _dump(plan_path, plan)
+        if recorder is not None:
+            recorder.__exit__(None, None, None)
+        return {
+            "status": plan["status"],
+            "verification": "NOT_VERIFIED",
+            "plan_path": str(plan_path),
+            "plan": plan,
+        }
+    if recorder is not None:
         recorder.begin("data_layers", [analysis_root])
 
     _write_source_contract(output_root, source_contract)
@@ -377,7 +403,9 @@ def run_pipeline(
     figure_plan = write_publication_plan(
         analysis["charts"],
         publication_root / "figure_plan.json",
-        max_panels_per_figure=6,
+        # analysis["charts"] is already the user-confirmed selection; a panel
+        # cap here would silently drop a chart the user asked to see.
+        max_panels_per_figure=None,
     )
     if recorder is not None:
         recorder.end([publication_root], status="success")
@@ -584,6 +612,21 @@ def main() -> int:
         help="Optional JSON object keyed by chart ID; overrides are validated against data structure.",
     )
     parser.add_argument(
+        "--chart-selection",
+        help=(
+            "Optional JSON array (or {\"chart_ids\": [...]}) of user-confirmed chart IDs. "
+            "Only these charts are rendered; the rest are recorded as NOT_SELECTED."
+        ),
+    )
+    parser.add_argument(
+        "--plan-only",
+        action="store_true",
+        help=(
+            "Analyze the delivery and write 01_chart_plan/chart_plan.json with the "
+            "data-supported chart recommendations; render nothing."
+        ),
+    )
+    parser.add_argument(
         "--measure",
         action="store_true",
         help="Record per-stage timing and dual-memory measurements in 07_metadata/stage_timings.json.",
@@ -599,12 +642,24 @@ def main() -> int:
         if args.chart_overrides
         else None
     )
+    chart_selection = None
+    if args.chart_selection:
+        payload = json.loads(
+            Path(args.chart_selection).read_text(encoding="utf-8")
+        )
+        if isinstance(payload, dict):
+            payload = payload.get("chart_ids") or []
+        if not isinstance(payload, list):
+            raise SystemExit("--chart-selection must be a JSON array of chart IDs")
+        chart_selection = [str(item) for item in payload]
     result = run_pipeline(
         Path(args.input),
         Path(args.output),
         title=args.title,
         max_frames=args.max_frames,
         chart_overrides=chart_overrides,
+        chart_selection=chart_selection,
+        plan_only=bool(args.plan_only),
         measure=args.measure,
         warm=args.warm,
     )

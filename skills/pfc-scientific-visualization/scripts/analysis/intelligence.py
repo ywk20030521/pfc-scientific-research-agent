@@ -1247,6 +1247,32 @@ def _apply_overrides(
         }
 
 
+def _apply_selection(
+    charts: list[dict[str, Any]],
+    selection: Iterable[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Split data-supported charts by the user's confirmed choice.
+
+    The data decides what CAN be drawn; the user decides what IS drawn.  A
+    chart the data supports but the user did not select is recorded as
+    NOT_SELECTED instead of silently disappearing, so the omission stays
+    auditable.
+    """
+    wanted = {str(value) for value in selection}
+    kept: list[dict[str, Any]] = []
+    dropped: list[dict[str, Any]] = []
+    for chart in charts:
+        if str(chart.get("id")) in wanted:
+            chart["decision"] = {
+                **chart["decision"],
+                "selection": "USER_CONFIRMED",
+            }
+            kept.append(chart)
+        else:
+            dropped.append(chart)
+    return kept, dropped
+
+
 def _chart_units(chart: dict[str, Any]) -> Any:
     if isinstance(chart.get("metric_unit"), str):
         return chart["metric_unit"]
@@ -1387,11 +1413,32 @@ def _finalize_rejected_chart(item: dict[str, Any]) -> None:
     item["publication_priority"] = "EXCLUDED"
 
 
+def _unselected_entries(charts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Record user-deselected charts in the same audit shape as data rejections."""
+    return [
+        {
+            "id": chart["id"],
+            "case_id": chart.get("case_id"),
+            "chart_name": str(chart["id"]).rsplit(":", 1)[-1],
+            "status": "NOT_SELECTED",
+            "reason": (
+                "The data supports this chart, but the user did not select it "
+                "for the viewer."
+            ),
+            "chart_type": chart.get("chart_type"),
+            "source_variables": list(chart.get("source_variables") or []),
+            "unit": chart.get("unit"),
+        }
+        for chart in charts
+    ]
+
+
 def select_chart_decisions(
     cases: list[dict[str, Any]],
     comparison: dict[str, Any],
     *,
     overrides: dict[str, Any] | None = None,
+    selection: Iterable[str] | None = None,
 ) -> dict[str, Any]:
     charts: list[dict[str, Any]] = []
     for case in cases:
@@ -1481,7 +1528,11 @@ def select_chart_decisions(
     for chart in charts:
         if "chart_id" not in chart:
             _finalize_selected_chart(chart)
+    unselected: list[dict[str, Any]] = []
+    if selection is not None:
+        charts, unselected = _apply_selection(charts, selection)
     rejected = _rejected_conditions(cases, comparison)
+    rejected.extend(_unselected_entries(unselected))
     rejected_by_id = {item["id"]: item for item in rejected}
     for item in rejected_by_id.values():
         _finalize_rejected_chart(item)
@@ -1496,6 +1547,8 @@ def select_chart_decisions(
             "minimum_points_enforced": True,
             "duplicate_and_misleading_candidates_excluded": True,
             "manual_overrides_supported": True,
+            "user_selection_applied": selection is not None,
+            "user_deselected_count": len(unselected),
             "candidate_contract": [
                 "chart_id",
                 "chart_type",

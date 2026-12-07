@@ -88,6 +88,29 @@ def run_acceptance(
     composed = pub_root / "composed_figure.svg"
     composition_status = "NOT_GENERATED"
     composition_error = None
+    # The publication plan is the contract for the composed figure.  Compose
+    # exactly its charts so a plan/artifact mismatch cannot go unnoticed.
+    planned_chart_ids: list[str] | None = None
+    planned_chart_count: int | None = None
+    plan_path = pub_root / "figure_plan.json"
+    if plan_path.is_file():
+        try:
+            figure_plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            figure_plan = {}
+        panel_ids = [
+            str(panel["chart_id"])
+            for figure in figure_plan.get("figures") or []
+            for panel in figure.get("panels") or []
+            if panel.get("chart_id")
+        ]
+        if panel_ids:
+            planned_chart_ids = panel_ids
+            planned_chart_count = int(
+                figure_plan.get("selected_chart_count", len(panel_ids))
+            )
+    composed_panel_count: int | None = None
+    plan_consistent: bool | None = None
     if exported_svgs:
         # publication.py globs *.svg in --svg-dir; isolate chart panels there.
         import shutil
@@ -104,15 +127,37 @@ def run_acceptance(
             "--svg-dir", str(panel_dir),
             "--out", str(composed),
         ]
+        if planned_chart_ids is not None:
+            compose_cmd += [
+                "--chart-ids", json.dumps(planned_chart_ids, ensure_ascii=False)
+            ]
         cp = subprocess.run(compose_cmd, capture_output=True, text=True)
         if cp.returncode == 0 and composed.is_file() and composed.stat().st_size > 0:
             composition_status = "GENERATED"
         else:
             composition_error = (cp.stderr or cp.stdout)[-800:]
+    if composition_status == "GENERATED":
+        composed_plan_path = composed.with_suffix(".plan.json")
+        if composed_plan_path.is_file():
+            try:
+                composed_plan = json.loads(
+                    composed_plan_path.read_text(encoding="utf-8")
+                )
+            except (OSError, json.JSONDecodeError):
+                composed_plan = {}
+            composed_panel_count = (composed_plan.get("layout") or {}).get(
+                "panel_count"
+            )
+        if planned_chart_count is not None:
+            plan_consistent = composed_panel_count == planned_chart_count
 
+    accepted = (
+        browser_pass
+        and composition_status == "GENERATED"
+        and plan_consistent is not False
+    )
     result = {
-        "status": "ACCEPTED" if browser_pass and composition_status == "GENERATED"
-                  else "PARTIAL",
+        "status": "ACCEPTED" if accepted else "PARTIAL",
         "generated_utc": _utc(),
         "browser_acceptance": {
             "status": "PASS" if browser_pass else "FAIL",
@@ -124,6 +169,9 @@ def run_acceptance(
             "status": composition_status,
             "svg_count": len(exported_svgs),
             "composed_figure": str(composed) if composed.is_file() else None,
+            "planned_chart_count": planned_chart_count,
+            "composed_panel_count": composed_panel_count,
+            "plan_consistent": plan_consistent,
             "error": composition_error,
         },
     }
