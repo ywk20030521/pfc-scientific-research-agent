@@ -128,6 +128,18 @@ class DetachedWatchTests(unittest.TestCase):
             self.assertTrue(status.get("terminal"), status)
             self.assertEqual(status.get("state"), "COMPLETED")
             self.assertEqual(status.get("task_status"), "completed")
+            # The watcher records terminal=true before the process exits, so a
+            # poll can legitimately observe a terminal state while the detached
+            # PID is still alive. Wait for it to release before asserting.
+            exit_deadline = time.monotonic() + 10
+            while status.get("watcher_alive") and time.monotonic() < exit_deadline:
+                time.sleep(0.2)
+                status = json.loads(
+                    _run(
+                        project, fake, "watch-status", "--project", str(project),
+                        "--run-id", "run1",
+                    ).stdout
+                )
             self.assertFalse(status.get("watcher_alive"))
 
 
