@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.2.8 - 2026-12-07
+
+Fixes found by running the Brazilian-splitting project end to end against a
+real PFC3D 9.0 Console (`pfc3d9_console.exe`, PFC 9.0.0, bridge 0.6.18), not by
+static review. Three defects were fatal in the live engine and are now fixed;
+each is backed by a before/after measurement from the same project.
+
+- **BUG-18 (P0)** The Python capture path never defined the two FISH helpers
+  the fracture observer's bond-break callback calls. PFC3D 9.0 rejects a call
+  to an undefined symbol at compile time ("You cannot create a new symbol
+  except as part of a direct assignment"), so every Run with
+  `fracture_observer=true` aborted in `install_bond_capture_fish` before the
+  solve started. `_init_python_capture_fish_globals()` now installs
+  `_pfc_live_capture_endpoint_ball_id`, `_pfc_live_capture_z`, the
+  `_pfc_live_capture_3d` flag they read, and a no-op `_pfc_live_capture_frame`
+  stub. Live: the command failed in `run-brazilian-001` and passes in
+  `run-brazilian-002`/`-003`.
+- **BUG-19 (P0)** `contact cmat default model linearpbond method deformability
+  emod ...` derives only the linear contact stiffness. In PFC3D 9.0 the bonds
+  were created with `pb_kn = pb_ks = 0`, so a 3,674-ball specimen carried no
+  load and no bond could ever break. The compiler now emits `pb_kn`/`pb_ks`
+  derived from E·A/L (A = πr², L = 2r) and records them in
+  `manifest.bond_stiffness`. Live: top-platen force went from 4.8e-5 N
+  (`run-brazilian-002`, peak over 465,000 cycles) to 432 N (`run-brazilian-003`
+  at cycle 6,000); a controlled 10 µm compression now yields 696 N on the top
+  platen and 947 N reaction at the bottom.
+- **BUG-20** A segmented `model solve time T` whose timestep cannot reach T
+  inside `solve_max_segments` burned the entire cycle budget (~17 min) before
+  failing. The solve now measures the real timestep from the first segment and
+  raises `SEGMENTED_SOLVE_TARGET_INFEASIBLE` with the projected segment count.
+
+Verification: `run-brazilian-003` completed 465,000 cycles in 490 s, captured
+94 frames, finalized to an immutable delivery, and `data verify` returned PASS
+on every contract check (`manifest_covers_data_files`,
+`metadata_file_index_complete`, `experiment_hash_matches`, immutability and
+read-only consumer checks).
+
+Scientific status is unchanged: the pilot used a rate-affected loading
+(0.1 s, strain rate 0.1/s) chosen so the Run could finish in wall-clock time,
+and the specimen did not reach bond failure (0 of 9,228 bonds broken), so no
+BTS value is reported and all scientific claims remain `NOT_VERIFIED`.
+
 ## 1.2.7 - 2026-12-07
 
 Fixes from the console3D Brazilian-splitting P1–P4 audit. Scientific status is

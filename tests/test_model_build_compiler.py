@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 import tempfile
 import unittest
@@ -88,6 +89,28 @@ class ModelBuildCompilerTests(unittest.TestCase):
         self.assertEqual(compiled["config_patch"]["capture_engine"], "python")
         self.assertEqual(compiled["manifest"]["status"], "COMPILED")
         self.assertGreater(compiled["manifest"]["estimated_ball_count"], 0)
+
+    def test_bonded_recipe_sets_parallel_bond_stiffness(self) -> None:
+        # PFC3D 9.0's `method deformability` only derives the LINEAR contact
+        # stiffness; without an explicit pb_kn/pb_ks the bonds are created with
+        # zero stiffness and carry no load (verified on a live PFC3D 9.0 run).
+        compiled = compile_spec(_spec())
+        commands = compiled["config_patch"]["setup"]
+        cmat = next(
+            command
+            for command in commands
+            if command.startswith("contact cmat default model linearpbond")
+        )
+        self.assertIn("pb_kn ", cmat)
+        self.assertIn("pb_ks ", cmat)
+        stiffness = compiled["manifest"]["bond_stiffness"]
+        self.assertAlmostEqual(
+            stiffness["pb_kn_n_m"], 1.0e10 * math.pi * 0.002 / 2.0
+        )
+        self.assertAlmostEqual(
+            stiffness["pb_ks_n_m"], stiffness["pb_kn_n_m"] / 2.5
+        )
+        self.assertIn("%g" % stiffness["pb_kn_n_m"], cmat)
 
     def test_box_geometry_has_no_cylinder_trim(self) -> None:
         spec = _spec(

@@ -129,7 +129,14 @@ thickness/diameter ratio is outside 0.2–1.0; a ratio near 0.5 is conventional.
 ## Compiled sequence
 
 1. `model new`, domain, seed, large-strain.
-2. `contact cmat default model linearpbond ...` with the supplied parameters.
+2. `contact cmat default model linearpbond ...` with the supplied parameters,
+   including an explicit parallel-bond stiffness:
+   `pb_kn = emod * pi * r / 2` and `pb_ks = pb_kn / kratio` (E·A/L with
+   A = πr² and L = 2r). PFC3D 9.0's `method deformability` derives only the
+   linear contact stiffness; without `pb_kn`/`pb_ks` every bond is created with
+   zero stiffness, so the specimen carries no load and no bond ever breaks
+   (observed on a live PFC3D 9.0 pilot: 0 N through 9,269 bonds). The measured
+   values are recorded in `manifest.bond_stiffness`.
 3. `ball generate ... cubic box ...` (non-overlapping, fully inside the box).
 4. Cylinder only: `ball delete range cylinder ... not`.
 5. Density/damping, `model clean`.
@@ -155,10 +162,13 @@ Cubic packing is deterministic but anisotropic. It is a mechanical baseline,
 not a calibrated geological fabric. A target-porosity recipe must be a new
 versioned recipe, not an Agent-authored deviation.
 
-The Brazilian recipe is command-form validated against the PFC3D 9.0 command
-reference. It has not been executed against a real PFC3D process in this
-repository, so it is `REAL_ENV_VERIFIED=NOT_VERIFIED` until a real Run
-completes and its standardized data passes `hl_verify_data`.
+The Brazilian recipe completed a real PFC3D 9.0 Run (2026-12-07, φ50×25 mm,
+3,674 balls, 465,000 cycles, 94 frames) and its standardized delivery passed
+`hl_verify_data` with every contract check. That verifies the compiled command
+form and the capture/delivery path: `REAL_ENV_VERIFIED` for the mechanics.
+Scientific claims are still `NOT_VERIFIED` — the pilot used a rate-affected
+loading (0.1 s, strain rate 0.1/s) and the specimen did not reach bond
+failure, so it produced no BTS result.
 
 ## Error taxonomy
 
