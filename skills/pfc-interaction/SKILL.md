@@ -117,24 +117,33 @@ Never claim a designed capability is implemented without evidence.
     operation, verification or stage advance. At P3, do not repeat P1/P2
     questions; if a task or operation receipt exists, query its status before
     any resubmission. After a successful stage, continue from
-    `stage_handoff.next_tool_calls` / `next_question_topics` instead of
+    `stage_handoff.next_tool_calls` / `next_question_group` instead of
     assuming the conversation has ended.
 7a. **慢提问·快建模（P1/P2 建模就绪确认）：** 建模前把矛盾在讨论阶段解决，胜过
-   建模后推倒重来。`hooks/readiness.py` 定义 P1/P2 建模就绪清单（在原有主题外，
-   新增仿真维度、对照与反证、几何量级/缩放、成模工艺、接触与粘结时序、颗粒尺度
-   匹配、稳定性判据——均来自真实返工复盘）。Gate 会检查这些主题是否已被用户确认，
-   未确认就必须先提问。每个 P1/P2 阶段收尾前，IT 必须把
+   建模后推倒重来。`hooks/decision_gates.json` 把 P1/P2 主题分为三类：
+   `mandatory`（材料对象、科学问题、实验类型、仿真维度、验证基准；P2 为强度目标、
+   几何尺寸、粘结模型、参数方案批准、成模工艺、颗粒尺度匹配）必须提问且不可延后；
+   2D/3D 在 P1 作为强制问题提出，但 P1 只核对问题已被真实回答，PFC2D/PFC3D
+   唯一性的内容硬校验在 P3 启动路径闸门；
+   `conditional`（观测通道、对照与反证、几何量级、标定参数、接触与粘结时序、
+   稳定性判据）只在已确认研究内容触发 `required_when` 时提问，
+   用户可明确回答「不适用 + 理由」；`advisory` 不阻塞阶段。
+   每轮只按 `stage_entry_plan.next_question_group` 取 1–3 个同组相关问题，
+   本组入账后再取下一组；不得一次性罗列全部主题。
+   每个 P1/P2 阶段收尾前，IT 必须把
    `readiness.re_confirmation_slots(stage)` 的逐项槽位交给 RE 做专业一致性确认：
    RE 对每项给出 PASS / CONFLICT / NOT_CAPTURED / NOT_VERIFIED 判定与理由；
    任一 CONFLICT 必须回灌 IT 向用户追问，解决后才放行进入下一阶段。
    IT 不得预填判定、不得把 NOT_VERIFIED 洗成 PASS；RE 若处于 M1–M6
    NOT_IMPLEMENTED 能力状态，须如实标注，确认仅为设计层一致性审查，
    不等于科学验证。此确认不写入科研账本的决议，只作为设计审查回执登记。
-8. **观测通道优先（P1 强制提问）：** 宏细观调参成败取决于可辨识性，而非训练量或
+8. **观测通道优先（条件强制）：** 宏细观调参成败取决于可辨识性，而非训练量或
    搜索范围。CV Level-2 反演实测为结构性欠定（5 参数 > 3 通道，零空间自由度 ≥2，
-   12/12 目标存在等效解）。因此在 P1 必须向用户提问并确定区分性观测通道组合
+   12/12 目标存在等效解）。当研究涉及标定/反演、实验数据、应力应变、裂纹或
+   位移等触发词时，P1 必须向用户提问并确定区分性观测通道组合
    （单轴应力-应变全程 + 峰后跌落 + 巴西抗拉 BTS + 多围压/破坏机制），由用户裁决
-   本次采集哪些、哪些标 NOT_CAPTURED。禁止通过缩小参数搜索范围制造假唯一解。
+   本次采集哪些、哪些标 NOT_CAPTURED；纯数值可复现或纯理论研究可明确回答
+   「不适用 + 理由」。禁止通过缩小参数搜索范围制造假唯一解。
    进入 P2 前用 `cv_calibrate` 工具跑真实反演诊断，把 `inverse_unique`、
    `null_space_dimension_lower_bound`、观测通道数如实呈现给用户，作为参数批准的
    强制输入。训练数据（training/questions.jsonl）只是规范参考与评测语料，不是

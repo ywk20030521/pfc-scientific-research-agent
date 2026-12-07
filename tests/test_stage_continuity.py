@@ -80,6 +80,25 @@ class StageContinuityTests(unittest.TestCase):
         self.assertEqual(plan["authorization_required"], False)
         self.assertTrue(plan["idempotency_key"].startswith("RESEARCH_PLANNING->CALIBRATION_READY:"))
 
+    def test_plan_exposes_one_related_question_group(self) -> None:
+        plan = stage_policy.build_stage_entry_plan(
+            current_state="RESEARCH_PLANNING",
+            target_state="CALIBRATION_READY",
+            workflow=_workflow(
+                "RESEARCH_PLANNING",
+                objects={"calibration_plan": {"verified": True}},
+            ),
+            decisions=[],
+            root=ROOT,
+        )
+        self.assertEqual(
+            plan["next_question_group"],
+            ["强度目标", "几何尺寸"],
+        )
+        self.assertEqual(len(plan["next_question_group"]), 2)
+        self.assertIn("标定参数", plan["skipped_conditional"])
+        self.assertTrue(plan["mandatory_missing"])
+
     def test_plan_blocks_when_a_required_object_is_missing(self) -> None:
         plan = stage_policy.build_stage_entry_plan(
             current_state="CALIBRATION_READY",

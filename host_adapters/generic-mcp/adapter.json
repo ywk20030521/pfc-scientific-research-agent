@@ -22,7 +22,7 @@
     "agent": {
       "tool": "",
       "schema_profile": "agent-askuserquestion",
-      "max_questions": 4,
+      "max_questions": 3,
       "max_options": 4,
       "header_max_chars": 12,
       "options_overflow": "chat"

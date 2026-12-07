@@ -44,12 +44,18 @@ def build_context(workflow_directory: Path | None = None) -> str:
             for d in task.get("decisions", [])
             if d.get("status") == "CONFIRMED"
         ]
-        missing = readiness.missing_topics(stage, confirmed_topics)
+        evaluation = readiness.evaluate(
+            stage,
+            decisions=list(task.get("decisions") or []),
+        )
+        missing = list(evaluation["required"])
+        next_group = list(evaluation["next_question_group"])
         if canonical_state in readiness.STATE_TOPICS:
             missing = [
                 topic for topic in readiness.STATE_TOPICS[canonical_state]
                 if not any(topic in actual for actual in confirmed_topics)
             ]
+            next_group = missing[:readiness.MAX_RELATED_QUESTIONS]
         confirmed = sum(
             1 for d in task.get("decisions", []) if d.get("status") == "CONFIRMED"
         )
@@ -108,9 +114,12 @@ def build_context(workflow_directory: Path | None = None) -> str:
             "结构化选择必须调用共享 ask_user；若返回 host_handoff，必须用"
             "宿主 Agent 自己的原生结构化提问工具继续，并将真实回答通过"
             "workflow_decide 入账。绝不预置用户决策。\n"
-            "阶段状态：%s\n待决事项：%s\n"
-            "优先使用 workflow_status 返回的 stage_entry_plan；没有实质待决事项时"
-            "直接执行下一动作，不增加“是否进入下一阶段”的空泛提问。\n"
+            "阶段状态：%s\n下一组待决事项（最多 %d 个相关问题）：%s\n"
+            "全部未决项（仅用于排期，不要一次性罗列给用户）：%s\n"
+            "提问策略：强制项必须提问且不可延后；条件项只在已确认研究内容使其适用时问；"
+            "条件项确实不适用时，请用户明确回答「不适用 + 理由」。"
+            "优先使用 workflow_status 返回的 stage_entry_plan.next_question_group；"
+            "没有实质待决事项时直接执行下一动作，不增加“是否进入下一阶段”的空泛提问。\n"
             "跨会话恢复包：%s\n"
             "技术状态只能由 workflow_verify 或成功工具返回后的自动验证推进，"
             "并产生签名 transition receipt；不得手工推进 DATA_READY 及其后的状态。\n"
@@ -122,24 +131,37 @@ def build_context(workflow_directory: Path | None = None) -> str:
                ),
                "workflow_status" if data.get("canonical") is not None else driver,
                json.dumps(status, ensure_ascii=True),
-               "、".join(missing) if missing else "无；准备执行当前阶段已批准操作",
+               readiness.MAX_RELATED_QUESTIONS,
+               "、".join(next_group) if next_group else "无；准备执行当前阶段已批准操作",
+               "、".join(missing) if missing else "无",
                resume_json)
         )
 
+    p1_evaluation = readiness.evaluate("P1")
+    first_group = readiness.next_question_group(
+        "P1",
+        p1_evaluation["required"],
+    )
     return (
         "<PFC_WORKFLOW_IGNITION>\n"
         "PFC 科研智能体已加载。用户设计的人机回路工作流总枢纽是「IT 向用户提问」，"
         "不是等用户先发指令。\n"
         "在第一条回复里：\n"
-        "1. 简要说明 P1 实验规划要锁定：研究对象、科学问题与可证伪假设、"
-        "对照/验证基准、实验类型；\n"
-        "2. 立即调用共享 ask_user 工具提出 P1 的第一组决策问题（材料对象、"
-        "科学问题、验证基准、实验类型），推荐项在前；若返回 host_handoff，"
-        "必须用宿主 Agent 自己的原生结构化提问工具展示同一批问题；\n"
-        "3. 明确告知：提问本身不构成执行授权；批准参数≠批准运行。\n"
+        "1. 简要说明 P1 先锁定研究目标，再锁定验证设计；"
+        "2D/3D 引擎维度属于 P1 强制问题，必须由用户明确选择；"
+        "P1 不解析维度的唯一性，该内容硬校验在 P3 启动路径闸门；\n"
+        "2. 先调用 `workflow_create` 建立当前工作流上下文，"
+        "再立即调用共享 ask_user 提出 P1 的下一组问题（最多 %d 个相关项）：%s。"
+        "推荐项在前；若返回 host_handoff，必须用宿主 Agent 自己的原生结构化提问工具"
+        "展示同一批问题；\n"
+        "3. 本组入账后再取下一组，不得一次性把 P1 全部主题罗列给用户；"
+        "强制项不可延后，条件项只在研究内容使其适用时提问；\n"
+        "4. 明确告知：提问本身不构成执行授权；批准参数≠批准运行；"
+        "P3 的 GUI/Console 路径和会话结束时的 bridge 清理也都是强制项。\n"
         "请先通过 `workflow_create` 建立当前工作流上下文，随后每个用户回答都必须"
         "真实入账。绝不预置或臆造用户决策。\n"
         "</PFC_WORKFLOW_IGNITION>"
+        % (readiness.MAX_RELATED_QUESTIONS, "、".join(first_group))
     )
 
 

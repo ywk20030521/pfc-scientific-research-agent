@@ -304,6 +304,7 @@ class GatewaySecurityTests(unittest.TestCase):
                     "科学问题",
                     "验证基准",
                     "实验类型",
+                    "仿真维度",
                     "观测通道",
                     "对照与反证",
                     "几何量级",

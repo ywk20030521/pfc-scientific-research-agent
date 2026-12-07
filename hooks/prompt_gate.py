@@ -130,25 +130,33 @@ def build_gate_message(
 
     if current_stage == "P1":
         stage_instruction = (
-            "1. P1 只处理研究对象、科学问题与可证伪假设、验证基准、实验类型、"
-            "观测通道、对照/反证和几何量级；\n"
+            "1. P1 强制项：材料对象、科学问题、实验类型、仿真维度、验证基准；"
+            "2D/3D 必须作为 P1 强制问题提出，但 P1 只核对问题已被真实回答，"
+            "PFC2D/PFC3D 唯一性的内容硬校验在 P3 启动路径闸门；"
+            "条件项：观测通道、对照与反证、几何量级，"
+            "只在已确认研究内容使其适用时提问；\n"
+            "2. 按 stage_entry_plan.next_question_group 取下一组（最多 3 个相关项），"
+            "本组入账后再取下一组，不要一次罗列全部主题；\n"
         )
     elif current_stage == "P2":
         stage_instruction = (
-            "1. P2 只处理强度目标、几何尺寸、粘结模型、标定参数、参数方案、"
-            "成模工艺、接触时序、颗粒尺度和稳定性判据；不得重新询问已确认的 P1 主题；\n"
+            "1. P2 强制项：强度目标、几何尺寸、粘结模型、参数方案批准、成模工艺；"
+            "条件项：标定参数、接触与粘结时序、颗粒尺度匹配、稳定性判据，"
+            "只在已确认研究内容使其适用时提问；不得重新询问已确认的 P1 主题；\n"
+            "2. 按 stage_entry_plan.next_question_group 分批提问（最多 3 个相关项）；\n"
         )
     elif current_stage == "P3":
         stage_instruction = (
-            "1. P3 只处理 P3.HL启动路径、Console/GUI 连接、环境运行态和单独"
-            " OPERATION_PERMIT；不得回头重问 P1/P2；\n"
+            "1. P3 强制项：P3.HL启动路径（引擎维度 PFC2D/PFC3D 唯一，"
+            "Console 或 GUI 启动路径）、执行授权、停止授权、恢复授权；"
+            "不得回头重问 P1/P2；\n"
             "2. 如已有 task_id 或未完成操作回执，先查询任务/回执状态，"
             "不得自动重新提交；\n"
         )
     elif current_stage == "P4":
         stage_instruction = (
-            "1. P4 只处理分析范围、绘图授权、证据审查和结论范围；"
-            "不得重复要求 P1-P3 已确认决策；\n"
+            "1. P4 强制项：绘图授权，以及当前 canonical_state 要求的分析问题、"
+            "证据审查或结论范围；不得重复要求 P1-P3 已确认决策；\n"
         )
     else:
         stage_instruction = (
@@ -166,6 +174,8 @@ def build_gate_message(
         "不要把同一决策只写成普通聊天问题；\n"
         "- 使用 workflow_status 返回的 stage_entry_plan；只询问其中真正未决的"
         "科研事项，不要额外问“是否进入下一阶段”；\n"
+        "- 每屏最多 3 个彼此相关的问题；强制项先问且不可延后，"
+        "条件项只在已确认内容使其适用时问；\n"
         "- 用户批准参数不等于批准运行；只有单独确认的 OPERATION_PERMIT"
         "才能签发执行凭据；\n"
         "- 技术状态不得手工推进；产物落盘后用 workflow_verify 核验，"

@@ -72,7 +72,8 @@ Stop 闸门负责兜底 enforcement。
 `bridge_probe.py`（纯 stdlib）扫描插件根下所有 `projects/*/instances/*/instance.json`，
 把实例分为 `LIVE`（ATTACHED/READY/RUNNING）、`RESIDUAL`（STOPPED 但连接运行态文件仍在）、
 `CLEAN`（已清理）。存在 LIVE/RESIDUAL 时，闸门 block 并要求用提问工具问用户
-「是否结束本次 bridge 连接」——这是收尾的最后一个问题。
+「是否结束本次 bridge 连接并清理残留」——这是**强制收尾项**，不能默认保留，
+也不能不询问就直接结束本轮。
 
 - 答「结束」：确认实例 STOP 后执行 `headless.py instance cleanup --project <proj> --instance-id <id>`，
   只删连接运行态（`.itasca-mcp-bridge/`、nonce、instance.json、bootstrap/runtime/log），
@@ -88,8 +89,18 @@ Stop 闸门负责兜底 enforcement。
 成模工艺重叠爆炸、接触网络与粘结时序、几何量级/缩放、稳定性判据）其实都能在
 提问阶段发现。为此把"慢提问、快建模"固化为机制：
 
-- `hooks/readiness.py` 定义 P1/P2 建模就绪清单，每项带"为什么问/防什么返工"的理由。
-  Gate（`stop_guard.py`）用该清单检查主题是否已被用户确认，未确认则 block 追问。
+- `hooks/decision_gates.json` + `hooks/readiness.py` 定义 P1/P2 建模就绪清单，每项带
+  "为什么问/防什么返工"的理由，并区分强制项与条件项：
+  - `mandatory`：材料对象、科学问题、实验类型、仿真维度、验证基准；P2 为强度目标、
+    几何尺寸、粘结模型、参数方案批准、成模工艺、颗粒尺度匹配。必须提问、必须确认、
+    不可延后。2D/3D 在 P1 作为强制问题提出，但 P1 只核对问题已被真实回答；
+    PFC2D/PFC3D 唯一性的内容硬校验在 P3 启动路径闸门（从 `P3.HL启动路径`
+    的真实回答中解析）。
+  - `conditional`：观测通道、对照与反证、几何量级、标定参数、接触与粘结时序、
+    稳定性判据。只在已确认研究内容触发 `required_when` 时提问；
+    用户可明确回答"不适用 + 理由"关闭该项。
+  - Gate（`stop_guard.py`）只阻塞强制项和已触发的条件项，并按
+    `next_question_group` 返回同组 1–3 个问题；不把全部未决项一次性罗列。
 - **P1 管科学一致性**（问题/反证/通道/维度/对照/量级），**P2 管技术可行性**
   （成模工艺/接触时序/颗粒尺度/稳定性判据/参数批准）。
 - RE 逐项专业确认：`readiness.re_confirmation_slots(stage)` 生成每项确认槽位，
@@ -123,7 +134,7 @@ Stop 闸门负责兜底 enforcement。
 
 - `training/questions.jsonl` 是规范参考与评测语料，不是运行时权重；训练数据教模型"应该问什么"，闸门保证"必须问"。
 - CV 代理模型训练只提升代理域拟合，不改变结构性可辨识性（5 参数 > 3 观测通道，自由度 ≥2，12/12 等效解）。
-- 调参成败的决定因素是**观测通道设计**，靠 P1 强制提问观测通道 + P2 前 `cv_calibrate` 诊断解决，不靠训练量。
+- 调参成败的决定因素是**观测通道设计**，靠 P1 条件触发的观测通道提问 + P2 前 `cv_calibrate` 诊断解决，不靠训练量。
 
 ## 落地检查清单
 

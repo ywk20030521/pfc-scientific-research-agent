@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Split the P1/P2 readiness policy into `mandatory`, `conditional` and
+  `advisory` topics in `hooks/decision_gates.json`. Mandatory decisions
+  (material object, scientific question, experiment type, engine dimension,
+  validation baseline, and the P2 modelling set including particle-scale
+  matching) must be asked and confirmed; conditional decisions are asked only
+  when the confirmed research context triggers `required_when`, and users may
+  close them with an explicit `NOT_APPLICABLE` reason. The Stop gate and
+  `stage_entry_plan` now expose `next_question_group`, so the Agent asks one
+  related group of 1–3 questions at a time instead of dumping the full
+  checklist. P1 asks the PFC2D/PFC3D dimension as a mandatory question but only
+  checks that the topic was answered; the unique-dimension content check stays
+  in the P3 launch-path gate, so an answer such as "单轴压缩" still blocks P3.
+- P3 launch-path gating now states that 2D/3D and Console/GUI are mandatory,
+  and the bridge end-of-session gate is marked as a mandatory close-out item.
+- Raw `ask_user.questions` now pass the same card-quality validation as
+  factory/cards (title/description caps, 2–5 unique options). Host adapters are
+  clamped to the product cap of three related questions per panel.
 - Added a detached Bridge watch (`bridge_session` actions `watch_start`,
   `watch_status`, `watch_stop`). The watcher holds one resident MCP session and
   writes `metadata/bridge_watch.json`; status polling is a file read, so it no

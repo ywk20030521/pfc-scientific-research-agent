@@ -613,6 +613,70 @@ class AskUserNativePanelTests(unittest.TestCase):
                 ],
             })
 
+    def test_raw_question_is_validated_like_a_card(self) -> None:
+        with self.assertRaisesRegex(AskUserError, "标题超过20汉字"):
+            build_host_form({
+                "questions": [{
+                    "title": "这是一个超过二十个汉字的问题标题用于验证提问卡片质量约束",
+                    "prompt": "请选择",
+                    "options": [{"label": "A"}, {"label": "B"}],
+                }],
+            })
+
+    def test_raw_question_rejects_duplicate_option_labels(self) -> None:
+        with self.assertRaisesRegex(AskUserError, "unique"):
+            build_host_form({
+                "questions": [{
+                    "title": "重复选项",
+                    "prompt": "请选择",
+                    "options": [{"label": "A"}, {"label": "A"}],
+                }],
+            })
+
+    def test_host_adapter_never_exceeds_three_related_questions(self) -> None:
+        from pfc_plugin.host_questions import build_agent_question_action
+
+        questions = [
+            {
+                "title": f"Q{index}",
+                "prompt": f"Choose {index}",
+                "options": [{"label": "A"}, {"label": "B"}],
+                "multiSelect": False,
+                "stage_id": "P1",
+            }
+            for index in range(4)
+        ]
+        metadata = [
+            {"card_id": f"q{index}", "title": f"Q{index}", "stage_id": "P1"}
+            for index in range(4)
+        ]
+        action, error = build_agent_question_action(
+            questions,
+            metadata,
+            {
+                "agent": {
+                    "tool": "AskUserQuestion",
+                    "max_questions": 4,
+                    "max_options": 4,
+                }
+            },
+        )
+        self.assertIsNone(action)
+        self.assertEqual(error, "ASK_USER_TOO_MANY_QUESTIONS")
+
+    def test_three_related_raw_questions_are_allowed(self) -> None:
+        form = build_host_form({
+            "questions": [
+                {
+                    "title": f"Question {index}",
+                    "prompt": f"Choose {index}",
+                    "options": [{"label": "A"}, {"label": "B"}],
+                }
+                for index in range(3)
+            ],
+        })
+        self.assertEqual(len(form["questions"]), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

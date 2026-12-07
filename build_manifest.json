@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 708,
-  "sha256": "sha256:f049f6350f3e27c83284178473eccc5196e47aaa16b287a31989a2fc9789a9e3",
+  "sha256": "sha256:2837b3e33369f967678aeb08a8b0182b63fc0763b44d3a35537074251b9c6cc4",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -18,8 +18,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 25640,
-      "sha256": "6acfbdbc12a5e5af0f320eaca40649651917f0481a07a9f10c56b254933216d9"
+      "size_bytes": 26929,
+      "sha256": "c9f90034708ac2a372807ad1dc6af5a6539d2b2fb0881d2de93cc75606a59827"
     },
     {
       "path": "LICENSE",
@@ -103,8 +103,8 @@
     },
     {
       "path": "hooks/METHODOLOGY.md",
-      "size_bytes": 14546,
-      "sha256": "0f11e7599da2d37993d7ea125b4c2f5cda4f4e76f6009a6bac197d8c80e19108"
+      "size_bytes": 15487,
+      "sha256": "9325d8615eae520c99e1f8540fcff5e3e3fb0a70e1912ee317cc2499f09cb379"
     },
     {
       "path": "hooks/_host.py",
@@ -123,8 +123,8 @@
     },
     {
       "path": "hooks/decision_gates.json",
-      "size_bytes": 3023,
-      "sha256": "1ba45a4708505f32aaf669cae05c40542c15f8290a09f033866ae7f045dd3d0c"
+      "size_bytes": 6815,
+      "sha256": "70df88b05263cbb195d0cff2fc8d3ce8aa6449494040fa86706bcbec69883c74"
     },
     {
       "path": "hooks/deploy_host.py",
@@ -173,88 +173,88 @@
     },
     {
       "path": "hooks/prompt_gate.py",
-      "size_bytes": 8193,
-      "sha256": "e362884769df6095c8767dde624fcceeff3a312754b862af81a7837465532527"
+      "size_bytes": 9103,
+      "sha256": "875b264e7a78a822661981732a9a64ed4e435b16f61603cd446439137250b19c"
     },
     {
       "path": "hooks/readiness.py",
-      "size_bytes": 3577,
-      "sha256": "b0a670b3d97086f452e468eabdf645b9ee9d12f16b6cfe18b210a13ec7a95a6f"
+      "size_bytes": 12809,
+      "sha256": "27aaf510103061506b2b6ca3ceec7da2ad58751f05bdd95cd7dee4c121332d34"
     },
     {
       "path": "hooks/session_start.py",
-      "size_bytes": 7860,
-      "sha256": "53b37a75185510dcdb2a25898e1d3e9d11ef93b89ca93fcc5722d7b6734e419b"
+      "size_bytes": 9208,
+      "sha256": "f03395ccf9f02e512a0d247d43013e6ba2c5a97eff6592cb5aa85a4dba77a18d"
     },
     {
       "path": "hooks/stop_guard.py",
-      "size_bytes": 21648,
-      "sha256": "eb3e53c859b29d50f990e5fe31ea6a8ae0723ee1818a54ec94d4fa9d0672b85e"
+      "size_bytes": 25773,
+      "sha256": "6dd3c61823210915ee64520a24dd2ee85442c1f0f3906675f76908c3b96d5fe5"
     },
     {
       "path": "hooks/variants/deepseek-harness.rules.md",
-      "size_bytes": 3957,
-      "sha256": "4b84bf8eaef99d9b87576cb7f252467f786cb0d069baf9e196b9975140ffc7ff"
+      "size_bytes": 4269,
+      "sha256": "132fac6f1fa1ef25cba987a093f1a65d235a1326409352d20bad23bb6caf2051"
     },
     {
       "path": "hooks/variants/kimi.rules.md",
-      "size_bytes": 4223,
-      "sha256": "32e2614c4b9d82610ca6fa691e364b9aeb4578ea8efb7528ff87054141d38cb0"
+      "size_bytes": 4535,
+      "sha256": "df6c6e2a307f94aaddda71813dc630eadfff45a72b22cdb62ff4ae80a126a74b"
     },
     {
       "path": "hooks/variants/trae.rules.md",
-      "size_bytes": 3903,
-      "sha256": "a7ac92ed5024d965b5f3f5c2211a08e3866e4b68e6577015366dd74104521ca1"
+      "size_bytes": 4215,
+      "sha256": "5ba74f31af674b8db3fdc4e762c9ac357d9a688e30d6b6beafd64fd6bc7ea6c3"
     },
     {
       "path": "host_adapters/claude/adapter.json",
       "size_bytes": 2210,
-      "sha256": "a0eda453d6179292cd0e9905279c5f50fab17996e2b9d1d03481db70eecfc8ef"
+      "sha256": "0d83371f2f81e4b2fbf8a2d67bbda0877293c746a2178e822056c9af7b047cbd"
     },
     {
       "path": "host_adapters/codex/adapter.json",
       "size_bytes": 2060,
-      "sha256": "9e20447d98c2f6a317d9d07f563135e366e33a189b2bdd38529a8d103a0aee11"
+      "sha256": "3f40b08f9651b4f53e17222d829cb1d550e691c1e1a646c1cb66894f03f87d31"
     },
     {
       "path": "host_adapters/cursor/adapter.json",
       "size_bytes": 2195,
-      "sha256": "1c5bd40da24b03950ecd81bbb275526d9e97531c5cc96b61e1e1f07c55b41ed3"
+      "sha256": "25d4cf17c81daebf29c1c0aeb14a0af725c733bf4dbef49781e49620540dfda0"
     },
     {
       "path": "host_adapters/deepseek-harness/adapter.json",
       "size_bytes": 2140,
-      "sha256": "e91be3f1d925591fc7d225401ba3db50a85ae681caf96b4264e0e4dced6578c1"
+      "sha256": "5824e75fcf6e1082b9762a0634d0b74bc61e619613eaee70f8e354842a100328"
     },
     {
       "path": "host_adapters/gemini/adapter.json",
       "size_bytes": 2196,
-      "sha256": "360e8beba425cf0b3e59ca1cdd207ae23b5696214fbcbf4e5530922064bb23e7"
+      "sha256": "a07fcc9a001cb890a49e926e17633465ce0b39a4f019b486d3f54d72b8d0d498"
     },
     {
       "path": "host_adapters/generic-mcp/adapter.json",
       "size_bytes": 1953,
-      "sha256": "9c2f740684d437758588a8ae53c26b850cdd226addfdfb9e3fef7f797d1ba7d3"
+      "sha256": "c96ac26e518ba4a93d78c632f7894c7055eef4f755cb0cae622102fce1766eb8"
     },
     {
       "path": "host_adapters/kimi/adapter.json",
       "size_bytes": 2142,
-      "sha256": "2d68466e4b81ff80f65d2f8bb07f7934d42f117f48f054fb5d64bdb870fb5a2e"
+      "sha256": "fd66aaff13077d360ff0beabdebf4af52ef9ae00102e8978f60d04ffa608cd30"
     },
     {
       "path": "host_adapters/trae/adapter.json",
       "size_bytes": 2124,
-      "sha256": "58819bc7193c0b0e09abaadec4e949f2c3a61e9e634349ec45b4bcacfb4b81bb"
+      "sha256": "3545ca132222878b387c77ceb710436909c2101577923c38d1ace868627ff6d4"
     },
     {
       "path": "host_adapters/workbuddy/adapter.json",
       "size_bytes": 2270,
-      "sha256": "475ac1b0585412f3f92ef70e2fff86fa353c5cce5049ff731b36fcc96b17b28b"
+      "sha256": "11a7d1f3335ea64bd2c843188495ebf3c0cc945735017bc12deb00400c27913b"
     },
     {
       "path": "host_adapters/zcode/adapter.json",
       "size_bytes": 2193,
-      "sha256": "20cb9489d5ec2594e494d1d0f3a5a41aa18f8895df034ec43308bd0f39d7c816"
+      "sha256": "c58427d76d75e137a1fe1d9ceaccc7ed89b5fd67a6dd8c0ebdad1e0ecb300828"
     },
     {
       "path": "install.ps1",
@@ -393,8 +393,8 @@
     },
     {
       "path": "scripts/pfc_gateway.py",
-      "size_bytes": 99817,
-      "sha256": "242921a1772bf572f67eb916f0453313eeec02fc4eb2bffdcfb08056eaa2ab61"
+      "size_bytes": 100195,
+      "sha256": "fd89240e4364f77dcb0c6179db1256518bc04dd4e189b9d2fb297b266fe6a77e"
     },
     {
       "path": "scripts/pfc_plugin/__init__.py",
@@ -403,8 +403,8 @@
     },
     {
       "path": "scripts/pfc_plugin/ask_user.py",
-      "size_bytes": 24890,
-      "sha256": "3fcddfe130a02c9e96b130516fcca8d7dc3a1531b2247b236dab9a4fc89e4406"
+      "size_bytes": 26548,
+      "sha256": "a67da5e448811e479240ce92ed1d97a330a28115f16d80c45b0ddcd98e95fa06"
     },
     {
       "path": "scripts/pfc_plugin/compatibility.py",
@@ -428,8 +428,8 @@
     },
     {
       "path": "scripts/pfc_plugin/host_questions.py",
-      "size_bytes": 8693,
-      "sha256": "7f9951adbf4a3d4ef4bfd85d0c7ee15a135034d71fdbfe37d01f7480822d0601"
+      "size_bytes": 9108,
+      "sha256": "55fa7fc76ae0508f6c9b8ddfcec9b407679359a0adf0bb7202be9af967b5f6a7"
     },
     {
       "path": "scripts/pfc_plugin/install_manifest.py",
@@ -453,8 +453,8 @@
     },
     {
       "path": "scripts/pfc_plugin/stage_policy.py",
-      "size_bytes": 15153,
-      "sha256": "ef93481ed9c00a06ef43b167d8a51c9c8c605a5e42d4b35bb6eb34eba8e926e6"
+      "size_bytes": 17705,
+      "sha256": "ac060c898268420881b16bbe40d722d35bd10dbdb0aed5ccaa9689b918ea961e"
     },
     {
       "path": "scripts/pfc_plugin/verification_service.py",
@@ -1238,8 +1238,8 @@
     },
     {
       "path": "skills/pfc-interaction/SKILL.md",
-      "size_bytes": 14762,
-      "sha256": "f2d67615eb4be16d4abfbbc4f1168cd685b98244599dbc547a3d16e82d87534a"
+      "size_bytes": 15472,
+      "sha256": "b0bb61092e116f8b284e66e9f1e2aeb00e7bf345c7bea3d0180cd1b3725de7ed"
     },
     {
       "path": "skills/pfc-interaction/assets/card_standard_v1.html",
@@ -1303,13 +1303,13 @@
     },
     {
       "path": "skills/pfc-interaction/references/specs/03_人机协作与决策协议规范.md",
-      "size_bytes": 17454,
-      "sha256": "2b7064e7977dae5fce224130d164a045c1ebc0843337795c37300936cfaa3042"
+      "size_bytes": 18883,
+      "sha256": "3e65514f0c5ef77fde4beedc7cc79fa8fb14394e9ba46897bc876f0b4d1293f1"
     },
     {
       "path": "skills/pfc-interaction/references/specs/04_提问卡片强制设计规范_V2.md",
-      "size_bytes": 14696,
-      "sha256": "deeb8f9752a51f76093c5e8f28bccea46c1332d45fa91f9af70ba6fab21a7f28"
+      "size_bytes": 14807,
+      "sha256": "00a591c0b604efcae358d65c3cf783314274e459588cfb82063727ad10a333ce"
     },
     {
       "path": "skills/pfc-interaction/references/specs/05_交互边界与提问触发规范.md",

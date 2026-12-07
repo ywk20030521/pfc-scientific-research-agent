@@ -17,6 +17,10 @@ ROOT = Path(__file__).resolve().parents[2]
 ADAPTERS_ROOT = ROOT / "host_adapters"
 STANDARD_ELICITATION_KEYS = ("elicitation",)
 TRANSPORTS = ("mcp-elicitation", "agent-handoff", "chat")
+# Product policy: one panel carries at most three RELATED decisions. Host
+# adapters may advertise a larger native limit, but the plugin never exceeds
+# this cap because unrelated decisions must not be bundled.
+MAX_RELATED_QUESTIONS = 3
 
 
 def _text(value: Any) -> str:
@@ -70,7 +74,10 @@ def load_question_profiles(root: str | Path | None = None) -> dict[str, dict[str
                 "schema_profile": _text(
                     agent.get("schema_profile") or "agent-askuserquestion"
                 ),
-                "max_questions": int(agent.get("max_questions") or 4),
+                "max_questions": min(
+                    MAX_RELATED_QUESTIONS,
+                    int(agent.get("max_questions") or MAX_RELATED_QUESTIONS),
+                ),
                 "max_options": int(agent.get("max_options") or 4),
                 "header_max_chars": int(agent.get("header_max_chars") or 12),
                 "options_overflow": _text(agent.get("options_overflow") or "chat"),
@@ -204,7 +211,10 @@ def build_agent_question_action(
     tool = _text(agent.get("tool"))
     if not tool:
         return None, "ASK_USER_HOST_UNSUPPORTED"
-    max_questions = int(agent.get("max_questions") or 4)
+    max_questions = min(
+        MAX_RELATED_QUESTIONS,
+        int(agent.get("max_questions") or MAX_RELATED_QUESTIONS),
+    )
     max_options = int(agent.get("max_options") or 4)
     header_limit = int(agent.get("header_max_chars") or 12)
     if len(questions) > max_questions:

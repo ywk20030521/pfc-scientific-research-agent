@@ -57,19 +57,90 @@ def _missing_stage_topics(
     confirmed_topics: set[str],
     canonical_state: str | None = None,
 ) -> list[str]:
-    """Compute missing required topics for a stage.
+    """Compute missing mandatory + applicable conditional topics.
 
-    P1/P2 delegate to the readiness checklist (multi-token match); P3/P4 use
-    the simple substring match on STAGE_GATE_TOPICS. This keeps one source of
-    truth for the 'ask slow' checklist while preserving existing behavior.
+    P1/P2 delegate to the shared readiness policy (multi-token match, mandatory
+    vs conditional); P3/P4 use the simple substring match on
+    STAGE_GATE_TOPICS. This keeps one source of truth for the 'ask slow'
+    checklist while preserving existing behavior.
     """
     if canonical_state in STATE_GATE_TOPICS:
         required = STATE_GATE_TOPICS[canonical_state]
         return [t for t in required if not any(t in ct for ct in confirmed_topics)]
     if stage in readiness.STAGE_READINESS:
-        return readiness.missing_topics(stage, list(confirmed_topics))
+        return readiness.evaluate(
+            stage,
+            list(confirmed_topics),
+        )["required"]
     required = STAGE_GATE_TOPICS.get(stage, [])
     return [t for t in required if not any(t in ct for ct in confirmed_topics)]
+
+
+def _decision_records(task: dict) -> list[dict]:
+    """Confirmed decisions with their real answer text, for applicability."""
+    records: list[dict] = []
+    for decision in task.get("decisions", []):
+        if str(decision.get("status") or "") != "CONFIRMED":
+            continue
+        response = decision.get("user_response")
+        if isinstance(response, dict):
+            content = str(response.get("content") or "")
+        else:
+            content = str(response or "")
+        records.append({
+            "topic": str(decision.get("topic") or ""),
+            "content": content,
+        })
+    return records
+
+
+def _stage_evaluation(
+    task: dict,
+    stage: str,
+    canonical_state: str | None = None,
+) -> dict:
+    """Return the full mandatory/conditional evaluation for the current gate."""
+    if canonical_state in STATE_GATE_TOPICS:
+        required = STATE_GATE_TOPICS[canonical_state]
+        missing = [
+            topic for topic in required
+            if not any(
+                topic in str(decision.get("topic") or "")
+                for decision in task.get("decisions", [])
+                if decision.get("status") == "CONFIRMED"
+            )
+        ]
+        return {
+            "required": missing,
+            "mandatory_missing": missing,
+            "conditional_missing": [],
+            "next_question_group": missing[:readiness.MAX_RELATED_QUESTIONS],
+            "invalid_not_applicable": [],
+            "policy": dict(readiness.POLICY),
+        }
+    if stage in readiness.STAGE_READINESS:
+        return readiness.evaluate(
+            stage,
+            decisions=_decision_records(task),
+        )
+    required = STAGE_GATE_TOPICS.get(stage, [])
+    confirmed = {
+        str(decision.get("topic") or "")
+        for decision in task.get("decisions", [])
+        if decision.get("status") == "CONFIRMED"
+    }
+    missing = [
+        topic for topic in required
+        if not any(topic in actual for actual in confirmed)
+    ]
+    return {
+        "required": missing,
+        "mandatory_missing": missing,
+        "conditional_missing": [],
+        "next_question_group": missing[:readiness.MAX_RELATED_QUESTIONS],
+        "invalid_not_applicable": [],
+        "policy": dict(readiness.POLICY),
+    }
 
 
 def _log(msg: str, *, workflow_directory: Path | None = None) -> None:
@@ -126,9 +197,18 @@ def _bridge_gate(workflow_directory: Path | None = None) -> str | None:
     if marker.get("fingerprint") == fp and marker.get("answered"):
         return None
     ids = "、".join(c["instance_id"] for c in pending)
+    close_event = readiness.MANDATORY_EVENTS.get("SESSION_CLOSE_BRIDGE") or {}
+    close_question = str(
+        close_event.get("question")
+        or "是否结束本次 bridge 连接并清理残留？"
+    )
+    close_why = str(close_event.get("why") or "")
+    close_why = ("原因：" + close_why) if close_why else "该问题不能跳过。"
     return (
         "[PFC bridge 收尾闸门] 本次建模流程留下 bridge 连接（%s）尚未处置。\n"
-        "必须用提问工具向用户提出最后一个问题：是否结束本次 bridge 连接？\n"
+        "这是强制收尾项，不能默认保留，也不能不询问就直接结束本轮。\n"
+        "必须用提问工具向用户提出最后一个问题：%s\n"
+        "%s\n"
         "- 用户答「结束」：按顺序执行三步——\n"
         "  (1) 封装最终成果：`python <skill>/scripts/headless.py delivery finalize "
         "--project <proj> --cleanup`（生成 final_delivery/delivery_manifest.json，"
@@ -141,7 +221,7 @@ def _bridge_gate(workflow_directory: Path | None = None) -> str | None:
         "- 用户答「保留」：直接写同一 marker 文件，"
         "内容 {\"fingerprint\":\"%s\",\"answered\":true,\"choice\":\"keep\"}。\n"
         "marker 仅为会话级「已询问」回执，不进科研账本；连接变化会自动使其失效。"
-        % (ids, eof_marker, fp, fp)
+        % (ids, close_question, close_why, eof_marker, fp, fp)
     )
 
 
@@ -330,7 +410,12 @@ def _decision_content(task: dict, topic: str) -> str | None:
 
 
 def _engine_dimension(content: str) -> str | None:
-    """Extract an unambiguous PFC2D/PFC3D choice from a confirmed answer."""
+    """Extract an unambiguous PFC2D/PFC3D choice from a confirmed answer.
+
+    This is the P3 hard content check. P1 asks the engine-dimension question,
+    but P1 readiness only verifies that the topic was confirmed; an answer such
+    as "单轴压缩" is therefore rejected here, not at P1.
+    """
     low = str(content).lower()
     has_2d = "pfc2d" in low or "2d" in low
     has_3d = "pfc3d" in low or "3d" in low
@@ -361,10 +446,12 @@ def _launch_path_gate(
         return None
     ask_card1 = (
         "[PFC 工作流闸门 P3] 缺少或无法解析 HL 启动路径决策。\n"
-        "必须用提问工具提出卡1「选择HL启动路径」：\n"
+        "以下两项是强制问题，不可跳过、不可由 Agent 代选：\n"
+        "- 引擎维度：PFC2D 或 PFC3D（必须唯一，不得两者都写）；\n"
+        "- 启动路径：Console 无头启动，或 GUI 手动启动。\n"
+        "必须先提出卡1「选择HL启动路径」：\n"
         "- Console 无头启动：插件自动拉起 console 并启动 bridge，选后立即启动；\n"
-        "- GUI 手动启动：你在 2D/3D GUI 输入两行语句并确认连接后再启动；\n"
-        "- 同时确认引擎维度 2D 或 3D（必须唯一，不得两者都写）。\n"
+        "- GUI 手动启动：你在 2D/3D GUI 输入两行语句并确认连接后再启动。\n"
         "用户真实回答后将 topic=%s、status=CONFIRMED 和 user_response "
         "写入当前项目的 IT 决策账本；不得预置或代替用户作答。"
         % LAUNCH_PATH_TOPIC
@@ -478,33 +565,50 @@ def compute_block(workflow_directory: Path | None = None) -> str | None:
     if launch_question is not None:
         return launch_question
 
-    confirmed_topics = {
-        str(d.get("topic", "")) for d in task.get("decisions", [])
-        if d.get("status") == "CONFIRMED"
-    }
-    missing = _missing_stage_topics(
+    evaluation = _stage_evaluation(
+        task,
         stage,
-        confirmed_topics,
         str(task.get("canonical_state") or "") or None,
     )
-
+    missing = list(evaluation.get("required") or [])
     if not missing:
         # Scientific decisions satisfied; fall through to the end-of-session
         # bridge-connection gate (the last question of a modelling flow).
         return _bridge_gate(directory)
 
+    mandatory = list(evaluation.get("mandatory_missing") or [])
+    conditional = list(evaluation.get("conditional_missing") or [])
+    invalid_na = list(evaluation.get("invalid_not_applicable") or [])
+    next_group = list(evaluation.get("next_question_group") or missing)
+    next_group = next_group[:readiness.MAX_RELATED_QUESTIONS]
     slow_note = (
-        "\n【慢提问·快建模】这些是建模就绪清单项：现在多问一轮、把矛盾在讨论阶段解决，"
-        "胜过建模后推倒重来。每项都要拿到用户真实回答或明确缺口声明（如 NOT_CAPTURED）。"
+        "\n【慢提问·快建模】现在多问一轮、把矛盾在讨论阶段解决，"
+        "胜过建模后推倒重来。每项都要拿到用户真实回答；条件项确实不适用时，"
+        "可由用户明确回答「不适用 + 理由」，但强制项不得以不适用关闭。"
         if stage in readiness.STAGE_READINESS else ""
     )
-    return (
-        "[PFC 工作流闸门 %s] 本阶段仍缺用户决策：%s。\n"
-        "在结束本轮之前，必须用提问工具向用户提出这些问题并等待其真实回答；"
-        "不得预置、推断或代替用户作答。问题确认后写入当前项目的 IT 决策账本。%s\n"
-        "注意：这是工作流枢纽，不是可选项。"
-        % (stage, "、".join(missing), slow_note)
+    parts = ["[PFC 工作流闸门 %s] 本阶段仍有未决用户决策。" % stage]
+    parts.append(
+        "未决项统计：强制项 %d 个，条件项 %d 个。"
+        % (len(mandatory), len(conditional))
     )
+    if invalid_na:
+        parts.append(
+            "以下强制项被标为不适用，但强制项不能以「不适用」关闭：%s。"
+            % "、".join(invalid_na)
+        )
+    parts.append(
+        "下一组只提出 %s（最多 %d 个彼此相关的问题，按依赖排序）。"
+        % ("、".join(next_group), readiness.MAX_RELATED_QUESTIONS)
+    )
+    parts.append(
+        "在结束本轮之前，必须用提问工具提出这一组并等待真实回答；"
+        "本组入账后再从 stage_entry_plan.next_question_group 取下一组。"
+        "不得把全部未决项一次性罗列给用户，不得预置、推断或代替用户作答。"
+        "问题确认后写入当前项目的 IT 决策账本。" + slow_note
+    )
+    parts.append("注意：这是工作流枢纽，不是可选项。")
+    return "\n".join(parts)
 
 
 def main() -> int:

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .host_questions import (
+    MAX_RELATED_QUESTIONS,
     build_agent_question_action,
     resolve_host_question_transport,
 )
@@ -60,6 +61,8 @@ def _card_api():
 
 
 def _question_from_dict(item: dict[str, Any]):
+    if str(INTERACTION_ROOT) not in sys.path:
+        sys.path.insert(0, str(INTERACTION_ROOT))
     core = importlib.import_module("scripts.core")
     options = [
         core.Option(
@@ -177,37 +180,75 @@ def _normalize_questions(request: dict[str, Any]):
         for index, item in enumerate(raw):
             if not isinstance(item, dict):
                 raise AskUserError("ASK_USER_QUESTIONS_INVALID", "Question must be an object")
-            options = item.get("options")
-            if not isinstance(options, list) or len(options) < 2:
+            if not str(item.get("title") or "").strip():
                 raise AskUserError(
                     "ASK_USER_QUESTIONS_INVALID",
-                    "Every question needs at least two options",
+                    "Every question needs a short title",
                 )
+            if not str(
+                item.get("prompt") or item.get("question") or ""
+            ).strip():
+                raise AskUserError(
+                    "ASK_USER_QUESTIONS_INVALID",
+                    "Every question needs a prompt",
+                )
+            # Raw questions go through the same card-quality contract as
+            # factory/cards. Without this, a caller could bypass title,
+            # description, option-count and option-label checks.
+            card = _question_from_dict({
+                **item,
+                "id": str(item.get("id") or f"question_{index + 1}"),
+                "title": str(item.get("title") or f"Question {index + 1}"),
+                "description": str(
+                    item.get("description")
+                    or item.get("reason")
+                    or item.get("why")
+                    or "请选择本项决策"
+                ),
+                "card_type": str(item.get("card_type") or "PARAMETER"),
+            })
+            labels = [option.label for option in card.options]
+            if len(set(labels)) != len(labels):
+                raise AskUserError(
+                    "ASK_USER_QUESTIONS_INVALID",
+                    "Every option label must be unique within a question",
+                )
+            raw_descriptions = {
+                str(option.get("label") or ""): str(
+                    option.get("description") or ""
+                )
+                for option in item.get("options") or []
+                if isinstance(option, dict)
+            }
             normalized_options = []
             option_map = {}
-            for option in options:
-                if not isinstance(option, dict) or not option.get("label"):
-                    raise AskUserError(
-                        "ASK_USER_QUESTIONS_INVALID",
-                        "Every option needs a label",
-                    )
-                label = str(option["label"])
+            for option in card.options:
                 normalized_options.append({
-                    "label": label,
-                    "description": str(option.get("description") or ""),
+                    "label": option.label,
+                    "description": (
+                        option.basis
+                        or option.rationale
+                        or raw_descriptions.get(option.label, "")
+                    ),
                 })
-                option_map[label] = option.get("value", label)
+                option_map[option.label] = (
+                    option.value if option.value is not None else option.label
+                )
             questions.append({
                 "key": f"q{index}",
-                "title": str(item.get("title") or f"Question {index + 1}")[:40],
-                "prompt": str(item.get("prompt") or item.get("question") or ""),
+                "title": card.title[:40],
+                "prompt": str(
+                    item.get("prompt")
+                    or item.get("question")
+                    or card.panel_prompt()
+                ),
                 "options": normalized_options,
                 "multiSelect": bool(item.get("multiSelect", False)),
                 "stage_id": str(item.get("stage_id") or ""),
             })
             metadata.append({
                 "card_id": str(item.get("id") or f"question_{index + 1}"),
-                "title": str(item.get("title") or ""),
+                "title": card.title,
                 "stage_id": str(item.get("stage_id") or ""),
                 "option_map": option_map,
             })
@@ -263,10 +304,11 @@ def _normalize_questions(request: dict[str, Any]):
 def build_host_form(request: dict[str, Any]):
     """Build a flat MCP elicitation form schema."""
     questions, metadata = _normalize_questions(request)
-    if len(questions) > 3:
+    if len(questions) > MAX_RELATED_QUESTIONS:
         raise AskUserError(
             "ASK_USER_TOO_MANY_QUESTIONS",
-            "PFC question-card policy permits at most 3 related questions per call",
+            "PFC question-card policy permits at most %d related questions per call"
+            % MAX_RELATED_QUESTIONS,
         )
     properties: dict[str, Any] = {}
     required: list[str] = []

@@ -1358,6 +1358,9 @@ class Gateway:
             "next_question_topics": list(
                 packet.get("next_question_topics") or []
             ),
+            "next_question_group": list(
+                packet.get("next_question_group") or []
+            ),
             "operation_permit_required": packet.get(
                 "operation_permit_required"
             ),
@@ -1643,6 +1646,10 @@ class Gateway:
                     "missing information that changes the experiment",
                 ],
                 "recommended_option_first": True,
+                "max_related_questions_per_panel": 3,
+                "batching": "mandatory first, same group, 1-3 related questions",
+                "mandatory_items_cannot_defer": True,
+                "conditional_items_allow_not_applicable_with_reason": True,
             },
             "prohibited": [
                 "bypass the workflow stage",

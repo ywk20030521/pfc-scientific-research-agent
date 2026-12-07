@@ -4,8 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from pathlib import Path
 from typing import Any
+
+_HOOKS = Path(__file__).resolve().parents[2] / "hooks"
+if str(_HOOKS) not in sys.path:
+    sys.path.insert(0, str(_HOOKS))
+import readiness  # noqa: E402  shared mandatory/conditional decision policy
 
 
 STATE_ORDER = {
@@ -128,8 +134,28 @@ def load(root: str | Path | None = None) -> dict[str, Any]:
     return value
 
 
-def _readiness_map(root: str | Path | None = None) -> dict[str, Any]:
-    return load(root).get("readiness") or {}
+def question_policy(root: str | Path | None = None) -> dict[str, Any]:
+    return dict(load(root).get("question_policy") or {})
+
+
+def _confirmed_records(decisions: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Only real USER_INPUT confirmations participate in readiness."""
+    records: list[dict[str, str]] = []
+    for item in decisions:
+        if item.get("status") != "CONFIRMED":
+            continue
+        response = item.get("user_response")
+        if not isinstance(response, dict):
+            continue
+        if response.get("confirmed") is not True:
+            continue
+        if response.get("source") != "USER_INPUT":
+            continue
+        records.append({
+            "topic": str(item.get("topic") or ""),
+            "content": str(response.get("content") or ""),
+        })
+    return records
 
 
 def missing_readiness(
@@ -137,18 +163,15 @@ def missing_readiness(
     confirmed_topics: list[str],
     *,
     root: str | Path | None = None,
+    decisions: list[dict[str, Any]] | None = None,
 ) -> list[str]:
-    missing: list[str] = []
-    entries = _readiness_map(root).get(stage) or {}
-    for key, spec in entries.items():
-        tokens = spec.get("match_any") or []
-        if not any(
-            str(token) in str(topic)
-            for token in tokens
-            for topic in confirmed_topics
-        ):
-            missing.append(str(key))
-    return missing
+    """Required topics after applying mandatory/conditional policy."""
+    if decisions is not None:
+        result = readiness.evaluate(stage, decisions=decisions)
+    else:
+        result = readiness.evaluate(stage, confirmed_topics)
+    return list(result["required"])
+
 
 
 def state_topics(
@@ -180,16 +203,6 @@ def _state_machine(root: str | Path | None = None) -> dict[str, Any]:
     return value
 
 
-def _confirmed_topics(decisions: list[dict[str, Any]]) -> list[str]:
-    return [
-        str(item.get("topic") or "")
-        for item in decisions
-        if item.get("status") == "CONFIRMED"
-        and (item.get("user_response") or {}).get("confirmed") is True
-        and (item.get("user_response") or {}).get("source") == "USER_INPUT"
-    ]
-
-
 def build_stage_entry_plan(
     current_state: str,
     target_state: str,
@@ -216,17 +229,36 @@ def build_stage_entry_plan(
         if (objects.get(object_type) or {}).get("verified") is not True
     ]
     requirements = transition_requirements(target_state, root=root)
-    actual_topics = _confirmed_topics(decisions)
+    actual_records = _confirmed_records(decisions)
+    actual_topics = [record["topic"] for record in actual_records]
+    evaluation: dict[str, Any] = {
+        "required": [],
+        "mandatory_missing": [],
+        "conditional_missing": [],
+        "advisory": [],
+        "skipped_conditional": [],
+        "not_applicable": [],
+        "invalid_not_applicable": [],
+        "next_question_group": [],
+        "policy": question_policy(root),
+    }
     missing_topics: list[str] = []
-    readiness = str(requirements.get("readiness") or "")
-    if readiness:
-        missing_topics.extend(
-            missing_readiness(readiness, actual_topics, root=root)
+    readiness_stage = str(requirements.get("readiness") or "")
+    if readiness_stage:
+        evaluation = readiness.evaluate(
+            readiness_stage,
+            decisions=actual_records,
         )
+        missing_topics.extend(evaluation["required"])
     for topic in requirements.get("confirmed_topics") or []:
         if not any(str(topic) in actual for actual in actual_topics):
             missing_topics.append(str(topic))
     missing_topics = list(dict.fromkeys(missing_topics))
+    next_question_group = list(evaluation.get("next_question_group") or [])
+    if not next_question_group and missing_topics:
+        next_question_group = missing_topics[
+            : int(evaluation["policy"].get("max_related_questions_per_panel") or 3)
+        ]
 
     if missing_objects:
         status = "BLOCKED"
@@ -265,6 +297,16 @@ def build_stage_entry_plan(
         "display_stage": display_stage(target_state),
         "automatic_actions": list(STAGE_ACTIONS.get(target_state, [])),
         "required_user_decisions": missing_topics,
+        "next_question_group": next_question_group,
+        "mandatory_missing": list(evaluation.get("mandatory_missing") or []),
+        "conditional_missing": list(evaluation.get("conditional_missing") or []),
+        "advisory_topics": list(evaluation.get("advisory") or []),
+        "skipped_conditional": list(evaluation.get("skipped_conditional") or []),
+        "not_applicable_topics": list(evaluation.get("not_applicable") or []),
+        "invalid_not_applicable_topics": list(
+            evaluation.get("invalid_not_applicable") or []
+        ),
+        "question_policy": dict(evaluation.get("policy") or {}),
         "missing_objects": missing_objects,
         "missing_topics": missing_topics,
         "missing_receipts": [],
@@ -363,8 +405,12 @@ def build_resume_packet(
         elif plan["status"] == "NEEDS_USER":
             next_action = "workflow_decide"
             resume_status = "NEEDS_USER"
-            next_topics = list(plan["required_user_decisions"])
+            next_topics = list(
+                plan.get("next_question_group")
+                or plan["required_user_decisions"]
+            )
             must_not.append("repeat_confirmed_p1_or_p2_topics")
+            must_not.append("ask_more_than_three_unrelated_questions_per_panel")
         else:
             next_action = "workflow_bind"
             resume_status = "BLOCKED"
@@ -445,6 +491,21 @@ def build_resume_packet(
             and not pending_operations
         ),
         "next_question_topics": next_topics,
+        "remaining_question_topics": (
+            list(plan.get("required_user_decisions") or [])
+            if plan is not None
+            else []
+        ),
+        "next_question_group": (
+            list(plan.get("next_question_group") or [])
+            if plan is not None
+            else []
+        ),
+        "question_policy": (
+            dict(plan.get("question_policy") or {})
+            if plan is not None
+            else question_policy(root)
+        ),
         "open_interactions": open_interactions,
         "pending_operation_receipts": [
             {
