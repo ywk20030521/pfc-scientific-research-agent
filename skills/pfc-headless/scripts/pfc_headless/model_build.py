@@ -429,13 +429,21 @@ def _commands(
         "model large-strain on",
     ]
     if contact["type"] == "linearpbond":
+        # `method deformability` only derives the LINEAR contact stiffness.
+        # PFC3D 9.0 then creates bonds with pb_kn = pb_ks = 0, so the specimen
+        # carries no load and no bond ever breaks.  Set the parallel-bond
+        # stiffness explicitly from E*A/L with A = pi*r^2 and L = 2r.
+        bond_kn = contact["emod_pa"] * math.pi * br / 2.0
+        bond_ks = bond_kn / contact["kratio"]
         commands.append(
             "contact cmat default model linearpbond method deformability "
-            "emod %g kratio %g property pb_ten %g pb_coh %g pb_fa %g fric %g "
-            "dp_nratio 0.7"
+            "emod %g kratio %g property pb_kn %g pb_ks %g pb_ten %g pb_coh %g "
+            "pb_fa %g fric %g dp_nratio 0.7"
             % (
                 contact["emod_pa"],
                 contact["kratio"],
+                bond_kn,
+                bond_ks,
                 contact["pb_tensile_pa"],
                 contact["pb_cohesion_pa"],
                 contact["pb_friction_deg"],
@@ -621,6 +629,14 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
     commands = _commands(
         geometry, particles, contact, loading, solve, seed, recipe_id
     )
+    bond_stiffness = None
+    if contact["type"] == "linearpbond":
+        bond_kn = contact["emod_pa"] * math.pi * ball_radius / 2.0
+        bond_stiffness = {
+            "pb_kn_n_m": bond_kn,
+            "pb_ks_n_m": bond_kn / contact["kratio"],
+            "basis": "E*A/L with A=pi*r^2 and L=2*r",
+        }
     commands_sha = _canonical_sha256(commands)
     spec_sha = _canonical_sha256(spec)
     estimated_balls = int(geometry["box_count"])
@@ -723,6 +739,7 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
         },
         "particles": particles,
         "contact_model": contact,
+        "bond_stiffness": bond_stiffness,
         "loading": loading,
         "sampling": sampling,
         "seed": seed,

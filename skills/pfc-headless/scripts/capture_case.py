@@ -397,7 +397,15 @@ def init_python_capture(
 
 
 def _init_python_capture_fish_globals() -> None:
-    """Define the counters the fracture observer and result record expect."""
+    """Define the counters the fracture observer and result record expect.
+
+    The Python capture path installs no FISH frame writer, but the fracture
+    observer's bond-break callback still calls two FISH helpers.  A FISH call
+    to a not-yet-defined symbol aborts compilation with "You cannot create a
+    new symbol except as part of a direct assignment", which failed every
+    Python-captured Run with fracture_observer=true in PFC3D 9.0.  Define the
+    helpers (and the dimension flag they read) in this path too.
+    """
     run_command(
         """
 fish define _pfc_python_capture_globals
@@ -409,11 +417,35 @@ fish define _pfc_python_capture_globals
   global _pfc_live_capture_last_cycle = -1
   global _pfc_live_capture_last_time = -1.0
   global _pfc_live_capture_calls = 0
+  global _pfc_live_capture_3d = false
+end
+
+fish define _pfc_live_capture_endpoint_ball_id(piece)
+  if type.pointer(piece) = 'ball' then
+    _pfc_live_capture_endpoint_ball_id = ball.id(piece)
+  else
+    _pfc_live_capture_endpoint_ball_id = -1
+  endif
+end
+
+fish define _pfc_live_capture_z(v)
+  if _pfc_live_capture_3d = true then
+    _pfc_live_capture_z = comp.z(v)
+  else
+    _pfc_live_capture_z = 0.0
+  endif
+end
+
+fish define _pfc_live_capture_frame
+  ; The Python capture engine writes frames from the host, so the bond-break
+  ; callback's event branch is a no-op here.  The symbol must still exist:
+  ; a FISH call to an undefined name fails compilation.
 end
 """,
         label="install_python_capture_globals",
     )
     itasca.fish.call_function("_pfc_python_capture_globals")
+    itasca.fish.set("_pfc_live_capture_3d", int(itasca.dim()) == 3)
 
 
 def capture_python_frame_if_due() -> None:
@@ -908,6 +940,41 @@ def publish_fractures_final(run_dir: Path) -> int:
     return len(rows)
 
 
+def _reject_infeasible_time_target(
+    result: dict[str, Any],
+    *,
+    advanced: int,
+    initial: float,
+    target: float,
+    max_cycles: int,
+    max_segments: int,
+) -> None:
+    """Fail fast when the measured timestep cannot reach a ``model solve time``.
+
+    A 5 cm PFC3D disc runs at ~2e-7 s per cycle, so a 20 s mechanical target
+    needs ~1e8 cycles.  The cycle budget is finite, and waiting out the whole
+    budget before reporting that only wastes hours.  Measuring the real
+    timestep from the first segment makes the failure immediate and quantified.
+    """
+    elapsed = float(itasca.mech_age()) - float(initial)
+    if advanced <= 0 or elapsed <= 0:
+        return
+    remaining = float(target) - float(itasca.mech_age())
+    if remaining <= 0:
+        return
+    timestep = elapsed / advanced
+    projected_segments = int(math.ceil(remaining / timestep / max_cycles))
+    if result["segments"] + projected_segments <= max_segments:
+        return
+    raise RuntimeError(
+        "SEGMENTED_SOLVE_TARGET_INFEASIBLE: timestep=%.3e s, "
+        "remaining_mechanical_time=%.6g s needs ~%d more segments of %d cycles, "
+        "budget=%d segments. Lower the solve duration or raise "
+        "solve_segment_cycles/solve_max_segments."
+        % (timestep, remaining, projected_segments, max_cycles, max_segments)
+    )
+
+
 def solve_segmented(
     config: dict[str, Any],
     started: float,
@@ -1020,6 +1087,15 @@ def solve_segmented(
             if on_segment is not None:
                 on_segment(result)
             time.sleep(0.0)
+            if result["segments"] == 1:
+                _reject_infeasible_time_target(
+                    result,
+                    advanced=advanced,
+                    initial=initial,
+                    target=target,
+                    max_cycles=max_cycles,
+                    max_segments=max_segments,
+                )
     else:
         result["mode"] = "cycles"
         requested_cycles = int(cycles_match.group(1))
