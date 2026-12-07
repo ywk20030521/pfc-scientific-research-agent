@@ -315,48 +315,62 @@ _PY_CAPTURE_STATE: dict[str, Any] = {}
 def adjust_platens_to_ball_extents(config: dict[str, Any]) -> dict[str, Any]:
     """Place top/bottom platens on the actual particle envelope.
 
-    A cubic packing can end below the nominal box height by up to one ball
-    diameter.  Leaving the platen at the nominal height creates the BUG-005
+    A cubic packing can end below the nominal box boundary by up to one ball
+    diameter.  Leaving a platen at the nominal position creates the BUG-005
     gap (zero load).  This deterministic post-build step uses ballarray and
     then re-applies the loading velocity so the requested strain remains
-    defined on the actual specimen height.
+    defined on the actual specimen length.  The load axis comes from the case
+    config, so axial (z) and diametral (x/y) recipes share one implementation.
     """
     positions = itasca.ballarray.pos()
     radii = _values(itasca.ballarray.radius())
     if not radii:
         raise RuntimeError("MODEL_BUILD_EMPTY: no balls to place platens against")
-    z_values = [_xyz(position)[2] for position in positions]
-    bottom = min(z - radius for z, radius in zip(z_values, radii))
-    top = max(z + radius for z, radius in zip(z_values, radii))
+    axis = str(config.get("load_axis") or "z").lower()
+    if axis not in AXIS_INDEX:
+        raise RuntimeError(f"load_axis must be x, y or z, got {axis!r}")
+    k = AXIS_INDEX[axis]
+    axis_values = [_xyz(position)[k] for position in positions]
+    bottom = min(value - radius for value, radius in zip(axis_values, radii))
+    top = max(value + radius for value, radius in zip(axis_values, radii))
     if top <= bottom:
-        raise RuntimeError("MODEL_BUILD_PLATEN_INVALID: non-positive specimen height")
+        raise RuntimeError("MODEL_BUILD_PLATEN_INVALID: non-positive specimen length")
 
     for name, target in (("bottom", bottom), ("top", top)):
         wall = itasca.wall.find(name)
         if wall is None:
             raise RuntimeError(f"MODEL_BUILD_WALL_MISSING: wall named {name!r}")
         position = _xyz(wall.pos())
-        wall.set_pos([position[0], position[1], target])
+        position[k] = target
+        wall.set_pos(position)
 
     loading = config.get("build_loading") or {}
     strain = loading.get("target_strain")
     duration = loading.get("duration_s")
+    velocity = None
     if strain is not None and duration:
         velocity = float(strain) * (top - bottom) / float(duration)
         run_command(
-            f"wall attribute velocity-z -{velocity:g} range name 'top'",
+            f"wall attribute velocity-{axis} -{velocity:g} range name 'top'",
             label="build_reapply_loading_velocity",
         )
-    return {
-        "bottom_z": bottom,
-        "top_z": top,
-        "actual_height_m": top - bottom,
-        "loading_velocity_m_s": (
-            float(strain) * (top - bottom) / float(duration)
-            if strain is not None and duration
-            else None
-        ),
+    result = {
+        "axis": axis,
+        "bottom_position": bottom,
+        "top_position": top,
+        "actual_length_m": top - bottom,
+        "loading_velocity_m_s": velocity,
     }
+    if axis == "z":
+        # Preserve the historical keys consumed by existing reports.
+        result.update(
+            {
+                "bottom_z": bottom,
+                "top_z": top,
+                "actual_height_m": top - bottom,
+            }
+        )
+    return result
 
 
 def init_python_capture(

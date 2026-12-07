@@ -18,7 +18,7 @@
   "additionalProperties": false,
   "properties": {
     "spec_version": {"const": "1.0.0"},
-    "recipe_id": {"const": "bonded_specimen"},
+    "recipe_id": {"type": "string", "minLength": 1},
     "dimension": {"const": 3},
     "seed": {"type": "integer", "minimum": 0},
     "geometry": {

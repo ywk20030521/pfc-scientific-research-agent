@@ -17,7 +17,13 @@ A formal Run without `build_spec` is rejected with
 `parameters.allow_freeform_model=true` is a diagnostic escape hatch for a
 reviewed legacy script; it is not a normal scientific path.
 
-## Spec 1.0.0 (recipe `bonded_specimen`)
+## Spec 1.0.0 recipes
+
+`spec_version` is `1.0.0` for both recipes. `recipe_id` selects the geometry
+and loading topology. An unknown `recipe_id` fails with
+`MODEL_RECIPE_UNKNOWN` and lists the supported recipes.
+
+### `bonded_specimen`
 
 ```json
 {
@@ -63,9 +69,62 @@ reviewed legacy script; it is not a normal scientific path.
 ```
 
 `geometry.shape` may be `cylinder` (`radius_m`) or `box` (`width_m`,
-`depth_m`). The loading axis is `z` in recipe 1.0.0. The top wall velocity is
-derived from `target_strain * height_m / duration_s`; `duration_s` is the
-`model solve time` accumulated during loading.
+`depth_m`). The loading axis is `z`. The top wall velocity is derived from
+`target_strain * height_m / duration_s`; `duration_s` is the `model solve time`
+accumulated during loading.
+
+### `brazilian_disc`
+
+The disc lies in the x-y plane and its cylinder axis is z. Loading is a
+diametral line load along `x` or `y`.
+
+```json
+{
+  "spec_version": "1.0.0",
+  "recipe_id": "brazilian_disc",
+  "dimension": 3,
+  "seed": 20261207,
+  "geometry": {
+    "shape": "cylinder",
+    "radius_m": 0.025,
+    "height_m": 0.025
+  },
+  "particles": {
+    "radius_m": 0.0012,
+    "density_kg_m3": 2500.0,
+    "damping": 0.7
+  },
+  "contact_model": {
+    "type": "linearpbond",
+    "emod_pa": 1.0e10,
+    "kratio": 2.0,
+    "friction": 0.5,
+    "pb_tensile_pa": 5.0e6,
+    "pb_cohesion_pa": 1.0e7,
+    "pb_friction_deg": 30.0
+  },
+  "loading": {
+    "axis": "x",
+    "target_strain": 0.01,
+    "duration_s": 20.0
+  },
+  "solve": {
+    "settle_cycles": 1000,
+    "segment_cycles": 5000,
+    "max_segments": 200
+  },
+  "sampling": {
+    "interval_cycles": 5000,
+    "capture_contacts": false,
+    "fracture_observer": true
+  }
+}
+```
+
+`loading.axis` must be `x` or `y`. `target_strain` is the diametral strain:
+the top velocity is `target_strain * (2 * radius_m) / duration_s`, not the
+thickness-based strain used by `bonded_specimen`. The compiler warns when the
+thickness/diameter ratio is outside 0.2–1.0; a ratio near 0.5 is conventional.
 
 ## Compiled sequence
 
@@ -74,18 +133,32 @@ derived from `target_strain * height_m / duration_s`; `duration_s` is the
 3. `ball generate ... cubic box ...` (non-overlapping, fully inside the box).
 4. Cylinder only: `ball delete range cylinder ... not`.
 5. Density/damping, `model clean`.
-6. Two polygonal platens at `z=0` and `z=height_m`.
+6. Two polygonal platens:
+   - `bonded_specimen`: at `z=0` and `z=height_m`.
+   - `brazilian_disc`: at the two tangent planes `+/- radius_m` on the load
+     axis, spanning the disc thickness and the orthogonal in-plane direction.
 7. After setup, `build_adjust_walls` moves both platens onto the actual
-   particle envelope (`min(z-r)`, `max(z+r)`) and re-applies the loading
-   velocity from the measured height. This closes the cubic-packing plate gap
-   without a hand-written Python snippet.
+   particle envelope along `load_axis` (`min(p-r)`, `max(p+r)`) and re-applies
+   the loading velocity from the measured length. This closes the
+   cubic-packing plate gap without a hand-written Python snippet.
 8. `contact cmat apply`, `contact method bond gap 0.0` on ball-ball contacts.
-9. Settle cycles, bottom fixed, top velocity applied.
+9. Settle cycles, bottom fixed, top velocity applied on the load axis.
 10. `model solve time duration_s`, segmented by `solve.segment_cycles`.
+
+The compiled output records `load_axis` and `build_loading.axis`; the capture
+layer uses them to resolve platen roles and to re-apply the velocity. A
+Brazilian run therefore produces the same `top_force_magnitude` /
+`bottom_force_magnitude` channels as an axial run, and BTS is computed by the
+analysis layer as `2P/(pi*D*T)`.
 
 Cubic packing is deterministic but anisotropic. It is a mechanical baseline,
 not a calibrated geological fabric. A target-porosity recipe must be a new
 versioned recipe, not an Agent-authored deviation.
+
+The Brazilian recipe is command-form validated against the PFC3D 9.0 command
+reference. It has not been executed against a real PFC3D process in this
+repository, so it is `REAL_ENV_VERIFIED=NOT_VERIFIED` until a real Run
+completes and its standardized data passes `hl_verify_data`.
 
 ## Error taxonomy
 

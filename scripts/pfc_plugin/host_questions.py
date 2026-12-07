@@ -64,6 +64,7 @@ def load_question_profiles(root: str | Path | None = None) -> dict[str, dict[str
         profiles[host_id] = {
             "host_id": host_id,
             "version": _text(adapter.get("version")),
+            "preferred": _text(transport.get("preferred")),
             "match": match,
             "elicitation_keys": keys,
             "elicitation_profile": _text(
@@ -137,6 +138,7 @@ def resolve_host_question_transport(
     profile = detect_host_profile(client_info, loaded)
     declared = _declared_elicitation_keys(profile, loaded)
     matched = sorted(set(capability_keys) & declared)
+    agent_tool = _text((profile or {}).get("agent", {}).get("tool"))
     base = {
         "host_id": profile["host_id"] if profile else "",
         "host": {
@@ -147,6 +149,23 @@ def resolve_host_question_transport(
         "capability_keys": capability_keys,
         "profile": profile,
     }
+    preferred = _text((profile or {}).get("preferred")).lower()
+    if agent_tool and preferred in {
+        "agent-native-question",
+        "agent-native-question-or-chat",
+        "agent",
+    }:
+        # Some hosts declare elicitation but auto-reject the panel before the
+        # user sees it (Claude Code). A declared capability is not proof that
+        # the panel reached a human, so an explicit agent preference wins.
+        return {
+            **base,
+            "transport": "agent-handoff",
+            "host_tool": agent_tool,
+            "schema_profile": (profile or {})["agent"]["schema_profile"],
+            "capability": "",
+            "reason": "HOST_PREFERS_NATIVE_AGENT_QUESTION:%s" % agent_tool,
+        }
     if matched:
         return {
             **base,
@@ -158,7 +177,6 @@ def resolve_host_question_transport(
             "capability": matched[0],
             "reason": "HOST_DECLARED_ELICITATION:%s" % matched[0],
         }
-    agent_tool = _text((profile or {}).get("agent", {}).get("tool"))
     if agent_tool:
         return {
             **base,

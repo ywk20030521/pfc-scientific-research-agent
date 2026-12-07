@@ -164,6 +164,16 @@ TOPIC_MATCHERS: Dict[str, List[Dict[str, Any]]] = {
 # authorizations must always be an explicit, separate confirmation).
 AUTH_TOPIC_HINTS = ("执行授权", "停止授权", "恢复授权", "绘图授权")
 
+# The P1 gate calls the topic 仿真维度 while the P3 launch gate calls the same
+# fact 引擎维度. Treat them as one key so a user answer such as "console3D"
+# satisfies both instead of being asked twice (BUG-06).
+TOPIC_ALIASES = {
+    "仿真维度": "引擎维度",
+    "模拟维度": "引擎维度",
+    "引擎维数": "引擎维度",
+    "P3.HL启动路径": "HL启动路径",
+}
+
 
 def normalize_topic(topic: str) -> str:
     """Strip stage prefix and parenthetical suffix to get the topic key."""
@@ -171,7 +181,8 @@ def normalize_topic(topic: str) -> str:
     t = re.sub(r"^P\d+\.", "", t)          # P1. / P2. / P3. / P4.
     t = re.sub(r"[（(].*?[）)]", "", t)     # (自变量水平) etc.
     t = re.sub(r"^P\d+\.", "", t)
-    return t.strip()
+    t = TOPIC_ALIASES.get(t.strip(), t.strip())
+    return t
 
 
 def _group_matches(group: Dict[str, Any], low: str) -> bool:

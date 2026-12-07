@@ -416,15 +416,28 @@ def _agent_handoff_result(
     transport = "agent-handoff" if host_action else "chat"
     if host_action:
         tool = host_action["tool"]
-        instruction = (
-            "Your next tool call MUST be `%s` with `host_action.arguments` "
-            "verbatim. Do not rephrase the questions, reorder the options, or "
-            "ask them in prose. After the panel returns, call "
-            "`workflow_decide` with action=answer, interaction_id=`%s`, the "
-            "returned labels mapped through `metadata.option_map`, and "
-            "channel=`native_panel:%s`."
-            % (tool, interaction_id, tool)
-        )
+        if decision_pending:
+            instruction = (
+                "Your next tool call MUST be `%s` with `host_action.arguments` "
+                "verbatim. Do not rephrase the questions, reorder the options, or "
+                "ask them in prose. After the panel returns, call "
+                "`workflow_decide` with action=answer, interaction_id=`%s`, the "
+                "returned labels mapped through `metadata.option_map`, and "
+                "channel=`native_panel:%s`."
+                % (tool, interaction_id, tool)
+            )
+        else:
+            instruction = (
+                "Your next tool call MUST be `%s` with `host_action.arguments` "
+                "verbatim. Do not rephrase the questions, reorder the options, or "
+                "ask them in prose. No pending decision exists for `%s`, so first "
+                "call `workflow_decide` with action=propose (topic, question, "
+                "options, decision_kind), then call action=answer for the "
+                "returned interaction_id with the user's real labels mapped "
+                "through `metadata.option_map` and "
+                "channel=`native_panel:%s`."
+                % (tool, interaction_id, tool)
+            )
     else:
         instruction = (
             "The host exposes no structured question tool for this card set. "
@@ -448,7 +461,10 @@ def _agent_handoff_result(
                 else (
                     "ASK_USER_FALLBACK_AGENT"
                     if forced_agent
-                    else "ASK_USER_HOST_UNSUPPORTED"
+                    else (
+                        resolution.get("reason")
+                        or "ASK_USER_HOST_UNSUPPORTED"
+                    )
                 )
             ),
             "host_tool": host_action["tool"] if host_action else "",

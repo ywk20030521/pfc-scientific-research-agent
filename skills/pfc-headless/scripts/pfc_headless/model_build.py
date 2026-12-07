@@ -31,6 +31,24 @@ SPEC_VERSION = "1.0.0"
 ENGINE = "pfc3d"
 ENGINE_VERSION = "9.0"
 
+RECIPES: dict[str, dict[str, Any]] = {
+    "bonded_specimen": {
+        "version": "1.0.0",
+        "dimension": 3,
+        "axes": ("z",),
+        "description": "cylindrical/box specimen loaded along its z axis",
+    },
+    "brazilian_disc": {
+        "version": "1.0.0",
+        "dimension": 3,
+        "axes": ("x", "y"),
+        "description": (
+            "disc specimen loaded diametrically in its x-y plane; the cylinder "
+            "axis is z and the platens are tangent lines at +/- the load axis"
+        ),
+    },
+}
+
 _GEOMETRY_CYLINDER_KEYS = {"shape", "radius_m", "height_m"}
 _GEOMETRY_BOX_KEYS = {"shape", "width_m", "depth_m", "height_m"}
 _PARTICLE_KEYS = {"radius_m", "density_kg_m3", "damping"}
@@ -286,18 +304,28 @@ def _contact_model(spec: dict[str, Any]) -> dict[str, Any]:
 
 
 def _loading(
-    spec: dict[str, Any], geometry: dict[str, Any]
+    spec: dict[str, Any],
+    geometry: dict[str, Any],
+    recipe_id: str,
 ) -> dict[str, Any]:
     loading = spec["loading"]
     if not isinstance(loading, dict):
         raise ModelBuildError("MODEL_SPEC_TYPE", "loading must be an object")
     _reject_unknown("loading", loading, _LOADING_KEYS)
-    axis = loading.get("axis", "z")
-    if axis != "z":
+    recipe = RECIPES[recipe_id]
+    default_axis = "z" if recipe_id == "bonded_specimen" else "x"
+    axis = str(loading.get("axis", default_axis)).lower()
+    if axis not in recipe["axes"]:
         raise ModelBuildError(
             "MODEL_RECIPE_UNSUPPORTED_AXIS",
-            "recipe 1.0.0 builds the specimen axis along z; loading.axis must be 'z'",
-            {"axis": axis},
+            "recipe %s %s loads along %s; loading.axis must be one of %s"
+            % (
+                recipe_id,
+                recipe["version"],
+                " / ".join(recipe["axes"]),
+                ", ".join(repr(item) for item in recipe["axes"]),
+            ),
+            {"recipe_id": recipe_id, "axis": axis, "supported": list(recipe["axes"])},
         )
     target_strain = _number(
         "loading", "target_strain", loading.get("target_strain"), minimum=0
@@ -310,12 +338,18 @@ def _loading(
             "MODEL_LOADING_INVALID",
             "target_strain and duration_s must be positive",
         )
-    height = float(geometry["height_m"])
-    velocity = target_strain * height / duration
+    if recipe_id == "brazilian_disc":
+        # Diametral strain is displacement divided by the loaded diameter,
+        # not by the specimen thickness.
+        characteristic_length = 2.0 * float(geometry["radius_m"])
+    else:
+        characteristic_length = float(geometry["height_m"])
+    velocity = target_strain * characteristic_length / duration
     return {
-        "axis": "z",
+        "axis": axis,
         "target_strain": target_strain,
         "duration_s": duration,
+        "characteristic_length_m": characteristic_length,
         "top_velocity_m_s": velocity,
         "strain_rate_per_s": target_strain / duration,
     }
@@ -375,6 +409,7 @@ def _commands(
     loading: dict[str, Any],
     solve: dict[str, Any],
     seed: int,
+    recipe_id: str,
 ) -> list[str]:
     br = float(particles["radius_m"])
     height = float(geometry["height_m"])
@@ -431,27 +466,68 @@ def _commands(
             "ball attribute density %g damp %g"
             % (particles["density_kg_m3"], particles["damping"]),
             "model clean",
-            (
-                "wall generate name 'bottom' polygon %s %s %s %s make-planar"
-                % (
-                    vec(-x_half, -y_half, 0.0),
-                    vec(x_half, -y_half, 0.0),
-                    vec(x_half, y_half, 0.0),
-                    vec(-x_half, y_half, 0.0),
-                )
-            ),
-            (
-                "wall generate name 'top' polygon %s %s %s %s make-planar"
-                % (
-                    vec(-x_half, -y_half, height),
-                    vec(-x_half, y_half, height),
-                    vec(x_half, y_half, height),
-                    vec(x_half, -y_half, height),
-                )
-            ),
-            "contact cmat apply",
         ]
     )
+    if recipe_id == "brazilian_disc":
+        axis = loading["axis"]
+        if axis == "x":
+            bottom = (
+                vec(-x_half, -y_half, 0.0),
+                vec(-x_half, y_half, 0.0),
+                vec(-x_half, y_half, height),
+                vec(-x_half, -y_half, height),
+            )
+            top = (
+                vec(x_half, -y_half, 0.0),
+                vec(x_half, y_half, 0.0),
+                vec(x_half, y_half, height),
+                vec(x_half, -y_half, height),
+            )
+        else:
+            bottom = (
+                vec(-x_half, -y_half, 0.0),
+                vec(x_half, -y_half, 0.0),
+                vec(x_half, -y_half, height),
+                vec(-x_half, -y_half, height),
+            )
+            top = (
+                vec(-x_half, y_half, 0.0),
+                vec(x_half, y_half, 0.0),
+                vec(x_half, y_half, height),
+                vec(-x_half, y_half, height),
+            )
+        commands.extend(
+            [
+                "wall generate name 'bottom' polygon %s %s %s %s make-planar"
+                % bottom,
+                "wall generate name 'top' polygon %s %s %s %s make-planar"
+                % top,
+            ]
+        )
+    else:
+        commands.extend(
+            [
+                (
+                    "wall generate name 'bottom' polygon %s %s %s %s make-planar"
+                    % (
+                        vec(-x_half, -y_half, 0.0),
+                        vec(x_half, -y_half, 0.0),
+                        vec(x_half, y_half, 0.0),
+                        vec(-x_half, y_half, 0.0),
+                    )
+                ),
+                (
+                    "wall generate name 'top' polygon %s %s %s %s make-planar"
+                    % (
+                        vec(-x_half, -y_half, height),
+                        vec(-x_half, y_half, height),
+                        vec(x_half, y_half, height),
+                        vec(x_half, -y_half, height),
+                    )
+                ),
+            ]
+        )
+    commands.append("contact cmat apply")
     if contact["type"] == "linearpbond":
         commands.append(
             "contact method bond gap 0.0 range contact type 'ball-ball'"
@@ -460,8 +536,8 @@ def _commands(
         [
             "cycle %d" % solve["settle_cycles"],
             "wall attribute velocity (0,0,0) range name 'bottom'",
-            "wall attribute velocity-z -%g range name 'top'"
-            % loading["top_velocity_m_s"],
+            "wall attribute velocity-%s -%g range name 'top'"
+            % (loading["axis"], loading["top_velocity_m_s"]),
         ]
     )
     return commands
@@ -482,16 +558,21 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
             f"spec_version must be {SPEC_VERSION}",
             {"spec_version": spec.get("spec_version")},
         )
-    if spec.get("recipe_id") != RECIPE_ID:
+    recipe_id = str(spec.get("recipe_id") or "")
+    recipe = RECIPES.get(recipe_id)
+    if recipe is None:
         raise ModelBuildError(
             "MODEL_RECIPE_UNKNOWN",
-            f"recipe_id must be {RECIPE_ID}",
-            {"recipe_id": spec.get("recipe_id")},
+            "unsupported recipe_id %r; supported recipes: %s"
+            % (recipe_id, ", ".join(sorted(RECIPES))),
+            {"recipe_id": recipe_id, "supported_recipes": sorted(RECIPES)},
         )
-    if spec.get("dimension") != 3:
+    recipe_version = str(recipe["version"])
+    if spec.get("dimension") != recipe["dimension"]:
         raise ModelBuildError(
             "MODEL_RECIPE_UNSUPPORTED_DIMENSION",
-            "recipe 1.0.0 is PFC3D only; dimension must be 3",
+            "recipe %s %s is PFC3D only; dimension must be %s"
+            % (recipe_id, recipe_version, recipe["dimension"]),
             {"dimension": spec.get("dimension")},
         )
     particles_in = spec["particles"]
@@ -527,7 +608,7 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
         )
     geometry = _geometry(spec, ball_radius)
     contact = _contact_model(spec)
-    loading = _loading(spec, geometry)
+    loading = _loading(spec, geometry, recipe_id)
     solve = _solve(spec)
     sampling = _sampling(spec, solve["segment_cycles"])
     if contact["type"] != "linearpbond" and sampling["fracture_observer"]:
@@ -538,7 +619,7 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
     seed = _integer("build_spec", "seed", spec.get("seed"))
 
     commands = _commands(
-        geometry, particles, contact, loading, solve, seed
+        geometry, particles, contact, loading, solve, seed, recipe_id
     )
     commands_sha = _canonical_sha256(commands)
     spec_sha = _canonical_sha256(spec)
@@ -571,6 +652,19 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
             "top velocity > 0.5 m/s; this is likely dynamic rather than "
             "quasi-static loading"
         )
+    if recipe_id == "brazilian_disc":
+        thickness_ratio = float(geometry["height_m"]) / (
+            2.0 * float(geometry["radius_m"])
+        )
+        if not 0.2 <= thickness_ratio <= 1.0:
+            warnings.append(
+                "disc thickness/diameter ratio is %.3f; Brazilian splitting "
+                "standards commonly use about 0.5" % thickness_ratio
+            )
+        warnings.append(
+            "brazilian_disc applies a diametral line load; target_strain is "
+            "defined on the loaded diameter, not the disc thickness"
+        )
     if sampling["interval_cycles"] < solve["segment_cycles"]:
         warnings.append(
             "sampling.interval_cycles is smaller than solve.segment_cycles; "
@@ -597,8 +691,10 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
         "build_loading": {
             "target_strain": loading["target_strain"],
             "duration_s": loading["duration_s"],
+            "axis": loading["axis"],
+            "characteristic_length_m": loading["characteristic_length_m"],
         },
-        "load_axis": "z",
+        "load_axis": loading["axis"],
         "top_wall_id": None,
         "bottom_wall_id": None,
         "save": "model save 'final'",
@@ -606,13 +702,13 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
     manifest = {
         "manifest_version": "1.0.0",
         "status": "COMPILED",
-        "recipe_id": RECIPE_ID,
-        "recipe_version": RECIPE_VERSION,
+        "recipe_id": recipe_id,
+        "recipe_version": recipe_version,
         "spec_version": SPEC_VERSION,
         "engine": ENGINE,
         "engine_version": ENGINE_VERSION,
         "command_source": "itasca-pfc-9.0-command-docs",
-        "dimension": 3,
+        "dimension": recipe["dimension"],
         "spec_sha256": spec_sha,
         "commands_sha256": commands_sha,
         "command_count": len(commands),
@@ -634,8 +730,8 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
     }
     return {
         "status": "PASS",
-        "recipe_id": RECIPE_ID,
-        "recipe_version": RECIPE_VERSION,
+        "recipe_id": recipe_id,
+        "recipe_version": recipe_version,
         "spec_sha256": spec_sha,
         "commands_sha256": commands_sha,
         "config_patch": config_patch,

@@ -6,8 +6,8 @@
   "skills_root": "./skills/",
   "mcp_config": "./mcp.json",
   "question_transport": {
-    "preferred": "mcp-elicitation",
-    "fallback": "agent-native-question-or-chat",
+    "preferred": "agent-native-question",
+    "fallback": "mcp-elicitation-or-chat",
     "native_panel_opened_is_observable": true,
     "host_match": [
       "claude"

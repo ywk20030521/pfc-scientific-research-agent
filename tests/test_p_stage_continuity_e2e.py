@@ -64,6 +64,7 @@ class PStageContinuityE2ETests(unittest.TestCase):
             "task_id": "p-stage-e2e",
             "state_dir": str(self.state_dir),
             "project_id": "p1",
+            "experiment_id": "exp1",
         }
         self.gateway.workflow_create(self.base)
 
@@ -127,6 +128,63 @@ class PStageContinuityE2ETests(unittest.TestCase):
                 **self.base,
                 "object_type": object_type,
                 "object_ref": str(object_path),
+            })
+            self.assertEqual(result["status"], "PASS")
+
+    def _bind_review(self, stage: str, topics: tuple[str, ...]) -> None:
+        review = self.root / ("re_design_review_%s.json" % stage.lower())
+        review.write_text(
+            json.dumps(
+                {
+                    "schema": "pfc.re.design_review/1.0",
+                    "stage": stage,
+                    "capability_baseline": {"M1_M6": "NOT_IMPLEMENTED"},
+                    "slots": [
+                        {"topic": topic, "verdict": "PASS"} for topic in topics
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        result = self.gateway.workflow_bind({
+            **self.base,
+            "object_type": "re_design_review",
+            "object_ref": str(review),
+        })
+        self.assertEqual(result["status"], "PASS")
+
+    def _bind_execution_bundle(self) -> None:
+        models = self.project / "models"
+        parameters = self.project / "parameters"
+        configs = self.project / "configs"
+        for path in (models, parameters, configs):
+            path.mkdir(parents=True, exist_ok=True)
+        model = models / "model.json"
+        parameter_set = parameters / "parameter_set.json"
+        run_config = configs / "run_config.json"
+        model.write_text('{"model": "brazilian_disc"}\n', encoding="utf-8")
+        parameter_set.write_text('{"version": "v1"}\n', encoding="utf-8")
+        run_config.write_text(
+            json.dumps(
+                {
+                    "project_path": str(self.project),
+                    "experiment_id": "exp1",
+                    "run_id": "run1",
+                    "case_id": 0,
+                }
+            ),
+            encoding="utf-8",
+        )
+        for object_type, path in (
+            ("model", model),
+            ("parameter_set", parameter_set),
+            ("run_config", run_config),
+        ):
+            result = self.gateway.workflow_bind({
+                **self.base,
+                "object_type": object_type,
+                "object_ref": str(path),
+                "project_path": str(self.project),
             })
             self.assertEqual(result["status"], "PASS")
 
@@ -199,6 +257,7 @@ class PStageContinuityE2ETests(unittest.TestCase):
         self.assertEqual(blocked["stage_entry_plan"]["status"], "NEEDS_USER")
 
         self._confirm(P1_TOPICS, "SCIENTIFIC_APPROVAL")
+        self._bind_review("P1", P1_TOPICS)
         p1 = self.gateway.workflow_advance({
             **self.base,
             "target_state": "RESEARCH_PLANNING",
@@ -211,6 +270,7 @@ class PStageContinuityE2ETests(unittest.TestCase):
 
         self._bind_all(("calibration_plan",))
         self._confirm(P2_TOPICS, "SCIENTIFIC_APPROVAL")
+        self._bind_review("P2", P2_TOPICS)
         p2 = self.gateway.workflow_advance({
             **self.base,
             "target_state": "CALIBRATION_READY",
@@ -221,7 +281,7 @@ class PStageContinuityE2ETests(unittest.TestCase):
             "CALIBRATION_READY",
         )
 
-        self._bind_all(("model", "parameter_set", "run_config"))
+        self._bind_execution_bundle()
         self._confirm(("P3.HL启动路径",), "STAGE_CONTINUATION")
         p3 = self.gateway.workflow_advance({
             **self.base,
@@ -288,6 +348,7 @@ class PStageContinuityE2ETests(unittest.TestCase):
             "evidence_requirements",
         ))
         self._confirm(P1_TOPICS, "SCIENTIFIC_APPROVAL")
+        self._bind_review("P1", P1_TOPICS)
         self.assertEqual(
             self.gateway.workflow_advance({
                 **self.base,
@@ -297,6 +358,7 @@ class PStageContinuityE2ETests(unittest.TestCase):
         )
         self._bind_all(("calibration_plan",))
         self._confirm(P2_TOPICS, "SCIENTIFIC_APPROVAL")
+        self._bind_review("P2", P2_TOPICS)
         self.assertEqual(
             self.gateway.workflow_advance({
                 **self.base,
@@ -304,7 +366,7 @@ class PStageContinuityE2ETests(unittest.TestCase):
             })["status"],
             "PASS",
         )
-        self._bind_all(("model", "parameter_set", "run_config"))
+        self._bind_execution_bundle()
         self._confirm(("P3.HL启动路径",), "STAGE_CONTINUATION")
         self.assertEqual(
             self.gateway.workflow_advance({

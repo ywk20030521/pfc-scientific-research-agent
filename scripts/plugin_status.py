@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from pfc_plugin.runtime import validate_capability_registry
-from pfc_plugin.installation import discover_installation
+from pfc_plugin.installation import discover_installation, project_roots_status
 from pfc_plugin.install_manifest import verify_install_manifest
 from pfc_plugin.compatibility import check_compatibility, load_matrix
 import mcp_config
@@ -536,12 +536,14 @@ def doctor() -> dict[str, Any]:
     fact_sources = _fact_source_status()
     install_integrity = _install_integrity_status()
     version_matrix = _version_matrix_status()
+    project_roots = project_roots_status(ROOT)
     quality_checks = {
         "behavior_eval_contract": behavior_eval["status"],
         "deployment_boundary": deployment_boundary["status"],
         "fact_sources": fact_sources["status"],
         "installed_tree_integrity": install_integrity["status"],
         "version_matrix": version_matrix["status"],
+        "project_roots": project_roots["status"],
     }
     structure_pass = (
         len(capability_checks) == 5
@@ -602,6 +604,7 @@ def doctor() -> dict[str, Any]:
         "fact_sources": fact_sources,
         "install_integrity": install_integrity,
         "version_matrix": version_matrix,
+        "project_roots": project_roots,
         "registry_issues": registry_issues,
         "capability_checks": capability_checks,
         "dependencies": dependencies,

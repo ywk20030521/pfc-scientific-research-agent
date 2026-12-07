@@ -326,7 +326,7 @@ class WorkflowStore:
     @_locked_record_write
     def create(self) -> dict[str, Any]:
         if self.exists():
-            return self.status()
+            return self._adopt_experiment_id()
         now = utc_now()
         record = {
             "schema_version": WORKFLOW_SCHEMA_VERSION,
@@ -345,6 +345,50 @@ class WorkflowStore:
         self._write_record(record)
         self._append_audit("CREATE", record["state"], record["state"])
         return record
+
+    def _adopt_experiment_id(self) -> dict[str, Any]:
+        """Adopt a late experiment id only into an unset signed record.
+
+        P1/P2 often start before the experiment has a name. P3 needs a stable
+        experiment_id that the execution credential can match. Adoption is
+        explicit (the caller passes experiment_id to workflow_create), recorded
+        in history, and refused once a non-null value exists.
+        """
+        record = self.load()
+        current = record.get("experiment_id")
+        requested = self.experiment_id
+        result = self.status()
+        if requested in (None, ""):
+            return result
+        if current in (None, ""):
+            record["experiment_id"] = str(requested)
+            record["updated_at"] = utc_now()
+            record.setdefault("history", []).append(
+                {
+                    "event": "ADOPT_EXPERIMENT_ID",
+                    "experiment_id": str(requested),
+                    "at": utc_now(),
+                }
+            )
+            self._write_record(record)
+            try:
+                self._append_audit(
+                    "ADOPT_EXPERIMENT_ID",
+                    str(record.get("state") or ""),
+                    str(record.get("state") or ""),
+                    experiment_id=str(requested),
+                )
+            except OSError:
+                pass
+            result = self.status()
+            result["experiment_id_adopted"] = True
+            return result
+        if str(current) != str(requested):
+            raise ValueError(
+                "WORKFLOW_EXPERIMENT_ID_IMMUTABLE: existing=%r requested=%r"
+                % (current, requested)
+            )
+        return result
 
     def _write_record(self, record: dict[str, Any]) -> None:
         record["schema_version"] = WORKFLOW_SCHEMA_VERSION
@@ -413,6 +457,39 @@ class WorkflowStore:
             pass
         return self.status()
 
+    def _boundary_root(
+        self,
+        record: dict[str, Any],
+        *,
+        object_type: str,
+        resolved: Path | None,
+        project_path: str | None,
+    ) -> tuple[Path | None, str]:
+        """Resolve the project boundary for a bound artifact, if known."""
+        if project_path:
+            return Path(str(project_path)).expanduser().resolve(), "argument"
+        if object_type == "run_config" and resolved is not None and resolved.is_file():
+            try:
+                data = read_json(resolved)
+            except (OSError, ValueError):
+                return None, "run_config_unreadable"
+            value = str(data.get("project_path") or "")
+            if value:
+                return Path(value).expanduser().resolve(), "run_config"
+            return None, "run_config_missing_project_path"
+        binding = (record.get("objects") or {}).get("run_config")
+        if isinstance(binding, dict) and binding.get("resolved_path"):
+            path = Path(str(binding["resolved_path"]))
+            if path.is_file():
+                try:
+                    data = read_json(path)
+                except (OSError, ValueError):
+                    return None, "run_config_unreadable"
+                value = str(data.get("project_path") or "")
+                if value:
+                    return Path(value).expanduser().resolve(), "bound_run_config"
+        return None, "unresolved"
+
     @_locked_record_write
     def bind_object(
         self,
@@ -422,6 +499,7 @@ class WorkflowStore:
         version: str | int | None = None,
         content_hash: str | None = None,
         status: str | None = None,
+        project_path: str | None = None,
     ) -> dict[str, Any]:
         if not object_type or not object_ref:
             raise ValueError("object_type and object_ref are required")
@@ -454,6 +532,39 @@ class WorkflowStore:
         ):
             raise ValueError("OBJECT_HASH_INVALID: %s" % content_hash)
         entry["content_hash"] = content_hash
+
+        boundary_root, boundary_source = self._boundary_root(
+            record,
+            object_type=object_type,
+            resolved=resolved,
+            project_path=project_path,
+        )
+        boundary_verified = None
+        if object_type not in {"model", "parameter_set", "run_config"}:
+            boundary_root, boundary_source = None, "not_applicable"
+        elif boundary_root is not None:
+            if resolved is None or not resolved.is_file():
+                boundary_verified = False
+            else:
+                try:
+                    resolved.relative_to(boundary_root)
+                except ValueError as exc:
+                    raise ValueError(
+                        "OBJECT_OUTSIDE_PROJECT: %s is outside %s"
+                        % (resolved, boundary_root)
+                    ) from exc
+                boundary_verified = True
+        elif object_type in {"model", "parameter_set", "run_config"}:
+            # No project root is known yet. Record the gap instead of
+            # pretending the binding is inside the boundary; the execution
+            # bundle validator refuses to enter P3 while this is unresolved.
+            boundary_verified = False
+        entry["project_path"] = (
+            str(boundary_root) if boundary_root is not None else None
+        )
+        entry["boundary_source"] = boundary_source
+        entry["boundary_verified"] = boundary_verified
+
         same_ref = False
         if previous is not None:
             previous_ref = previous.get("resolved_path") or previous.get("object_ref")
@@ -462,6 +573,19 @@ class WorkflowStore:
                 if resolved is not None
                 else str(previous_ref) == str(entry.get("object_ref"))
             )
+        unchanged = (
+            previous is not None
+            and same_ref
+            and previous.get("version") == entry.get("version")
+            and previous.get("content_hash") == entry.get("content_hash")
+            and previous.get("status") == entry.get("status")
+            and previous.get("boundary_verified") == boundary_verified
+            and previous.get("project_path") == entry.get("project_path")
+        )
+        if unchanged:
+            # Repeated binds (notably decision_ledger after every decision)
+            # must not inflate the signed history.
+            return self.status()
         changed = previous is not None and (
             not same_ref
             or previous.get("version") != entry.get("version")
