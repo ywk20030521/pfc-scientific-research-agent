@@ -76,6 +76,14 @@ NEXT_TOOL_CALLS = {
     "REPORT_READY": ["workflow_status"],
 }
 
+# A decision cannot be requested before the object it approves exists. The
+# topic stays in readiness accounting, but it is removed from the actionable
+# next_question_group while the object is missing (BUG-09).
+TOPIC_REQUIRES_OBJECT = {
+    "参数方案批准": "calibration_plan",
+    "参数批准": "calibration_plan",
+}
+
 # Semantic resume actions must map to tools the gateway actually exposes.
 NEXT_TOOLS_BY_ACTION = {
     "workflow_bind": ["workflow_bind"],
@@ -255,7 +263,19 @@ def build_stage_entry_plan(
             missing_topics.append(str(topic))
     missing_topics = list(dict.fromkeys(missing_topics))
     next_question_group = list(evaluation.get("next_question_group") or [])
-    if not next_question_group and missing_topics:
+    if missing_objects:
+        # An approval cannot be asked before the object it approves exists.
+        # Keep the topic in the readiness report, but do not put it in the
+        # actionable question group until workflow_bind has created it.
+        dependent = {
+            topic
+            for topic in missing_topics
+            if TOPIC_REQUIRES_OBJECT.get(topic) in missing_objects
+        }
+        next_question_group = [
+            topic for topic in next_question_group if topic not in dependent
+        ]
+    if not next_question_group and missing_topics and not missing_objects:
         next_question_group = missing_topics[
             : int(evaluation["policy"].get("max_related_questions_per_panel") or 3)
         ]

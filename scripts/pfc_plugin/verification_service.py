@@ -302,6 +302,21 @@ class VerificationService:
             "EVIDENCE_REVIEW": [{"id": "re.evidence.verify", "version": "1.0.0"}],
             "REPORT_READY": [{"id": "re.report_scope.verify", "version": "1.0.0"}],
         }.get(target, [])
+        # This service has just verified the artifact for this transition.
+        # Record that result explicitly instead of storing a bare validator ID.
+        validators = [
+            {
+                **spec,
+                "status": "PASS",
+                "verification": "NOT_VERIFIED",
+                "source": "verification_service",
+                "note": (
+                    "artifact contract and hash checks passed; scientific "
+                    "interpretation remains NOT_VERIFIED"
+                ),
+            }
+            for spec in validators
+        ]
         return self.store.commit_transition(
             target,
             expected_version=int(status.get("record_version") or 0),

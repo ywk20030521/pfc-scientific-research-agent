@@ -324,6 +324,27 @@ class GatewaySecurityTests(unittest.TestCase):
                         "interaction_id": interaction_id,
                         "response": "已确认",
                     })
+                review = Path(temp) / "re_design_review_p1.json"
+                review.write_text(
+                    json.dumps(
+                        {
+                            "schema": "pfc.re.design_review/1.0",
+                            "stage": "P1",
+                            "capability_baseline": {"M1_M6": "NOT_IMPLEMENTED"},
+                            "slots": [
+                                {"topic": topic, "verdict": "PASS"}
+                                for topic in topics
+                            ],
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                bound = gateway.workflow_bind({
+                    **base,
+                    "object_type": "re_design_review",
+                    "object_ref": str(review),
+                })
+                self.assertEqual(bound["status"], "PASS", bound)
                 advanced = gateway.workflow_advance({
                     **base,
                     "target_state": "RESEARCH_PLANNING",

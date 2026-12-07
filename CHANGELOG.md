@@ -1,5 +1,62 @@
 # Changelog
 
+## 1.2.7 - 2026-12-07
+
+Fixes from the console3D Brazilian-splitting P1–P4 audit. Scientific status is
+unchanged: no real PFC run was performed, so the Brazilian recipe and all
+execution claims remain `REAL_ENV_VERIFIED=NOT_VERIFIED`.
+
+- **BUG-01 (P0)** `workflow_create` now adopts a supplied `experiment_id` into
+  an existing workflow whose value is unset, recording an
+  `ADOPT_EXPERIMENT_ID` history event. A non-null value is immutable. P3
+  credential issuance reports `EXECUTION_WORKFLOW_EXPERIMENT_UNSET` with the
+  exact adoption call instead of an opaque mismatch.
+- **BUG-02 (P0)** Added the `brazilian_disc@1.0.0` ModelBuildSpec recipe:
+  cylinder in the x-y plane, tangent platens at `+/- radius` on `x` or `y`,
+  diametral-strain velocity (`2R`, not thickness), `load_axis` propagation, and
+  axis-aware platen adjustment in `capture_case.py`. Command-form only; a real
+  PFC3D Run is still required for acceptance.
+- **BUG-03 (P0)** Installation/doctor output now reports
+  `project_roots=FAIL/PROJECT_ROOTS_UNSET` when neither the policy nor
+  `PFC_PROJECT_ROOTS` names a root. `common_installation_status` cannot return
+  PASS for formal execution in that state.
+- **BUG-04** Transition validators now execute. `workflow_advance` runs each
+  declared validator, stores `PASS/FAIL/NOT_IMPLEMENTED` plus details in the
+  receipt, and blocks on FAIL. `verification_service` records its own
+  post-verification result instead of a bare validator ID.
+- **BUG-05** P1/P2 close-out now requires a bound `re_design_review` whose
+  stage matches and whose slots contain no `CONFLICT`. Passing reviews still
+  carry `verification=NOT_VERIFIED` and the M1–M6 capability baseline.
+- **BUG-06** `dedup_check.py` maps `仿真维度`/`模拟维度`/`引擎维数` to the
+  same key as `引擎维度`, so `console3D` is not asked twice.
+- **BUG-07** The Claude adapter prefers its native agent question tool over
+  MCP elicitation, which Claude Code can auto-reject before the panel reaches
+  a user. Hosts that genuinely prefer elicitation keep that path.
+- **BUG-08** Agent handoff instructions now distinguish a pending decision
+  (answer directly) from no pending decision (propose first, then answer).
+- **BUG-09** `参数方案批准` is removed from `next_question_group` while its
+  `calibration_plan` object is missing; the plan asks `workflow_bind` first.
+- **BUG-10** `观测通道` now triggers on 巴西劈裂 / 劈裂 / 抗拉 / 峰值 /
+  峰值力.
+- **BUG-11** `recipe_id` is no longer a JSON-Schema `const`; an unknown recipe
+  reaches `MODEL_RECIPE_UNKNOWN` and lists supported recipes.
+- **BUG-12** `workflow_bind` accepts `project_path`, rejects
+  model/parameter_set/run_config outside it, and records
+  `boundary_verified=false` when no root is known. The execution-bundle
+  validator re-checks paths at P3 entry.
+- **BUG-13** Credential failures now include the expected and actual
+  experiment id, run-config hash, and object path/hash.
+- **BUG-14** `workflow_status` and `workflow_advance` default to a compact
+  workflow view (no full history or receipt decision lists); `view=full`
+  returns the previous shape.
+- **BUG-15** Re-binding an unchanged object (notably `decision_ledger`) no
+  longer writes a new signed record version.
+- **BUG-16** Verified already correct: `workflow_verify` lists every missing
+  required argument for the selected kind. No code change.
+- **BUG-17** `workflow_status`/`workflow_advance` now include
+  `state_semantics` with `operation_permit_required=true` and
+  `executable=false` at `SIMULATION_READY`.
+
 ## Unreleased
 
 - Removed the checked-in `03_analysis_viewer/` output from the visualization

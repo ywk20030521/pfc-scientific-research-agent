@@ -37,6 +37,10 @@ from pfc_plugin.execution_guard import (
     workflow_snapshot_reasons,
 )
 from pfc_plugin import stage_policy
+from pfc_plugin.transition_validators import (
+    failed as failed_transition_validators,
+    run_validators as run_transition_validators,
+)
 from pfc_plugin.verification_service import (
     TECHNICAL_STATES,
     VerificationError,
@@ -393,7 +397,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "workflow_create",
-        "description": "Create the validated research workflow for a project and write a workspace pointer so later sessions can discover it.",
+        "description": "Create the validated research workflow for a project and write a workspace pointer so later sessions can discover it. If the workflow already exists with an unset experiment_id, supplying one adopts it once; an existing non-null value is immutable.",
         "inputSchema": _object_schema(
             {
                 "state_dir": {"type": "string"},
@@ -406,12 +410,17 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "workflow_status",
-        "description": "Read workflow state and bound objects.",
+        "description": "Read workflow state and bound objects. view=compact (default) omits full history and receipt decision lists; view=full returns the signed record projection.",
         "inputSchema": _object_schema(
             {
                 "state_dir": {"type": "string"},
                 "project_id": {"type": "string"},
                 "experiment_id": {"type": ["string", "null"]},
+                "view": {
+                    "type": "string",
+                    "enum": ["compact", "full"],
+                    "default": "compact",
+                },
             },
             ["state_dir", "project_id"],
         ),
@@ -429,6 +438,7 @@ TOOLS: list[dict[str, Any]] = [
                 "version": {"type": ["string", "integer", "null"]},
                 "content_hash": {"type": ["string", "null"]},
                 "status": {"type": ["string", "null"]},
+                "project_path": {"type": ["string", "null"]},
             },
             ["state_dir", "project_id", "object_type", "object_ref"],
         ),
@@ -456,6 +466,11 @@ TOOLS: list[dict[str, Any]] = [
                 "project_id": {"type": "string"},
                 "experiment_id": {"type": ["string", "null"]},
                 "target_state": {"type": "string"},
+                "view": {
+                    "type": "string",
+                    "enum": ["compact", "full"],
+                    "default": "compact",
+                },
             },
             ["state_dir", "project_id", "target_state"],
         ),
@@ -869,6 +884,117 @@ def _trim_workflow_history(value: Any, *, depth: int = 0) -> Any:
     if isinstance(value, list):
         return [_trim_workflow_history(item, depth=depth + 1) for item in value]
     return value
+
+
+def _compact_receipt(receipt: dict[str, Any]) -> dict[str, Any]:
+    validators = []
+    for item in receipt.get("validators") or []:
+        if isinstance(item, dict):
+            validators.append(
+                {
+                    "id": item.get("id"),
+                    "version": item.get("version"),
+                    "status": item.get("status") or "NOT_RUN",
+                }
+            )
+    return {
+        "transition_id": receipt.get("transition_id"),
+        "from_state": receipt.get("from_state"),
+        "to_state": receipt.get("to_state"),
+        "created_utc": receipt.get("created_utc"),
+        "scientific_status": receipt.get("scientific_status"),
+        "validators": validators,
+        "input_object_count": len(receipt.get("input_objects") or []),
+        "decision_count": len(receipt.get("decision_refs") or []),
+    }
+
+
+def _compact_workflow(value: Any) -> Any:
+    """Return the actionable workflow view without duplicate audit prose.
+
+    The signed record is unchanged; this only removes full history, receipt
+    decision lists and object binding detail from the response. Callers that
+    need the full record pass ``view="full"``.
+    """
+    if not isinstance(value, dict):
+        return value
+    result: dict[str, Any] = {
+        key: value.get(key)
+        for key in (
+            "schema_version",
+            "project_id",
+            "experiment_id",
+            "state",
+            "record_version",
+            "created_at",
+            "updated_at",
+        )
+        if key in value
+    }
+    objects = value.get("objects")
+    if isinstance(objects, dict):
+        result["objects"] = {
+            name: {
+                key: binding.get(key)
+                for key in (
+                    "object_type",
+                    "object_ref",
+                    "version",
+                    "content_hash",
+                    "verified",
+                    "status",
+                    "boundary_verified",
+                )
+                if key in binding
+            }
+            for name, binding in objects.items()
+            if isinstance(binding, dict)
+        }
+    receipts = value.get("transition_receipts")
+    if isinstance(receipts, dict):
+        result["transition_receipts"] = {
+            key: _compact_receipt(item)
+            for key, item in receipts.items()
+            if isinstance(item, dict)
+        }
+    if isinstance(value.get("transition_receipt"), dict):
+        result["transition_receipt"] = _compact_receipt(
+            value["transition_receipt"]
+        )
+    if isinstance(value.get("assertions"), dict):
+        result["assertions"] = dict(value["assertions"])
+    bindings = value.get("assertion_bindings")
+    if isinstance(bindings, dict):
+        result["assertion_bindings"] = {
+            name: {
+                key: item.get(key)
+                for key in ("object_type", "status", "trusted")
+                if key in item
+            }
+            for name, item in bindings.items()
+            if isinstance(item, dict)
+        }
+    history = value.get("history")
+    if isinstance(history, list):
+        result["history_total"] = len(history)
+        result["history"] = history[-3:]
+    return result
+
+
+def _state_semantics(state: str) -> dict[str, Any]:
+    """Make stage names explicit; SIMULATION_READY is not runnable yet."""
+    return {
+        "state": state,
+        "display_stage": stage_policy.display_stage(state),
+        "operation_permit_required": state == "SIMULATION_READY",
+        "executable": False,
+        "note": (
+            "P3 is ready for a separate OPERATION_PERMIT; no PFC run is "
+            "authorized by this state"
+            if state == "SIMULATION_READY"
+            else "stage state only; execution requires its own permits"
+        ),
+    }
 
 
 class Gateway:
@@ -1548,9 +1674,27 @@ class Gateway:
         }
 
     def common_installation_status(self, _: dict[str, Any]) -> dict[str, Any]:
-        return discover_installation(
+        result = discover_installation(
             host=os.environ.get("PFC_INSTALL_HOST", "auto")
         )
+        try:
+            from pfc_plugin.installation import project_roots_status
+
+            result["execution_boundary"] = project_roots_status(ROOT)
+        except (ImportError, OSError, ValueError) as exc:
+            result["execution_boundary"] = {
+                "status": "FAIL",
+                "detail": "PROJECT_ROOTS_STATUS_UNAVAILABLE",
+                "error": str(exc),
+            }
+        boundary_ready = result["execution_boundary"].get("status") == "PASS"
+        result["formal_execution_ready"] = bool(
+            result.get("installed") and boundary_ready
+        )
+        if result.get("status") == "PASS" and not boundary_ready:
+            result["status"] = "FAIL"
+            result["reason"] = result["execution_boundary"].get("detail")
+        return result
 
     def common_dependency_status(self, _: dict[str, Any]) -> dict[str, Any]:
         return _run_script(
@@ -1845,9 +1989,14 @@ class Gateway:
             }
         return {
             "status": "PASS",
-            "workflow": workflow,
+            "workflow": (
+                workflow
+                if str(args.get("view") or "compact") == "full"
+                else _compact_workflow(workflow)
+            ),
             "stage_entry_plan": entry_plan,
             "resume_packet": resume_packet,
+            "state_semantics": _state_semantics(str(workflow.get("state") or "")),
             "stage_handoff": self._handoff_from_packet(
                 workflow,
                 resume_packet,
@@ -1863,6 +2012,7 @@ class Gateway:
                 version=args.get("version"),
                 content_hash=args.get("content_hash"),
                 status=args.get("status"),
+                project_path=args.get("project_path"),
             ),
         }
 
@@ -1967,25 +2117,45 @@ class Gateway:
             for item in decisions
             if item.get("status") == "CONFIRMED"
         ]
+        validator_specs = list(
+            (
+                (store.definition.get("transitions") or {})
+                .get(str(workflow["state"]), {})
+                .get(target, {})
+                .get("validators")
+                or []
+            )
+        )
+        validator_results = run_transition_validators(
+            validator_specs,
+            record=store.load(),
+            state_dir=args["state_dir"],
+        )
+        failed = failed_transition_validators(validator_results)
+        if failed:
+            return {
+                "status": "FAIL",
+                "error": "WORKFLOW_VALIDATOR_FAILED:%s" % failed[0]["id"],
+                "validator_results": validator_results,
+                "stage_entry_plan": plan,
+            }
         result = store.commit_transition(
             target,
             expected_version=int(workflow.get("record_version") or 0),
             decision_refs=decision_refs,
             idempotency_key=plan["idempotency_key"],
-            validators=list(
-                (
-                    (store.definition.get("transitions") or {})
-                    .get(str(workflow["state"]), {})
-                    .get(target, {})
-                    .get("validators")
-                    or []
-                )
-            ),
+            validators=validator_results,
         )
         return {
             "status": "PASS",
-            "workflow": result,
+            "workflow": (
+                result
+                if str(args.get("view") or "compact") == "full"
+                else _compact_workflow(result)
+            ),
+            "validator_results": validator_results,
             "stage_entry_plan": plan,
+            "state_semantics": _state_semantics(target),
             "stage_handoff": self._stage_handoff(args),
         }
 

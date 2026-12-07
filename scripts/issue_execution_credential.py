@@ -148,11 +148,32 @@ def issue(
             % workflow_record.get("state")
         )
     if str(workflow_record.get("project_id") or "") != str(auth.get("project_id") or ""):
-        raise ValueError("EXECUTION_WORKFLOW_PROJECT_MISMATCH")
-    if str(workflow_record.get("experiment_id") or "") != str(
-        auth.get("experiment_id") or ""
-    ):
-        raise ValueError("EXECUTION_WORKFLOW_EXPERIMENT_MISMATCH")
+        raise ValueError(
+            "EXECUTION_WORKFLOW_PROJECT_MISMATCH: workflow=%r authorization=%r"
+            % (
+                workflow_record.get("project_id"),
+                auth.get("project_id"),
+            )
+        )
+    workflow_experiment = str(workflow_record.get("experiment_id") or "")
+    authorized_experiment = str(auth.get("experiment_id") or "")
+    if not workflow_experiment:
+        hint = (
+            repr(authorized_experiment)
+            if authorized_experiment
+            else "<the P3 experiment_id>"
+        )
+        raise ValueError(
+            "EXECUTION_WORKFLOW_EXPERIMENT_UNSET: the signed workflow has no "
+            "experiment_id; call workflow_create with experiment_id=%s to "
+            "adopt it before issuing a credential" % hint
+        )
+    if workflow_experiment != authorized_experiment:
+        raise ValueError(
+            "EXECUTION_WORKFLOW_EXPERIMENT_MISMATCH: workflow=%r "
+            "authorization=%r"
+            % (workflow_experiment, authorized_experiment)
+        )
     ledger_binding = (workflow_record.get("objects") or {}).get("decision_ledger")
     if not ledger_binding:
         raise ValueError("EXECUTION_DECISION_LEDGER_NOT_BOUND")
@@ -202,7 +223,13 @@ def issue(
         if _sha256(bound_file) != str(auth.get(hash_key) or ""):
             raise ValueError(f"EXECUTION_{label}_FILE_HASH_STALE")
     if _canonical_hash(run_config) != str(auth.get("run_config_hash") or ""):
-        raise ValueError("EXECUTION_RUN_CONFIG_MISMATCH")
+        raise ValueError(
+            "EXECUTION_RUN_CONFIG_MISMATCH: provided=%r authorized=%r"
+            % (
+                _canonical_hash(run_config),
+                auth.get("run_config_hash"),
+            )
+        )
     workflow_objects = workflow_record.get("objects") or {}
     for object_type, ref_key, hash_key in (
         ("model", "model_ref", "model_hash"),
@@ -217,7 +244,10 @@ def issue(
         except (OSError, ValueError) as exc:
             raise ValueError("EXECUTION_WORKFLOW_OBJECT_PATH_INVALID:%s" % object_type) from exc
         if bound_path != expected_path:
-            raise ValueError("EXECUTION_WORKFLOW_OBJECT_MISMATCH:%s" % object_type)
+            raise ValueError(
+                "EXECUTION_WORKFLOW_OBJECT_MISMATCH:%s workflow=%s authorized=%s"
+                % (object_type, bound_path, expected_path)
+            )
         if binding.get("content_hash") != str(auth.get(hash_key) or ""):
             raise ValueError("EXECUTION_WORKFLOW_OBJECT_HASH_STALE:%s" % object_type)
     run_config_binding = workflow_objects.get("run_config")
@@ -235,7 +265,13 @@ def issue(
     except (OSError, ValueError) as exc:
         raise ValueError("EXECUTION_WORKFLOW_RUN_CONFIG_INVALID") from exc
     if _canonical_hash(bound_run_config) != str(auth.get("run_config_hash") or ""):
-        raise ValueError("EXECUTION_WORKFLOW_RUN_CONFIG_MISMATCH")
+        raise ValueError(
+            "EXECUTION_WORKFLOW_RUN_CONFIG_MISMATCH: bound=%r authorized=%r"
+            % (
+                _canonical_hash(bound_run_config),
+                auth.get("run_config_hash"),
+            )
+        )
     transition_receipts = workflow_record.get("transition_receipts") or {}
     transition_receipt = next(
         (

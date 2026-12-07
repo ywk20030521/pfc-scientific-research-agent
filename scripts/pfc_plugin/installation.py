@@ -236,3 +236,55 @@ def matching_record(
     if installation.get("mode") == "codex_plugin" and len(matches) == 1:
         return matches[0]
     return None
+
+
+def project_roots_status(root: str | Path) -> dict[str, Any]:
+    """Report whether the standing project boundary can authorize anything.
+
+    ``project_roots: []`` is a valid deny-by-default policy, but it cannot
+    authorize a formal HL operation. Installation/doctor output must not call
+    that boundary PASS without saying that no root is configured (BUG-03).
+    """
+    root = Path(root)
+    path = root / "policies" / "execution_boundary.json"
+    try:
+        policy = _read_json(path)
+    except (OSError, ValueError) as exc:
+        return {
+            "status": "FAIL",
+            "detail": "POLICY_UNREADABLE",
+            "path": str(path),
+            "error": str(exc),
+        }
+    env_name = str(policy.get("project_root_env") or "PFC_PROJECT_ROOTS")
+    configured = [
+        str(item) for item in policy.get("project_roots") or [] if str(item).strip()
+    ]
+    env_roots = [
+        item.strip()
+        for item in os.environ.get(env_name, "").split(os.pathsep)
+        if item.strip()
+    ]
+    roots = configured + env_roots
+    if roots:
+        return {
+            "status": "PASS",
+            "detail": "PROJECT_ROOTS_CONFIGURED",
+            "env": env_name,
+            "roots": roots,
+            "source": (
+                "policy+env"
+                if configured and env_roots
+                else ("policy" if configured else "env")
+            ),
+        }
+    return {
+        "status": "FAIL",
+        "detail": "PROJECT_ROOTS_UNSET",
+        "env": env_name,
+        "roots": [],
+        "remediation": (
+            "register at least one experiment root in "
+            "policies/execution_boundary.yaml or set %s" % env_name
+        ),
+    }
