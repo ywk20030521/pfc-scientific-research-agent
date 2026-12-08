@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 541,
-  "sha256": "sha256:7deeca8f8c415b2d23e22e98bb4442cf276283622928513f54e77f36ab77f6cf",
+  "sha256": "sha256:7044e970bb78cd6032caa22958adf393f35d292c93b5efa4075c2290d5f8dc76",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -18,8 +18,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 36802,
-      "sha256": "c2ba4b3b6a98f5dcaa4f9b39746fda6a057d94a745d0ff6062bbade27a4555ac"
+      "size_bytes": 36931,
+      "sha256": "f0f2f48fdd38099394c40b368b94e40d2d167234e88e5aab936cdebe0e0b2d1c"
     },
     {
       "path": "LICENSE",
@@ -28,8 +28,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 25001,
-      "sha256": "70f5a143282db8ae50a6e1687853ed41ccd3ac5bf43130f53b7b6896734eee62"
+      "size_bytes": 25093,
+      "sha256": "296c302e62b1a64dfdac8ec165d3ff0d41bc24b3fae891b2c26475f2b5020659"
     },
     {
       "path": "SKILL.md",

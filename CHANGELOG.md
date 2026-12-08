@@ -18,6 +18,8 @@ Fixes the publication-figure side of 1.3.0: the chart set used to compose
   mismatch makes the acceptance `PARTIAL` instead of `ACCEPTED`.
 - The chart-selection card limit is documented as 4 options per question (the
   code and host limit), not 5.
+- Corrected the README version-namespace list, which had placed `CHANGELOG.md`
+  under the fixed 1.0.0 portable-tooling version.
 
 Verified on `run-brazilian-003`: the plan now reports 7 selected / 0 omitted,
 browser acceptance is PASS, and the composed figure has 7 panels with
