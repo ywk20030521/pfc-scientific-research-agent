@@ -166,6 +166,75 @@ def _client_context() -> dict[str, Any]:
         }
 
 
+def _gate_denial(
+    code: str,
+    message: str,
+    *,
+    reason: str,
+    next_action: str,
+    next_tool_calls: list[str] | None = None,
+    **extra: Any,
+) -> dict[str, Any]:
+    """A blocked operation the user must be told about, not only the Agent.
+
+    A silent gate leaves the operator with no result and no explanation.  Every
+    denial therefore carries an explicit notice the Agent has to relay.
+    """
+    payload: dict[str, Any] = {
+        "status": "FAIL",
+        "error": code,
+        "user_notice": {
+            "severity": "BLOCKED",
+            "code": code,
+            "message": message,
+            "reason": reason,
+            "next_action": next_action,
+            "must_relay_to_user": True,
+        },
+    }
+    if next_tool_calls:
+        payload["next_tool_calls"] = list(next_tool_calls)
+    payload.update(extra)
+    return payload
+
+
+_CREDENTIAL_REASONS = {
+    "EXECUTION_CREDENTIAL_REQUIRED": "未提供执行凭据文件。",
+    "EXECUTION_CREDENTIAL_UNTRUSTED": "凭据签名或结构不可信。",
+    "EXECUTION_CREDENTIAL_EXPIRED": "凭据已超过单次许可的有效期。",
+    "EXECUTION_CREDENTIAL_EXPIRY_INVALID": "凭据有效期字段无效。",
+    "EXECUTION_CREDENTIAL_REPLAYED": "该一次性凭据已被使用过。",
+    "EXECUTION_WORKFLOW_EXPERIMENT_MISMATCH": "凭据绑定的实验与工作流记录不一致。",
+}
+
+
+def _credential_notice(operation: str, denied: dict[str, Any]) -> dict[str, Any]:
+    code = str(denied.get("error") or "EXECUTION_CREDENTIAL_DENIED")
+    return {
+        "severity": "BLOCKED",
+        "code": code,
+        "message": "%s 被拒绝：执行凭据校验未通过，本次没有执行。" % operation,
+        "reason": _CREDENTIAL_REASONS.get(
+            code, "凭据与当前操作、对象哈希或工作流状态不一致（%s）。" % code
+        ),
+        "next_action": "重新申请并单独确认该操作的一次性许可，再签发新凭据重试。",
+        "must_relay_to_user": True,
+    }
+
+
+def _parse_chart_ids(content: str) -> list[str] | None:
+    """Read chart IDs from a recorded user answer (JSON array or {chart_ids})."""
+    try:
+        payload = json.loads(content)
+    except (TypeError, ValueError):
+        return None
+    if isinstance(payload, dict):
+        payload = payload.get("chart_ids")
+    if not isinstance(payload, list):
+        return None
+    return [str(item) for item in payload]
+
+
 def _object_schema(
     properties: dict[str, Any] | None = None,
     required: list[str] | None = None,
@@ -714,7 +783,12 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "sv_analyze",
-        "description": "Run scientific visualization against a verified immutable delivery.",
+        "description": (
+            "Run scientific visualization against a verified immutable delivery. "
+            "plan_only=true returns the data-supported chart recommendations and the "
+            "user-decision cards without rendering; chart_selection renders only the "
+            "charts the user confirmed."
+        ),
         "inputSchema": _object_schema(
             {
                 "state_dir": {"type": "string"},
@@ -722,6 +796,15 @@ TOOLS: list[dict[str, Any]] = [
                 "input": {"type": "string"},
                 "output": {"type": "string"},
                 "max_frames": {"type": "integer"},
+                "plan_only": {"type": "boolean"},
+                "chart_selection": {
+                    "type": "object",
+                    "description": (
+                        "{\"decision_id\": <CONFIRMED workflow decision>, "
+                        "\"chart_ids\": [...]}. The gateway rejects chart IDs that the "
+                        "recorded user answer does not contain."
+                    ),
+                },
             },
             ["state_dir", "project_id", "input", "output"],
         ),
@@ -1205,21 +1288,29 @@ class Gateway:
         except (OSError, ValueError, KeyError) as exc:
             return {"status": "FAIL", "error": str(exc)}
         if workflow.get("state") not in expected_states:
-            return {
-                "status": "FAIL",
-                "error": "WORKFLOW_STAGE_INVALID:%s" % workflow.get("state"),
-                "expected_states": sorted(expected_states),
-                "workflow": workflow,
-            }
+            state = str(workflow.get("state"))
+            return _gate_denial(
+                "WORKFLOW_STAGE_INVALID:%s" % state,
+                "%s 被工作流闸门拒绝，本次没有执行，也没有产生任何数据。" % operation,
+                reason="当前工作流状态是 %s，该操作只允许在 %s 执行。"
+                % (state, " / ".join(sorted(expected_states))),
+                next_action="先完成到达 %s 所需的前置步骤，再重试 %s。"
+                % (" / ".join(sorted(expected_states)), operation),
+                expected_states=sorted(expected_states),
+                workflow=workflow,
+            )
         pending = self._pending_receipts(
             args["state_dir"],
             str(args["project_id"]),
         )
         if pending and operation != "run.interrupt":
-            return {
-                "status": "FAIL",
-                "error": "WORKFLOW_RECONCILIATION_REQUIRED",
-                "pending_receipts": [
+            return _gate_denial(
+                "WORKFLOW_RECONCILIATION_REQUIRED",
+                "%s 被拒绝：存在未关闭的操作回执，本次没有执行。" % operation,
+                reason="上一次正式操作没有确认结束，未对账前禁止发起新的正式操作。",
+                next_action="先用 workflow_reconcile 查清并关闭该回执，再重试。",
+                next_tool_calls=["workflow_reconcile"],
+                pending_receipts=[
                     {
                         "receipt_id": str(
                             item.get("receipt_id")
@@ -1231,9 +1322,8 @@ class Gateway:
                     }
                     for item in pending
                 ],
-                "next_tool_calls": ["workflow_reconcile"],
-                "workflow": workflow,
-            }
+                workflow=workflow,
+            )
         objects = workflow.get("objects") or {}
         missing_objects = [
             object_type
@@ -1241,13 +1331,16 @@ class Gateway:
             if (objects.get(object_type) or {}).get("verified") is not True
         ]
         if missing_objects:
-            return {
-                "status": "FAIL",
-                "error": "WORKFLOW_OBJECT_MISSING:"
-                + ",".join(missing_objects),
-                "missing_objects": missing_objects,
-                "workflow": workflow,
-            }
+            return _gate_denial(
+                "WORKFLOW_OBJECT_MISSING:" + ",".join(missing_objects),
+                "%s 被拒绝：工作流缺少已校验的前置对象 %s，本次没有执行。"
+                % (operation, "、".join(missing_objects)),
+                reason="正式操作要求这些对象已绑定且哈希校验通过。",
+                next_action="先用 workflow_bind 绑定并校验缺失对象，再重试。",
+                next_tool_calls=["workflow_bind"],
+                missing_objects=missing_objects,
+                workflow=workflow,
+            )
         if required_topics:
             try:
                 ledger = DecisionLedgerStore(
@@ -1269,17 +1362,24 @@ class Gateway:
                 if not any(topic in actual for actual in confirmed)
             ]
             if missing_topics:
-                return {
-                    "status": "FAIL",
-                    "error": "WORKFLOW_DECISIONS_INCOMPLETE:"
-                    + ",".join(missing_topics),
-                    "missing_topics": list(missing_topics),
-                    "workflow": workflow,
-                }
+                return _gate_denial(
+                    "WORKFLOW_DECISIONS_INCOMPLETE:" + ",".join(missing_topics),
+                    "%s 被拒绝：还有未确认的决策 %s，本次没有执行。"
+                    % (operation, "、".join(missing_topics)),
+                    reason="正式操作要求这些决策由用户真实回答并已入账。",
+                    next_action="先向用户提出这些决策并记录真实回答，再重试。",
+                    next_tool_calls=["workflow_decide"],
+                    missing_topics=list(missing_topics),
+                    workflow=workflow,
+                )
         if credential_required:
             denied = self._credential_precheck(args, operation=operation)
             if denied:
-                return {**denied, "workflow": workflow}
+                return {
+                    **denied,
+                    "user_notice": _credential_notice(operation, denied),
+                    "workflow": workflow,
+                }
         input_objects = [
             {
                 "type": object_type,
@@ -2393,7 +2493,89 @@ class Gateway:
             ],
         )
 
+    def _verified_chart_selection(
+        self,
+        args: dict[str, Any],
+        selection: Any,
+    ) -> dict[str, Any]:
+        """Accept a chart list only when a CONFIRMED user answer contains it."""
+        if not isinstance(selection, dict):
+            return _gate_denial(
+                "CHART_SELECTION_INVALID",
+                "可视化被拒绝：图表选择必须引用用户已确认的决策。",
+                reason="chart_selection 必须是 {decision_id, chart_ids} 对象。",
+                next_action="先让用户在多选题中选定图表，并用 workflow_decide 记录回答。",
+                next_tool_calls=["workflow_decide"],
+            )
+        decision_id = str(selection.get("decision_id") or "")
+        chart_ids = selection.get("chart_ids")
+        if not decision_id or not isinstance(chart_ids, list) or not chart_ids:
+            return _gate_denial(
+                "CHART_SELECTION_INVALID",
+                "可视化被拒绝：缺少决策编号或图表清单。",
+                reason="decision_id 与 chart_ids 都必须提供，且 chart_ids 非空。",
+                next_action="先让用户在多选题中选定图表，并用 workflow_decide 记录回答。",
+                next_tool_calls=["workflow_decide"],
+            )
+        try:
+            ledger = DecisionLedgerStore(
+                args["state_dir"],
+                str(args["project_id"]),
+            ).load()
+        except (DecisionLedgerError, OSError, ValueError) as exc:
+            return {"status": "FAIL", "error": str(exc)}
+        decision = next(
+            (
+                item
+                for item in ledger["research_task"]["decisions"]
+                if item.get("interaction_id") == decision_id
+            ),
+            None,
+        )
+        if decision is None:
+            return _gate_denial(
+                "CHART_SELECTION_DECISION_NOT_FOUND",
+                "可视化被拒绝：图表选择引用的决策不存在。",
+                reason="决策账本中没有 interaction_id=%s。" % decision_id,
+                next_action="先提出多选题并记录真实回答，再重试。",
+                next_tool_calls=["workflow_decide"],
+            )
+        response = decision.get("user_response")
+        response = response if isinstance(response, dict) else {}
+        if (
+            decision.get("status") != "CONFIRMED"
+            or response.get("confirmed") is not True
+            or response.get("source") != "USER_INPUT"
+        ):
+            return _gate_denial(
+                "CHART_SELECTION_NOT_CONFIRMED",
+                "可视化被拒绝：该图表选择还没有得到用户的真实确认。",
+                reason="决策 %s 的状态是 %s。" % (decision_id, decision.get("status")),
+                next_action="得到用户明确回答并记录为 CONFIRMED 后再重试。",
+                next_tool_calls=["workflow_decide"],
+            )
+        recorded = _parse_chart_ids(str(response.get("content") or ""))
+        if recorded is None:
+            return _gate_denial(
+                "CHART_SELECTION_RESPONSE_UNPARSEABLE",
+                "可视化被拒绝：用户回答中没有可解析的图表清单。",
+                reason="回答内容必须是 chart_id 的 JSON 数组。",
+                next_action="重新记录用户选定的 chart_id 列表。",
+                next_tool_calls=["workflow_decide"],
+            )
+        requested = [str(item) for item in chart_ids]
+        if set(recorded) != set(requested):
+            return _gate_denial(
+                "CHART_SELECTION_MISMATCH",
+                "可视化被拒绝：请求的图表与用户确认的图表不一致。",
+                reason="用户确认 %s，请求 %s。"
+                % (sorted(set(recorded)), sorted(set(requested))),
+                next_action="按用户确认的清单重试，不要自行增减图表。",
+            )
+        return {"status": "PASS", "chart_ids": requested, "decision_id": decision_id}
+
     def sv_analyze(self, args: dict[str, Any]) -> dict[str, Any]:
+        plan_only = bool(args.get("plan_only"))
         command = [
             "--input",
             str(args["input"]),
@@ -2402,6 +2584,23 @@ class Gateway:
             "--max-frames",
             str(int(args.get("max_frames", 0))),
         ]
+        if plan_only:
+            command.append("--plan-only")
+        selection = args.get("chart_selection")
+        if selection is not None:
+            verified = self._verified_chart_selection(args, selection)
+            if verified.get("status") != "PASS":
+                return verified
+            selection_path = (
+                Path(args["state_dir"]) / "state" / "chart_selection.json"
+            )
+            selection_path.parent.mkdir(parents=True, exist_ok=True)
+            selection_path.write_text(
+                json.dumps(verified["chart_ids"], ensure_ascii=False),
+                encoding="utf-8",
+            )
+            command.extend(["--chart-selection", str(selection_path)])
+
         def verify(result: dict[str, Any], triggers: list[str]) -> dict[str, Any]:
             return VerificationService(
                 args["state_dir"],
@@ -2411,6 +2610,7 @@ class Gateway:
                 analysis=str(args["output"]),
                 trigger_receipts=triggers,
             )
+
         return self._run_formal_operation(
             args,
             operation="analysis.run",
@@ -2418,7 +2618,11 @@ class Gateway:
             required_objects=("dataset",),
             required_topics=tuple(stage_policy.state_topics("DATA_READY")),
             credential_required=False,
-            success_statuses={"GENERATED"},
+            success_statuses={
+                "GENERATED",
+                "READY_FOR_USER_SELECTION",
+                "NO_SUPPORTED_CHART",
+            },
             action=lambda: _run_script(
                 ROOT
                 / "skills"
@@ -2427,7 +2631,7 @@ class Gateway:
                 / "run_pipeline.py",
                 command,
             ),
-            verifier=verify,
+            verifier=None if plan_only else verify,
         )
 
     def cv_inspect(self, args: dict[str, Any]) -> dict[str, Any]:

@@ -1,5 +1,67 @@
 # Changelog
 
+## 1.3.1 - 2026-12-07
+
+Fixes the publication-figure side of 1.3.0: the chart set used to compose
+`composed_figure.svg` could disagree with `figure_plan.json`.
+
+- **The publication plan no longer drops a user-selected chart.** The pipeline
+  passed `max_panels_per_figure=6`, so a 7-chart run planned 6 panels and
+  recorded the seventh as omitted, while the composer rendered all 7. The
+  pipeline now plans every chart in the user-confirmed selection
+  (`max_panels_per_figure=None`, policy `ALL_USER_SELECTED_CHARTS_PER_CASE`).
+- **Composition obeys the plan.** `compose_publication_svg(..., chart_ids=...)`
+  (CLI `--chart-ids`) composes only the charts the plan lists; any other export
+  is recorded in `excluded_exports` instead of being silently appended.
+  `run_acceptance` passes the plan's chart ids and records
+  `planned_chart_count`, `composed_panel_count` and `plan_consistent`; a
+  mismatch makes the acceptance `PARTIAL` instead of `ACCEPTED`.
+- The chart-selection card limit is documented as 4 options per question (the
+  code and host limit), not 5.
+- Corrected the README version-namespace list, which had placed `CHANGELOG.md`
+  under the fixed 1.0.0 portable-tooling version.
+
+Verified on `run-brazilian-003`: the plan now reports 7 selected / 0 omitted,
+browser acceptance is PASS, and the composed figure has 7 panels with
+`plan_consistent=true`. Root suite: 292 tests pass.
+
+This is a visualization-composition fix; scientific status is unchanged
+(`NOT_VERIFIED`).
+
+## 1.3.0 - 2026-12-07
+
+Two user-facing gaps left over from the 1.2.8 live audit: a blocked stage could
+leave the operator with no result and no explanation, and the charts rendered in
+the viewer were an Agent choice rather than a user decision.
+
+- **Chart choice is now a user decision.** `sv_analyze` gains `plan_only=true`:
+  it analyzes the verified delivery, applies the existing data gates, and writes
+  `01_chart_plan/chart_plan.json` with the charts the real data supports,
+  grouped by analysis goal, each with its channels/point count/unit as evidence.
+  The same call returns `question_panels` — multi-select cards batched to at most
+  4 options per question and 3 questions per panel — so the Agent asks rather
+  than chooses. The user's answer is recorded as a CONFIRMED decision, and
+  `sv_analyze(chart_selection={decision_id, chart_ids})` renders only that list.
+  A selection the recorded answer does not contain is rejected with
+  `CHART_SELECTION_MISMATCH`; a chart the data supports but the user did not pick
+  is recorded as `NOT_SELECTED` with a reason instead of disappearing.
+- **Gate denials now tell the user why.** Every blocked formal operation returns
+  `user_notice` (`message`, `reason`, `next_action`, `must_relay_to_user`) for
+  stage mismatch, unresolved operation receipts, missing verified objects,
+  incomplete decisions and rejected execution credentials. A gate that refuses
+  an operation is no longer visible only to the Agent.
+
+Verification on the real `run-brazilian-003` delivery: the plan reported 9
+data-supported charts in 5 groups, 5 unsupported charts with reasons (no
+fracture events, no PFC2D line load, single case), and 5 questions in 2 panels.
+A selection of 2 charts produced a viewer payload containing exactly those 2
+(`04_viewer/data/cases/case_0/charts.js`) with the other 7 recorded as
+`NOT_SELECTED`. The root suite passes, including 10 new chart-selection and
+gate-notice tests.
+
+This is an analysis-layer change: it does not run PFC and does not alter any
+scientific conclusion. The Brazilian pilot remains `NOT_VERIFIED`.
+
 ## 1.2.8 - 2026-12-07
 
 Fixes found by running the Brazilian-splitting project end to end against a

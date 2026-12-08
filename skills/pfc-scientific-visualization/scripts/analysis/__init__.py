@@ -4,6 +4,7 @@ from .channels import CHANNEL_REGISTRY, channel_definition, classify_history
 from .engine import analyze_experiment, load_standardized_case
 from .formatting import format_display_series, format_number, formatting_spec
 from .intelligence import select_chart_decisions
+from .recommend import build_chart_plan
 from .selector import select_charts
 from .units import conversion_factor, convert_values, unit_definition
 

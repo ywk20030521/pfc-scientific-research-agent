@@ -283,9 +283,13 @@ def write_publication_plan(
     chart_specs: list[dict[str, Any]],
     output: Path,
     *,
-    max_panels_per_figure: int = 6,
+    max_panels_per_figure: int | None = 6,
 ) -> dict[str, Any]:
-    maximum = max(1, int(max_panels_per_figure))
+    maximum = (
+        None
+        if max_panels_per_figure is None
+        else max(1, int(max_panels_per_figure))
+    )
     grouped: dict[int | None, list[dict[str, Any]]] = {}
     for spec in chart_specs:
         case_id = spec.get("case_id")
@@ -310,8 +314,8 @@ def write_publication_plan(
                 str(spec.get("id", "")),
             ),
         )
-        selected = ranked[:maximum]
-        omitted = ranked[maximum:]
+        selected = ranked if maximum is None else ranked[:maximum]
+        omitted = [] if maximum is None else ranked[maximum:]
         omitted_chart_ids.extend(str(spec.get("id")) for spec in omitted)
         selected_chart_count += len(selected)
         figure_id = (
@@ -349,7 +353,9 @@ def write_publication_plan(
     payload = {
         "status": "GENERATED" if figures else "NOT_GENERATED",
         "selection_policy": (
-            "TOP_SCIENTIFIC_VALUE_PER_CASE; analysis artifacts remain complete"
+            "ALL_USER_SELECTED_CHARTS_PER_CASE"
+            if maximum is None
+            else "TOP_SCIENTIFIC_VALUE_PER_CASE; analysis artifacts remain complete"
         ),
         "max_panels_per_figure": maximum,
         "source_chart_count": len(chart_specs),
@@ -458,9 +464,18 @@ def compose_publication_svg(
     width_px: int = 3600,
     aspect_ratio: float = 1.45,
     primary_index: int | None = None,
+    chart_ids: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Compose supplied panels without fabricating missing images."""
+    """Compose supplied panels without fabricating missing images.
+
+    When ``chart_ids`` is given, only those charts are composed; any other
+    exported SVG is recorded in ``excluded_exports`` instead of being silently
+    appended.  The publication plan is the contract for a figure, so the
+    caller should pass the plan's chart ids.
+    """
     chart_svg_dir = chart_svg_dir.resolve()
+    allowed_ids = None if chart_ids is None else {str(item) for item in chart_ids}
+    excluded_exports: list[str] = []
     chart_panels = sorted(
         chart_svg_dir.glob("*.svg"),
         key=lambda path: _natural_sort_key(path.name),
@@ -499,6 +514,9 @@ def compose_publication_svg(
     for path in chart_panels:
         root_element, source_width, source_height = _svg_body(path)
         spec, identity = _resolve_svg_spec(path, root_element, chart_specs)
+        if allowed_ids is not None and str(spec["id"]) not in allowed_ids:
+            excluded_exports.append(path.name)
+            continue
         entries.append(
             (
                 "svg",
@@ -523,7 +541,12 @@ def compose_publication_svg(
         )
         return {
             "status": "NOT_GENERATED",
-            "reason": "No ECharts SVG or scene PNG exports were supplied.",
+            "reason": (
+                "No ECharts SVG or scene PNG exports were supplied."
+                if not excluded_exports
+                else "No exported chart matched the planned chart ids."
+            ),
+            "excluded_exports": excluded_exports,
             "plan": plan,
         }
 
@@ -668,6 +691,9 @@ def compose_publication_svg(
             for _, path, _, identity, _, _, _ in entries
         ],
         "panel_count": len(entries),
+        "requested_chart_ids": None if allowed_ids is None else sorted(allowed_ids),
+        "excluded_export_count": len(excluded_exports),
+        "excluded_exports": excluded_exports,
         "vector": True,
         "layout_template": layout["template"],
         "different_panel_sizes": layout["variable_panel_sizes"],
@@ -686,8 +712,13 @@ def main() -> int:
     parser.add_argument("--width-px", type=int, default=3600)
     parser.add_argument("--aspect-ratio", type=float, default=1.45)
     parser.add_argument("--primary-index", type=int)
+    parser.add_argument(
+        "--chart-ids",
+        help="JSON array of chart ids to compose; omitted charts are excluded",
+    )
     args = parser.parse_args()
     specs = json.loads(Path(args.chart_specs).read_text(encoding="utf-8"))
+    chart_ids = json.loads(args.chart_ids) if args.chart_ids else None
     result = compose_publication_svg(
         specs,
         Path(args.svg_dir),
@@ -697,6 +728,7 @@ def main() -> int:
         width_px=args.width_px,
         aspect_ratio=args.aspect_ratio,
         primary_index=args.primary_index,
+        chart_ids=chart_ids,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

@@ -214,5 +214,9 @@ questions in chat and label the transport as chat. Never answer for the user:
 - Missing channels are `NOT_CAPTURED`, unsupported ones `NOT_SUPPORTED`,
   invalid checks `INVALID`; never zero-fill data to pass a gate.
 - Report environment limitations and degraded behavior explicitly.
+- A tool failure that carries `user_notice.must_relay_to_user` must be relayed to
+  the user verbatim — its `message`, `reason` and `next_action`. A blocked gate
+  is never reported as success, never retried silently, and never withheld
+  because the Agent can proceed another way.
 - Runtime unavailability is not installation absence, and a resumed session is
   not execution authorization.

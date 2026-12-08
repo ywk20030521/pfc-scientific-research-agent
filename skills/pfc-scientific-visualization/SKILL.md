@@ -76,11 +76,24 @@ This Skill owns:
 
    Read [references/analysis-engine.md](references/analysis-engine.md) and
    [references/numpy-data-format.md](references/numpy-data-format.md).
-3. **Select charts from evidence.** Omit a chart when a channel is absent,
-   invalid, constant where variation is required, too sparse or physically
-   misleading. Record selected type, score, reason, alternatives, missing data
-   and derivation status. Read
+3. **Recommend charts from evidence, let the user choose.** Omit a chart when a
+   channel is absent, invalid, constant where variation is required, too sparse
+   or physically misleading. Record selected type, score, reason, alternatives,
+   missing data and derivation status. Read
    [references/chart-intelligence.md](references/chart-intelligence.md).
+
+   The final chart list is a **user decision**, never an Agent decision. Run the
+   gateway with `plan_only=true` first: it writes `01_chart_plan/chart_plan.json`
+   (groups of data-supported charts with their channels, point counts and units,
+   plus every unsupported chart and its reason) and returns `question_panels` —
+   multi-select cards of at most 4 options per question and 3 questions per
+   panel. Put those panels to the user through `ask_user`, record the answer as a
+   CONFIRMED decision, then render with
+   `sv_analyze(chart_selection={"decision_id": ..., "chart_ids": [...]})`.
+   The gateway rejects a chart list the recorded answer does not contain
+   (`CHART_SELECTION_MISMATCH`), and every chart the data supports but the user
+   did not pick is recorded as `NOT_SELECTED` with a reason rather than silently
+   dropped. Never fill in the selection on the user's behalf.
 4. **Render offline.** Build `04_viewer/scientific_viewer.html` with local
    Three.js/ECharts assets. Use `CircleGeometry` for PFC2D and
    `SphereGeometry` for PFC3D. Preserve real coordinates, dimensions and frame

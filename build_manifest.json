@@ -3,13 +3,13 @@
   "plugin_id": "pfc.scientific_research",
   "version": "1.0.0",
   "capability_count": 5,
-  "file_count": 540,
-  "sha256": "sha256:b15cbec1ce75ec76d8c20fcc026120980188ecfdb0671edc6336a7695dbf4e20",
+  "file_count": 541,
+  "sha256": "sha256:7044e970bb78cd6032caa22958adf393f35d292c93b5efa4075c2290d5f8dc76",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
       "size_bytes": 1924,
-      "sha256": "8c8a43f41cf178f77db1f828e8b81ff5cb96fca35b9fc134ed2f2763807d78e5"
+      "sha256": "60ea8ed75c9d1c9c8af15db42635fca29beda46865d3723dd6134f9af7e96b1a"
     },
     {
       "path": "ASK_USER_PANEL.md",
@@ -18,8 +18,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 33351,
-      "sha256": "4ab750d66438c8fb95ec2f8181e51af33c6224a22b1243b951fe554c71abbe8a"
+      "size_bytes": 36931,
+      "sha256": "f0f2f48fdd38099394c40b368b94e40d2d167234e88e5aab936cdebe0e0b2d1c"
     },
     {
       "path": "LICENSE",
@@ -28,8 +28,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 25001,
-      "sha256": "eb90ceab7a428d22c87da60c3119a172b1699589be763186c5362a21580724e9"
+      "size_bytes": 25093,
+      "sha256": "296c302e62b1a64dfdac8ec165d3ff0d41bc24b3fae891b2c26475f2b5020659"
     },
     {
       "path": "SKILL.md",
@@ -289,7 +289,7 @@
     {
       "path": "plugin.json",
       "size_bytes": 2045,
-      "sha256": "b917b735a4fa81075c1eae36900ce6c2b5ec270a801bdd65ba5404603f7b811c"
+      "sha256": "2d49b64f69d103de86bc0debaba78da39a6a26ba0a490cb83281bfdaeff2c2b4"
     },
     {
       "path": "plugin.yaml",
@@ -393,8 +393,8 @@
     },
     {
       "path": "scripts/pfc_gateway.py",
-      "size_bytes": 106650,
-      "sha256": "bc8db00f03d67ae54eece10d1f414b246e6b62bcd186d98f82487f9ae8c9affa"
+      "size_bytes": 116225,
+      "sha256": "b61fcaa18e2932c329ccbdeb68854d2c9e9a71fdac40d29910d4b186086aae5f"
     },
     {
       "path": "scripts/pfc_plugin/__init__.py",
@@ -1243,8 +1243,8 @@
     },
     {
       "path": "skills/pfc-interaction/SKILL.md",
-      "size_bytes": 15472,
-      "sha256": "b0bb61092e116f8b284e66e9f1e2aeb00e7bf345c7bea3d0180cd1b3725de7ed"
+      "size_bytes": 15756,
+      "sha256": "871060ad60200a3da38a2fb0e7965b08fc9d843c88bfd63d08221bb91734c795"
     },
     {
       "path": "skills/pfc-interaction/assets/card_standard_v1.html",
@@ -1663,8 +1663,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/SKILL.md",
-      "size_bytes": 11193,
-      "sha256": "5e8af87b46ea315ad30eb40f950661140f5799797500911445b97ad5b607e396"
+      "size_bytes": 12113,
+      "sha256": "7817da4fb9fc8c749c7e19cd46a8e462a64440a9055d2ac0801b40f6a15fa7b3"
     },
     {
       "path": "skills/pfc-scientific-visualization/agents/openai.yaml",
@@ -2423,8 +2423,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/analysis/__init__.py",
-      "size_bytes": 875,
-      "sha256": "f93ce06748de7a8aa4e6ca96a53f3ecc6dab2ffaf21db020e567e4db47f48171"
+      "size_bytes": 915,
+      "sha256": "b8c07a7e7f2d37fb037e8644d27fbb0c81f20bd6e9ce339fcf47e87500efbb51"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/analysis/channels.py",
@@ -2433,8 +2433,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/analysis/engine.py",
-      "size_bytes": 35806,
-      "sha256": "f8390067f16e684d2d6a620a9ebcb22bcced1d28238c4d74541c7b80376c12ec"
+      "size_bytes": 35887,
+      "sha256": "6c1a42d96850ffb6fa62eb420c274e9d0e0b45f0e00d1931b7c962aaa6351531"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/analysis/formatting.py",
@@ -2443,13 +2443,18 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/analysis/intelligence.py",
-      "size_bytes": 55943,
-      "sha256": "34d3419dde0bd9f7f8769ab2867384616c90d9f5e7bed693e5425a3086e4a4a4"
+      "size_bytes": 57901,
+      "sha256": "d34680807a2578db8184cc71e482e2ab46d6cecacbe73d2650ba14e05e8965f1"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/analysis/physics.py",
       "size_bytes": 5849,
       "sha256": "1e11fa21e6024200805a4d03513ec96746a3292bf269e0419d73488aa7e6d3d5"
+    },
+    {
+      "path": "skills/pfc-scientific-visualization/scripts/analysis/recommend.py",
+      "size_bytes": 9541,
+      "sha256": "9209cb7ca5957ba5a2b102982cc3b51c0ecbe6389269e42934ecaca66580f8b8"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/analysis/selector.py",
@@ -2483,8 +2488,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/charts/publication.py",
-      "size_bytes": 23855,
-      "sha256": "1c460ce6212148fb13c859ab3277cba133eed335a62ad9a88263154db6881a83"
+      "size_bytes": 25275,
+      "sha256": "791b85adebf92df4cc969dec4a9ea7e3fc47f93c2eaaa62f3e4f39f0c1461454"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/cleanup_delivery.py",
@@ -2553,13 +2558,13 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/run_acceptance.py",
-      "size_bytes": 6371,
-      "sha256": "043b0bbd1465d6bcf202f6abecb32cd64bcfdaefcdeacf4ca3f285fd48ab64ef"
+      "size_bytes": 8357,
+      "sha256": "597a046a78dad47acc0f2bfe9ab4d7ced3d655c2969fe40072082f9da4046fde"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/run_pipeline.py",
-      "size_bytes": 22575,
-      "sha256": "b7abc646c34fbea6e658f422f73328b3f7c0e84892f3ee40ab4d265c28169167"
+      "size_bytes": 24746,
+      "sha256": "2cc194bf4296c7b587bc0008c67879a21dac3216a379cabb928b7c5bf6c5dde7"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/run_tests.py",
@@ -2694,7 +2699,7 @@
     {
       "path": "version_matrix.json",
       "size_bytes": 1557,
-      "sha256": "4d6dfec8edbe497b9ade8ecfd46c33c9a77733c8bda3bb20c56f281c8b0b4460"
+      "sha256": "3c32512c3b6eaa8a7f30a05dc59ebf2ac28772c258e6607d281a4b370b9bc518"
     },
     {
       "path": "workflow/research_workflow.yaml",
