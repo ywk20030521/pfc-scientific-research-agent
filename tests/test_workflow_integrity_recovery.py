@@ -15,6 +15,7 @@ import _host  # noqa: E402
 from pfc_plugin.workflow_integrity import (  # noqa: E402
     _key_path,
     _load_key,
+    mark_key_rotation,
     sign_record,
     verify_record,
 )
@@ -99,6 +100,7 @@ class WorkflowIntegrityRecoveryTests(unittest.TestCase):
         # key was stored in the keyring when it signed the record.
         _load_key()
         _key_path().write_bytes(os.urandom(32))
+        mark_key_rotation()
         verify_record(record)
         fresh = sign_record({"project_id": "p", "state": "REPORT_READY"})
         self.assertNotEqual(

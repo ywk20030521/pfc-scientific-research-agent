@@ -39,16 +39,6 @@ def _ver_source():
         out["itasca.version.version"] = str(getattr(_ver_mod, "version", "NA"))
     except Exception as _e:
         out["itasca.version.module"] = "ERR:" + str(_e)
-    # Read-only diagnostic: 'model version' prints the product build to the
-    # console; it does not create or modify any model state.
-    try:
-        import io, contextlib
-        _buf = io.StringIO()
-        with contextlib.redirect_stdout(_buf):
-            _it.command("model version")
-        out["model_version_command"] = _buf.getvalue().strip()[:500]
-    except Exception as _e:
-        out["model_version_command"] = "ERR:" + str(_e)
     return out
 
 try:

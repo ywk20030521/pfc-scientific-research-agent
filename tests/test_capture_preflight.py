@@ -52,6 +52,7 @@ class CapturePreflightTests(unittest.TestCase):
                 "method deformability emod 1.0e10 kratio 2.5 "
                 "property pb_kn 2.5e7 pb_ks 1.0e7"
             ],
+            "solve": ["model solve cycles 1"],
         })
         self.assertIn(report["status"], {"PASS", "PASS_WITH_WARNINGS"})
 

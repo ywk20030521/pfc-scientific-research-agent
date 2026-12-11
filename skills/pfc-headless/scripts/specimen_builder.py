@@ -110,6 +110,14 @@ def build(cfg: Dict[str, Any]) -> Dict[str, Any]:
         lines.append(
             "contact method bond gap 0.0 range contact type 'ball-ball'"
         )
+        # ``method deformability`` sets only the linear stiffness.  Without
+        # pb_deformability (or explicit pb_kn/pb_ks) the parallel bonds have
+        # zero stiffness, which was the run-003 failure in the 2026-12-06
+        # end-to-end validation.
+        lines.append(
+            "contact method pb_deformability emod %g kratio %g "
+            "range contact type 'ball-ball'" % (emod, kratio)
+        )
     lines.append("cycle 100")  # gentle settle, NO inflation -> contacts stay, bonds intact
     lines.append("# Servo-load: fix lateral+bottom vel=0 via wall.set_vel(); top wall vel_z=-%g" % top_vel)
     lines.append("# CORRECT bond-intact count: c.has_prop('pb_ten') and c.prop('pb_ten') > 0")

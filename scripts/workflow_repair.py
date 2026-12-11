@@ -21,6 +21,7 @@ from pfc_plugin.workflow_integrity import (  # noqa: E402
     WorkflowIntegrityError,
     _key_path,
     _load_key,
+    mark_key_rotation,
     verify_record,
 )
 
@@ -61,6 +62,7 @@ def main() -> int:
     if args.action == "rotate":
         _load_key()  # store the current key in the keyring first
         _key_path().write_bytes(os.urandom(32))
+        mark_key_rotation()
         print(json.dumps({"status": "ROTATED", "key_file": str(_key_path())}))
         return 0
     rows = [_status(path) for path in _records(directory)]
