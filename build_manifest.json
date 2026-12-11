@@ -4,12 +4,12 @@
   "version": "1.4.0",
   "capability_count": 5,
   "file_count": 546,
-  "sha256": "sha256:3c57a77761e17e3ad0668711e4e7f4949bbe193386e00fc3da02b595379ce14f",
+  "sha256": "sha256:bd47759cee5d279c250bcb9ded7d5f6ad6e57b27958ed015590faa9ef19841e7",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
-      "size_bytes": 1973,
-      "sha256": "6e70f69e6d35dc5a49e2d19e75b9b561820830008fc5a7aac10685ba6dc89670"
+      "size_bytes": 1924,
+      "sha256": "2dfca6faef6e0e5c00d7c832bb4f82a5f0d1df1e89b6a50db343b91fc11de71c"
     },
     {
       "path": "ASK_USER_PANEL.md",
@@ -28,8 +28,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 25625,
-      "sha256": "70d7425827d87002e5c3cb003cbfa98fe74e3b38b36bb8c75afa3d52e9d9c3c8"
+      "size_bytes": 25093,
+      "sha256": "5f34a6f33efbbf35593e60c90d0c8716aec51e1162f9af97a99e891996b3acc7"
     },
     {
       "path": "SKILL.md",
@@ -288,8 +288,8 @@
     },
     {
       "path": "plugin.json",
-      "size_bytes": 2093,
-      "sha256": "01cfe9a79d3e0bf5ae94fa4ca074fd174737ab8786cdea4b7c20fce0620ee2fc"
+      "size_bytes": 2045,
+      "sha256": "e90d4f31b01604820130be506b8bfcc521470576f4dc7519b84fd28a70de77a3"
     },
     {
       "path": "plugin.yaml",
@@ -398,8 +398,8 @@
     },
     {
       "path": "scripts/pfc_gateway.py",
-      "size_bytes": 122271,
-      "sha256": "221797fa9ccaef74ee6fd05423c2f808350fc8274ca11cfc7e700b7a24c54584"
+      "size_bytes": 119221,
+      "sha256": "16ec222a9f0ccdc4af6357548af0bb1a6c95a3156f3e3964c7f2011f50fcc085"
     },
     {
       "path": "scripts/pfc_plugin/__init__.py",
@@ -2723,8 +2723,8 @@
     },
     {
       "path": "version_matrix.json",
-      "size_bytes": 1634,
-      "sha256": "48d2bde9d177135255fcaf00b14ee5cc7780db27e2c69c8f0532173d1d919bad"
+      "size_bytes": 1557,
+      "sha256": "2e5e0d4f2500cf564f2ee32c4f7b037471281e9cbd4ab1d5b59c81cc5925318d"
     },
     {
       "path": "workflow/research_workflow.yaml",
