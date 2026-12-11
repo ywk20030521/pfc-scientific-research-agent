@@ -355,6 +355,15 @@ execution claims remain `REAL_ENV_VERIFIED=NOT_VERIFIED`.
   template, and P3 query-first behavior prevents duplicate task submission.
 - Added cross-process recovery tests and bridge-down/installation-present
   environment regression tests.
+- Added `.github/workflows/release.yml`: a `v*` tag must match `plugin.json`
+  and have a matching `CHANGELOG.md` section, then the workflow runs the tests,
+  verifies the built manifest, and creates the GitHub release with the packaged
+  plugin. Version, tag and release can no longer drift apart silently.
+- Removed the tracked `runtime/python-path.txt`, which recorded one machine's
+  absolute interpreter path. The installer still writes this pointer locally;
+  it is now covered by the existing `/runtime/` ignore rule.
+- Ignored the local `.pfc_workflow/` directory. It holds signed workflow state,
+  decision ledgers and operation receipts, and must never be committed.
 
 ## 1.2.6 - 2026-12-04
 
