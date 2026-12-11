@@ -77,6 +77,27 @@ def _verify_manifest(delivery: Path) -> dict[str, Any]:
     }
 
 
+def _scope_limitations(analysis: dict[str, Any]) -> list[str]:
+    """List approved P4 items that were not computed, without inventing values."""
+    scope = analysis.get("requested_metrics") or {}
+    if not isinstance(scope, dict):
+        return []
+    gaps: list[str] = []
+    for case in scope.get("cases", []):
+        for item in case.get("items", []):
+            if item.get("status") != "COMPUTED":
+                gaps.append("%s:%s" % (item.get("id"), item.get("status")))
+    for metric in scope.get("unsupported_metrics", []):
+        gaps.append("%s:UNSUPPORTED" % metric)
+    if not gaps:
+        return []
+    return [
+        "Approved P4 analysis items not computed (see analysis.requested_metrics): "
+        + ", ".join(dict.fromkeys(gaps))
+        + "."
+    ]
+
+
 def register(
     delivery: Path,
     analysis_dir: Path,
@@ -112,6 +133,7 @@ def register(
         raise RuntimeError("RE task_id does not match the Headless Run")
     analysis_json_path = analysis_dir / "03_analysis" / "analysis.json"
     analysis_json = _read(analysis_json_path)
+    scope_limitations = _scope_limitations(analysis_json)
     stats = analysis_json["cases"][0]["statistics"]
 
     project_id = project_id or f"re_{project_record['project_id']}"
@@ -334,7 +356,8 @@ def register(
             "Lateral boundaries are fixed and the load path is short.",
             "No independent condition or repeatability study was performed.",
             "No material calibration, UCS claim or formal Finding is made.",
-        ],
+        ]
+        + scope_limitations,
         "excluded_runs": list(excluded_runs or []),
     }
     summary_path.parent.mkdir(parents=True, exist_ok=True)

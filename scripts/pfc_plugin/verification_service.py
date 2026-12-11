@@ -589,9 +589,25 @@ class VerificationService:
         *,
         evidence_summary: str | Path,
         decision_id: str,
+        delivery_manifest: str | Path | None = None,
         trigger_receipts: list[str] | None = None,
     ) -> dict[str, Any]:
         summary_path = _require_file(Path(evidence_summary), "RE_SUMMARY")
+        manifest_path = _require_file(
+            Path(delivery_manifest)
+            if delivery_manifest is not None
+            else self.state_dir / "final_delivery" / "delivery_manifest.json",
+            "FINAL_DELIVERY_MANIFEST",
+        )
+        try:
+            delivery = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise VerificationError("FINAL_DELIVERY_MANIFEST_INVALID:%s" % exc) from exc
+        if delivery.get("contract") != "pfc.final-delivery@1.0.0":
+            raise VerificationError("FINAL_DELIVERY_CONTRACT_MISMATCH")
+        if not isinstance(delivery.get("captured"), list):
+            raise VerificationError("FINAL_DELIVERY_MANIFEST_INVALID:CAPTURED")
+        delivery_gaps = [str(item) for item in delivery.get("gaps") or []]
         ledger = DecisionLedgerStore(self.state_dir, self.project_id).load()
         decisions = ledger["research_task"]["decisions"]
         decision = next(
@@ -620,6 +636,10 @@ class VerificationService:
             "formal_findings": "NOT_IMPLEMENTED",
             "evidence_summary": str(summary_path),
             "evidence_summary_sha256": file_sha256(summary_path),
+            "delivery_manifest": str(manifest_path),
+            "delivery_manifest_sha256": file_sha256(manifest_path),
+            "delivery_completeness": delivery.get("completeness"),
+            "delivery_gaps": delivery_gaps,
             "generated_utc": utc_now(),
         })
         scope_path = (
@@ -633,6 +653,9 @@ class VerificationService:
             "decision_id": str(decision_id),
             "evidence_summary": str(summary_path),
             "evidence_summary_sha256": file_sha256(summary_path),
+            "delivery_manifest": str(manifest_path),
+            "delivery_manifest_sha256": file_sha256(manifest_path),
+            "delivery_completeness": delivery.get("completeness"),
         }
         self.store.bind_object(
             object_type="report_scope",
@@ -658,6 +681,9 @@ class VerificationService:
             "state": workflow["state"],
             "assertions": [evidence],
             "report_scope": str(scope_path),
+            "delivery_manifest": str(manifest_path),
+            "delivery_completeness": delivery.get("completeness"),
+            "delivery_gaps": delivery_gaps,
             "workflow": workflow,
             "transition_receipt": workflow.get("transition_receipt"),
             "scientific_status": "NOT_VERIFIED",
@@ -688,6 +714,7 @@ class VerificationService:
             "report_scope": lambda: self.verify_report_scope(
                 evidence_summary=str(args["re_summary"]),
                 decision_id=str(args["decision_id"]),
+                delivery_manifest=args.get("delivery_manifest"),
                 trigger_receipts=args.get("trigger_receipts"),
             ),
         }

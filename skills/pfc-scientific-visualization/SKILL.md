@@ -94,6 +94,11 @@ This Skill owns:
    (`CHART_SELECTION_MISMATCH`), and every chart the data supports but the user
    did not pick is recorded as `NOT_SELECTED` with a reason rather than silently
    dropped. Never fill in the selection on the user's behalf.
+
+   Pass the P4-approved scope with `analysis_scope` (metric ids and an optional
+   `plot_authorization`). Every requested item is reported as `COMPUTED`,
+   `NOT_CAPTURED` or `UNSUPPORTED`; do not substitute a metric the user did not
+   approve.
 4. **Render offline.** Build `04_viewer/scientific_viewer.html` with local
    Three.js/ECharts assets. Use `CircleGeometry` for PFC2D and
    `SphereGeometry` for PFC3D. Preserve real coordinates, dimensions and frame
@@ -104,6 +109,9 @@ This Skill owns:
    [references/echarts-chart-system.md](references/echarts-chart-system.md),
    [references/nature-visual-design-system.md](references/nature-visual-design-system.md)
    and [references/figure-composition.md](references/figure-composition.md).
+   When no browser is available, `scripts/charts/static_render.py` renders the
+   planned charts to SVG directly; chart types it cannot render are reported as
+   `UNSUPPORTED`, never approximated.
 6. **Decide linkage explicitly.** Shared time and Case state are implemented.
    Projection, camera or bidirectional graph linkage requires a documented
    scientific and interaction decision. Read

@@ -91,11 +91,25 @@ def identity_from_probe(probe: Dict[str, Any]) -> Dict[str, Any]:
     NOT_CAPTURED rather than inferred.
     """
     version_sources = probe.get("version_sources") or {}
-    version = (
-        version_sources.get("model_version_command")
-        or version_sources.get("itasca.version.version")
-        or version_sources.get("itasca.__version__")
-        or "NOT_CAPTURED"
+
+    def _usable(value: Any) -> bool:
+        text = str(value or "").strip()
+        return bool(text) and not text.startswith("ERR:")
+
+    version = next(
+        (
+            version_sources.get(key)
+            for key in (
+                "itasca.version",
+                "itasca.get_version",
+                "itasca.model_version",
+                "itasca.__version__",
+                "itasca.version.version",
+                "model_version_command",
+            )
+            if _usable(version_sources.get(key))
+        ),
+        "NOT_CAPTURED",
     )
     return {
         "pid": probe.get("pid") if probe.get("pid") is not None else "NOT_CAPTURED",

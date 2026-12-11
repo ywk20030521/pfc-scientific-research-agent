@@ -214,6 +214,9 @@ transient files, not "keep everything":
 
 - `scripts/headless.py delivery finalize --project <proj> [--cleanup]` builds
   `final_delivery/delivery_manifest.json` (contract `pfc.final-delivery@1.0.0`).
+  The same operation is exposed to the Agent as the gateway tool
+  `hl_finalize_delivery` (`workflow_dir`, `hl_delivery_root`,
+  `sv_analysis_root`, optional `project_dir`/`task_id`).
   It is a **read-only index** that references two authoritative sources — the
   HL standardized delivery root (`pfc.standardized-experiment@1.0.0`) and the
   SV P4 analysis root — plus the workflow's P4 seven artifacts
