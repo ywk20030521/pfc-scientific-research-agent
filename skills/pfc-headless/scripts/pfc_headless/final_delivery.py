@@ -61,6 +61,18 @@ P4_ARTIFACTS = (
     "comparison_report", "figure_manifest", "analysis_report", "research_conclusion",
 )
 
+# SV output names that satisfy a P4 contract artifact.
+P4_ARTIFACT_ALIASES = {
+    "processed_data": ("03_analysis",),
+    "analysis_config": ("03_analysis/chart_decisions.json",),
+    "analysis_results": ("03_analysis/analysis.json",),
+    "figure_manifest": (
+        "06_publication_figures/figure_plan.json",
+        "06_publication_figures/rendered",
+    ),
+    "analysis_report": ("report/experiment_report.md",),
+}
+
 FINAL_DIR = "final_delivery"
 MANIFEST_NAME = "delivery_manifest.json"
 
@@ -147,7 +159,9 @@ def build_final_delivery(
     else:
         gaps.append("SV analysis root NOT_CAPTURED")
 
-    # P4 seven artifacts from the workflow artifacts tree.
+    # P4 seven artifacts from the workflow artifacts tree.  SV names its outputs
+    # differently from the P4 contract, so resolve the documented equivalents
+    # before declaring a gap.
     art_root = Path(workflow_dir) / "artifacts"
     for name in P4_ARTIFACTS:
         matches = sorted(art_root.rglob(name)) if art_root.is_dir() else []
@@ -155,6 +169,19 @@ def build_final_delivery(
             captured.append({
                 "source": "WORKFLOW", "artifact": name,
                 "refs": [_index_path(m, Path(workflow_dir)) for m in matches[:20]],
+            })
+            continue
+        refs: list[dict[str, Any]] = []
+        if sv_analysis_root:
+            for relative in P4_ARTIFACT_ALIASES.get(name, ()):
+                candidate = Path(sv_analysis_root) / relative
+                if candidate.exists():
+                    refs.append(_index_path(candidate, Path(workflow_dir)))
+        if refs:
+            captured.append({
+                "source": "SV", "artifact": name,
+                "refs": refs,
+                "note": "Resolved from the SV analysis root equivalent.",
             })
         else:
             gaps.append("P4 artifact %s NOT_CAPTURED" % name)

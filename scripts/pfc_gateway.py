@@ -624,6 +624,13 @@ TOOLS: list[dict[str, Any]] = [
                 "re_ledger": {"type": "string"},
                 "re_summary": {"type": "string"},
                 "decision_id": {"type": "string"},
+                "delivery_manifest": {
+                    "type": ["string", "null"],
+                    "description": (
+                        "final_delivery/delivery_manifest.json produced by "
+                        "hl_finalize_delivery; required at REPORT_READY."
+                    ),
+                },
                 "trigger_receipts": {
                     "type": "array",
                     "items": {"type": "string"},
@@ -782,12 +789,31 @@ TOOLS: list[dict[str, Any]] = [
         ),
     },
     {
+        "name": "hl_finalize_delivery",
+        "description": (
+            "Build final_delivery/delivery_manifest.json (index of the HL "
+            "delivery root, SV analysis root and P4 artifacts) before "
+            "REPORT_READY. Missing items are recorded as NOT_CAPTURED."
+        ),
+        "inputSchema": _object_schema(
+            {
+                "workflow_dir": {"type": "string"},
+                "project_dir": {"type": ["string", "null"]},
+                "hl_delivery_root": {"type": "string"},
+                "sv_analysis_root": {"type": "string"},
+                "task_id": {"type": "string"},
+            },
+            ["workflow_dir", "hl_delivery_root", "sv_analysis_root"],
+        ),
+    },
+    {
         "name": "sv_analyze",
         "description": (
             "Run scientific visualization against a verified immutable delivery. "
             "plan_only=true returns the data-supported chart recommendations and the "
             "user-decision cards without rendering; chart_selection renders only the "
-            "charts the user confirmed."
+            "charts the user confirmed. analysis_scope reports every P4-approved "
+            "analysis item as COMPUTED, NOT_CAPTURED or UNSUPPORTED."
         ),
         "inputSchema": _object_schema(
             {
@@ -803,6 +829,16 @@ TOOLS: list[dict[str, Any]] = [
                         "{\"decision_id\": <CONFIRMED workflow decision>, "
                         "\"chart_ids\": [...]}. The gateway rejects chart IDs that the "
                         "recorded user answer does not contain."
+                    ),
+                },
+                "analysis_scope": {
+                    "type": ["object", "array", "string", "null"],
+                    "description": (
+                        "P4-approved analysis scope: metric ids such as "
+                        "peak_axial_stress, peak_axial_strain, "
+                        "initial_axial_stiffness, bond_break_statistics, plus "
+                        "an optional plot_authorization. Each requested item is "
+                        "reported COMPUTED, NOT_CAPTURED or UNSUPPORTED."
                     ),
                 },
             },
@@ -1114,6 +1150,7 @@ class Gateway:
             "hl_finalize_run": self.hl_finalize_run,
             "hl_interrupt_run": self.hl_interrupt_run,
             "hl_verify_data": self.hl_verify_data,
+            "hl_finalize_delivery": self.hl_finalize_delivery,
             "sv_analyze": self.sv_analyze,
             "cv_inspect": self.cv_inspect,
             "cv_calibrate": self.cv_calibrate,
@@ -1511,7 +1548,11 @@ class Gateway:
 
         completed = receipt_store.finish(
             receipt_id,
-            status="PASS",
+            status=(
+                "PASS"
+                if str(result.get("status") or "") in {"PASS", "SUCCEEDED"}
+                else "PARTIAL"
+            ),
             output_refs=self._operation_refs(result),
             verification_status=verification_status,
         )
@@ -2410,6 +2451,10 @@ class Gateway:
             expected_states={"SIMULATION_READY"},
             required_objects=("model", "parameter_set", "run_config"),
             credential_required=True,
+            # A prepared Run legitimately stops at AGENT_ACTION_REQUIRED (the
+            # agent must submit the MCP task).  Treating that as FAIL recorded
+            # a successful prepare as a failed receipt.
+            success_statuses={"PASS", "AGENT_ACTION_REQUIRED"},
             action=lambda: self._hl("prepare", args, {
                 "project": "--project",
                 "case_id": "--case-id",
@@ -2574,6 +2619,21 @@ class Gateway:
             )
         return {"status": "PASS", "chart_ids": requested, "decision_id": decision_id}
 
+    def hl_finalize_delivery(self, args: dict[str, Any]) -> dict[str, Any]:
+        command = [
+            "--workflow-dir",
+            str(args["workflow_dir"]),
+            "--hl-delivery-root",
+            str(args["hl_delivery_root"]),
+            "--sv-analysis-root",
+            str(args["sv_analysis_root"]),
+            "--task-id",
+            str(args.get("task_id") or ""),
+        ]
+        if args.get("project_dir"):
+            command.extend(["--project-dir", str(args["project_dir"])])
+        return _run_script(SCRIPTS / "finalize_delivery.py", command)
+
     def sv_analyze(self, args: dict[str, Any]) -> dict[str, Any]:
         plan_only = bool(args.get("plan_only"))
         command = [
@@ -2601,6 +2661,12 @@ class Gateway:
             )
             command.extend(["--chart-selection", str(selection_path)])
 
+        scope = args.get("analysis_scope")
+        if scope is not None:
+            command.extend([
+                "--analysis-scope",
+                json.dumps(scope, ensure_ascii=False, sort_keys=True),
+            ])
         def verify(result: dict[str, Any], triggers: list[str]) -> dict[str, Any]:
             return VerificationService(
                 args["state_dir"],

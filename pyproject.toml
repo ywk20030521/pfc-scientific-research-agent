@@ -1,6 +1,6 @@
 [project]
 name = "pfc-scientific-research-agent"
-version = "1.0.0"
+version = "1.2.6"
 description = "Controlled PFC scientific research plugin runtime"
 requires-python = ">=3.11"
 dependencies = [

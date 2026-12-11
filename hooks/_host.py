@@ -62,12 +62,35 @@ def plugin_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-def _valid_workflow_dir(path: Path) -> bool:
-    """A trusted workflow dir must contain canonical signed records."""
+def _verified_workflow_file(path: Path) -> bool:
+    """True when the record carries a trusted HMAC integrity block.
+
+    A stale record signed with a rotated key used to make ``state_file`` pick
+    an unverifiable file and the Stop hook hard-block every turn.  Resolution
+    now ignores untrusted records instead of selecting them.
+    """
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        sys.path.insert(0, str(plugin_root() / "scripts"))
+        from pfc_plugin.workflow_integrity import verify_record  # noqa: PLC0415
+
+        verify_record(payload)
+        return True
+    except (OSError, json.JSONDecodeError, ValueError, ImportError):
+        return False
+
+
+def _has_workflow_records(path: Path) -> bool:
+    """Any canonical record, verified or not (explicit bindings fail closed)."""
     try:
         return any((path / "workflows").glob("*.json"))
     except OSError:
         return False
+
+
+def _valid_workflow_dir(path: Path) -> bool:
+    """A discoverable workflow dir must contain at least one verified record."""
+    return bool(_canonical_workflow_files(path, verified_only=True))
 
 
 def _valid_legacy_workflow_dir(path: Path) -> bool:
@@ -80,15 +103,22 @@ def _valid_legacy_workflow_dir(path: Path) -> bool:
         return False
 
 
-def _canonical_workflow_files(path: Path) -> list[Path]:
+def _canonical_workflow_files(
+    path: Path,
+    *,
+    verified_only: bool = False,
+) -> list[Path]:
     try:
-        return sorted(
+        files = sorted(
             (path / "workflows").glob("*.json"),
             key=lambda item: item.stat().st_mtime_ns,
             reverse=True,
         )
     except OSError:
         return []
+    if verified_only:
+        files = [item for item in files if _verified_workflow_file(item)]
+    return files
 
 
 def _env_roots() -> list[Path]:
@@ -133,7 +163,7 @@ def _read_ref(ref_path: Path, *, workspace_root: Path | None = None) -> Path | N
     try:
         payload = json.loads(ref_path.read_text(encoding="utf-8"))
         pointed = Path(str(payload.get("workflow_dir", ""))).expanduser()
-        if not pointed or not _valid_workflow_dir(pointed):
+        if not pointed or not _has_workflow_records(pointed):
             return None
         if workspace_root is not None and not _is_within(pointed, workspace_root):
             return None
@@ -142,11 +172,37 @@ def _read_ref(ref_path: Path, *, workspace_root: Path | None = None) -> Path | N
         return None
 
 
-def _bounded_find(base: Path) -> Path | None:
-    """Depth-limited search for a directory named _WORKFLOW_DIRNAME under base."""
+def _record_project_id(directory: Path) -> str | None:
+    files = _canonical_workflow_files(directory, verified_only=True)
+    if not files:
+        return None
+    try:
+        payload = json.loads(files[0].read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return str(payload.get("project_id") or "") or None
+
+
+def _bounded_find(base: Path, *, project_id: str | None = None) -> Path | None:
+    """Depth-limited search for a workflow directory under base.
+
+    When ``project_id`` is set, prefer the directory whose signed record
+    belongs to that project instead of whichever directory the walk meets
+    first; ``first`` keeps the old behaviour when no match is found.
+    """
     if not base.is_dir():
         return None
     base_depth = len(base.parts)
+    first: Path | None = None
+
+    def _accept(candidate: Path) -> bool:
+        nonlocal first
+        if project_id and _record_project_id(candidate) == project_id:
+            return True
+        if first is None:
+            first = candidate
+        return False
+
     try:
         for root, dirs, _files in os.walk(base):
             # Prune hidden / dependency trees early to keep hooks fast.
@@ -158,25 +214,28 @@ def _bounded_find(base: Path) -> Path | None:
             if len(Path(root).parts) - base_depth >= _SEARCH_DEPTH:
                 dirs[:] = []
                 continue
-            if _canonical_workflow_files(Path(root)):
-                return Path(root)
+            if _canonical_workflow_files(Path(root), verified_only=True):
+                if _accept(Path(root)):
+                    return Path(root)
             for d in list(dirs):
                 if d == _WORKFLOW_DIRNAME:
                     candidate = Path(root) / d
                     if _valid_workflow_dir(candidate):
-                        return candidate
+                        if _accept(candidate):
+                            return candidate
     except OSError:
-        return None
-    return None
+        return first
+    return first
 
 
 def workflow_dir() -> Path:
     """Resolve the active workflow directory using the documented order."""
-    # 1. Explicit override.
+    # 1. Explicit override.  Keep it even when the record does not verify:
+    #    an explicit binding must fail closed, not fall back to "no workflow".
     override = os.environ.get("PFC_WORKFLOW_DIR")
     if override:
         candidate = Path(override).expanduser()
-        if _valid_workflow_dir(candidate):
+        if _has_workflow_records(candidate):
             return candidate.resolve()
 
     # 2. Resolve only inside current/host workspace roots. A plugin-root global
@@ -197,7 +256,10 @@ def workflow_dir() -> Path:
         )
         if pointed is not None:
             return pointed
-        found = _bounded_find(root)
+        found = _bounded_find(
+            root,
+            project_id=os.environ.get("PFC_PROJECT_ID", "").strip() or None,
+        )
         if found:
             return found.resolve()
 
