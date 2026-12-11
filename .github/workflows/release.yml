@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install runtime dependencies
+        run: python -m pip install "numpy>=2.0" "psutil>=7.0" "PyYAML>=6.0"
+
+      - name: Check tag, plugin version and changelog agree
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          with open("plugin.json", encoding="utf-8") as handle:
+              version = json.load(handle)["version"]
+          if tag != "v" + version:
+              sys.exit("tag %s does not match plugin.json version %s" % (tag, version))
+          with open("CHANGELOG.md", encoding="utf-8") as handle:
+              changelog = handle.read()
+          if "## %s - " % version not in changelog:
+              sys.exit("CHANGELOG.md has no release section for %s" % version)
+          print("tag, version and changelog agree:", tag)
+          PY
+
+      - name: Check committed build manifest
+        run: python scripts/build_package.py --check-manifest
+
+      - name: Run root tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Build plugin package
+        run: python scripts/build_package.py --output build/pfc-expert-plugin
+
+      - name: Verify built distribution manifest
+        run: python scripts/build_package.py --verify-output build/pfc-expert-plugin
+
+      - name: Package release archive
+        run: |
+          cd build
+          zip -qr "pfc-expert-plugin-${GITHUB_REF_NAME}.zip" pfc-expert-plugin
+
+      - name: Write release notes from CHANGELOG
+        run: |
+          python - <<'PY'
+          import json
+          import pathlib
+          import re
+
+          version = json.loads(pathlib.Path("plugin.json").read_text(encoding="utf-8"))["version"]
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          match = re.search(
+              r"^## %s - .*?$(.*?)(?=^## |\Z)" % re.escape(version),
+              text,
+              re.MULTILINE | re.DOTALL,
+          )
+          notes = match.group(1).strip() if match else "See CHANGELOG.md for details."
+          pathlib.Path("release_notes.md").write_text(notes + "\n", encoding="utf-8")
+          PY
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file release_notes.md \
+            "build/pfc-expert-plugin-${GITHUB_REF_NAME}.zip"

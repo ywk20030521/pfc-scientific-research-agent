@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "capability_count": 5,
   "file_count": 541,
-  "sha256": "sha256:7044e970bb78cd6032caa22958adf393f35d292c93b5efa4075c2290d5f8dc76",
+  "sha256": "sha256:363c15f9e0a0668af2ea3525a48b0607f6527905502d8da4f68e5cceab5a9343",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -18,8 +18,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 36931,
-      "sha256": "f0f2f48fdd38099394c40b368b94e40d2d167234e88e5aab936cdebe0e0b2d1c"
+      "size_bytes": 37608,
+      "sha256": "fbc49b1a8fafda07d92fb05e8f3a0a2ba12f8913bf5f7ae5b3269e10816f6587"
     },
     {
       "path": "LICENSE",

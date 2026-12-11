@@ -18,6 +18,7 @@ build/
 
 # Local runtime state (machine-specific, must not be published)
 .pfc_workflow_ref.json
+.pfc_workflow/
 .pfc_no_workflow_state
 projects/
 instances/
