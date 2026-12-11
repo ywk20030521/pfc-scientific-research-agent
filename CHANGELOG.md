@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.4.0 - 2026-12-11
+
+Migrates the still-unmerged end-to-end validation work (`fix/e2e-validation-gaps`)
+into main, after auditing every change against 1.3.1. Changes that main already
+had in a newer form were not carried over.
+
+- **P4 analysis scope is enforced.** `sv_analyze(analysis_scope=...)` and
+  `run_pipeline.py --analysis-scope` report every approved item as `COMPUTED`,
+  `NOT_CAPTURED` or `UNSUPPORTED` (`analysis/requested_scope.py`) instead of
+  silently returning whatever was easy to compute.
+- **Nominal stress records its area basis.** `area_m2` and `area_basis` are
+  written next to the stress formula; cylindrical specimens use the measured
+  side-wall radius (`pfc_headless/geometry.py`, `sample_cross_section`).
+- **Physical plausibility gate.** A pre-load gate (`check_physics_gate`,
+  `install_physics_gate`) rejects a bonded specimen whose bonds carry no
+  stiffness, and the bond-event channel distinguishes "no event" from
+  "capture failed".
+- **Static publication figures.** `charts/static_render.py` renders the chart
+  plan to SVG without a browser, so a figure can be produced when headless
+  browser acceptance is unavailable; unsupported chart types are reported, not
+  invented.
+- **Workflow key rotation no longer orphans signed state.** The integrity key is
+  archived under a `key_id`, an explicit rotation marker gates the keyring, and
+  `workflow_repair.py` records the rotation. Without this, replacing
+  `workflow-state.key` made every older record permanently unverifiable.
+- **Final delivery is a gateway tool.** `hl_finalize_delivery` exposes the
+  existing `delivery finalize` implementation, and P4 artifacts that SV names
+  differently are resolved from the SV analysis root instead of being reported
+  as gaps.
+- **CV condition provenance is honest.** Unrecorded condition fields are
+  `NOT_RECORDED` instead of hardcoded contact model, gradation and shape;
+  version probes prefer real `itasca` sources and report a failed probe as
+  `NOT_CAPTURED`.
+- **Capture contact stride.** `contact_capture_stride` thins contact frames for
+  fish capture; a python-capture run that requests a stride is rejected instead
+  of silently ignoring it.
+- Not carried over: the stale `.mcp.json` and `.claude-plugin/marketplace.json`
+  packaging files, and a redundant `pb_deformability` command (main already
+  sets `pb_kn`/`pb_ks` explicitly, verified by the 1.2.8 live run).
+
+Code and tests are migrated; scientific status is unchanged (`NOT_VERIFIED`)
+because no new real PFC run has been executed.
+
 ## 1.3.1 - 2026-12-07
 
 Fixes the publication-figure side of 1.3.0: the chart set used to compose
