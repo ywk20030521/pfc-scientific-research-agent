@@ -4,7 +4,7 @@
   "version": "1.4.0",
   "capability_count": 5,
   "file_count": 546,
-  "sha256": "sha256:bd47759cee5d279c250bcb9ded7d5f6ad6e57b27958ed015590faa9ef19841e7",
+  "sha256": "sha256:f126eebb7eea620b48be6d4f28596d5fe61d36a1d2048d3f96ca10ba6f4bb2be",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -108,8 +108,8 @@
     },
     {
       "path": "hooks/_host.py",
-      "size_bytes": 16818,
-      "sha256": "29525bb68f70471f8b59502d98cbf8665ae2657a18147cd439da17e95b7875e2"
+      "size_bytes": 16848,
+      "sha256": "d06ab2897dec0deefddc1e4cbde8e99673fa5b9304758b4d5f2f1fca2ff0ed35"
     },
     {
       "path": "hooks/adapt_host.py",

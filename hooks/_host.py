@@ -200,7 +200,7 @@ def _bounded_find(base: Path, *, project_id: str | None = None) -> Path | None:
         if project_id and _record_project_id(candidate) == project_id:
             return True
         if first is None:
-            first = candidate
+            first = candidate.resolve()
         return False
 
     try:
@@ -216,13 +216,13 @@ def _bounded_find(base: Path, *, project_id: str | None = None) -> Path | None:
                 continue
             if _canonical_workflow_files(Path(root), verified_only=True):
                 if _accept(Path(root)):
-                    return Path(root)
+                    return Path(root).resolve()
             for d in list(dirs):
                 if d == _WORKFLOW_DIRNAME:
                     candidate = Path(root) / d
                     if _valid_workflow_dir(candidate):
                         if _accept(candidate):
-                            return candidate
+                            return candidate.resolve()
     except OSError:
         return first
     return first
