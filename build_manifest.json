@@ -4,7 +4,7 @@
   "version": "1.4.0",
   "capability_count": 5,
   "file_count": 561,
-  "sha256": "sha256:710c8f31cce97cbc71c35aab168e035175c726cca6565e69f0c5f8207687893c",
+  "sha256": "sha256:73d671b3f2bacdb07b979232d1624046a6faa274c916111d4881367ba888e1fb",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -328,8 +328,8 @@
     },
     {
       "path": "scripts/build_package.py",
-      "size_bytes": 14082,
-      "sha256": "8464da1cb6278c48a4c5bb57f6abd422767d4603259d2a6fd89e7f9554a82ad5"
+      "size_bytes": 14682,
+      "sha256": "ae59a79daf5740cbdf7441416eb887ed7c27c9a4189e5d8e89886bb8ffcbb09e"
     },
     {
       "path": "scripts/cv_calibrate.py",
@@ -1163,8 +1163,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/layout_migration.py",
-      "size_bytes": 5868,
-      "sha256": "1f3e38c9c2897765b8f4edb355b9fbaa77316e88f5f8dbfc7355c5a37c8b2dca"
+      "size_bytes": 5699,
+      "sha256": "081b53e37682b3d543cad4e86b1c5fbb5eed0c2da475edd243ed15c69837a5e1"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/mcp_evidence.py",
@@ -1193,8 +1193,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/retention.py",
-      "size_bytes": 7333,
-      "sha256": "35561b3da0a95bfa7997a2ad050c383b321e8e8ab241a005ae3babe62f12c26e"
+      "size_bytes": 7130,
+      "sha256": "f2af0407f5da9dee902c01c1c941bc90337f5b7ba23931668c8551e77807dc94"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/runtime/__init__.py",
