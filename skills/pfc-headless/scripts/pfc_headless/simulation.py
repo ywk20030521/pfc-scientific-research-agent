@@ -94,6 +94,28 @@ def _operation(
     }
 
 
+def _build_dimension_mismatch(
+    compiled_dimension: int, engine_type: str, case_dimension: int
+) -> str | None:
+    if engine_type.startswith("PFC2D"):
+        engine_dimension = 2
+    elif engine_type.startswith("PFC3D"):
+        engine_dimension = 3
+    else:
+        return "cannot determine dimension from instance engine_type %r" % engine_type
+    if engine_dimension != compiled_dimension:
+        return (
+            "build_spec compiles PFC%dD commands but instance engine is %s "
+            "(PFC%dD)" % (compiled_dimension, engine_type, engine_dimension)
+        )
+    if int(case_dimension) != compiled_dimension:
+        return (
+            "build_spec compiles PFC%dD commands but the case is PFC%dD"
+            % (compiled_dimension, case_dimension)
+        )
+    return None
+
+
 def prepare_project_case(
     project: Project,
     *,
@@ -122,6 +144,13 @@ def prepare_project_case(
             compiled = compile_spec(build_spec)
         except ModelBuildError as exc:
             raise HeadlessError(str(exc)) from exc
+        mismatch = _build_dimension_mismatch(
+            int(compiled["manifest"]["dimension"]),
+            str(instance.get("engine_type") or ""),
+            int(_case.get("engine_dimension") or 0),
+        )
+        if mismatch is not None:
+            raise HeadlessError("MODEL_RECIPE_ENGINE_MISMATCH: " + mismatch)
         _cfg = apply_compiled_build(_cfg, compiled)
     elif (
         not bool(_cfg.get("restore_initial", False))
@@ -129,7 +158,8 @@ def prepare_project_case(
     ):
         raise HeadlessError(
             "MODEL_BUILD_SPEC_REQUIRED: formal Runs must supply build_spec "
-            "(recipe_id='bonded_specimen') or set restore_initial; pass "
+            "(recipe_id='bonded_specimen' or 'bonded_specimen_2d') or set "
+            "restore_initial; pass "
             "parameters.allow_freeform_model=true only for a reviewed legacy "
             "script"
         )

@@ -11,6 +11,9 @@ compact-and-cure sequence:
     matched top/bottom platens -> bond ball-ball contacts -> settle ->
     velocity loading
 
+`bonded_specimen_2d` is the PFC2D counterpart: a rectangular specimen loaded
+along y, using the same sequence without the cylinder trim.
+
 The cubic packing is deliberately deterministic.  It is not a calibrated
 geological fabric; recipes that need a target porosity belong in a separate,
 versioned recipe.
@@ -28,7 +31,6 @@ from .contracts import validate_document
 RECIPE_ID = "bonded_specimen"
 RECIPE_VERSION = "1.0.0"
 SPEC_VERSION = "1.0.0"
-ENGINE = "pfc3d"
 ENGINE_VERSION = "9.0"
 
 RECIPES: dict[str, dict[str, Any]] = {
@@ -37,6 +39,12 @@ RECIPES: dict[str, dict[str, Any]] = {
         "dimension": 3,
         "axes": ("z",),
         "description": "cylindrical/box specimen loaded along its z axis",
+    },
+    "bonded_specimen_2d": {
+        "version": "1.0.0",
+        "dimension": 2,
+        "axes": ("y",),
+        "description": "rectangular 2D specimen loaded along its y axis",
     },
     "brazilian_disc": {
         "version": "1.0.0",
@@ -51,6 +59,7 @@ RECIPES: dict[str, dict[str, Any]] = {
 
 _GEOMETRY_CYLINDER_KEYS = {"shape", "radius_m", "height_m"}
 _GEOMETRY_BOX_KEYS = {"shape", "width_m", "depth_m", "height_m"}
+_GEOMETRY_RECTANGLE_KEYS = {"shape", "width_m", "height_m"}
 _PARTICLE_KEYS = {"radius_m", "density_kg_m3", "damping"}
 _CONTACT_KEYS = {
     "type",
@@ -183,11 +192,45 @@ def _canonical_sha256(value: Any) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _geometry(spec: dict[str, Any], ball_radius: float) -> dict[str, Any]:
+def _geometry(
+    spec: dict[str, Any], ball_radius: float, dimension: int
+) -> dict[str, Any]:
     geometry = spec["geometry"]
     if not isinstance(geometry, dict):
         raise ModelBuildError("MODEL_SPEC_TYPE", "geometry must be an object")
     shape = geometry.get("shape")
+    if dimension == 2:
+        if shape != "rectangle":
+            raise ModelBuildError(
+                "MODEL_GEOMETRY_INVALID",
+                "geometry.shape must be 'rectangle' for PFC2D recipes",
+                {"shape": shape},
+            )
+        _reject_unknown("geometry", geometry, _GEOMETRY_RECTANGLE_KEYS)
+        width = _number("geometry", "width_m", geometry.get("width_m"), minimum=0)
+        height = _number("geometry", "height_m", geometry.get("height_m"), minimum=0)
+        for key, value in (("width_m", width), ("height_m", height)):
+            if value < 4 * ball_radius:
+                raise ModelBuildError(
+                    "MODEL_GEOMETRY_INVALID",
+                    f"{key} must be at least 2 ball diameters",
+                    {key: value, "ball_radius_m": ball_radius},
+                )
+        return {
+            "shape": "rectangle",
+            "width_m": width,
+            "height_m": height,
+            "box_count": (
+                math.floor(width / (2 * ball_radius))
+                * math.floor(height / (2 * ball_radius))
+            ),
+        }
+    if shape == "rectangle":
+        raise ModelBuildError(
+            "MODEL_GEOMETRY_INVALID",
+            "geometry.shape 'rectangle' is PFC2D only",
+            {"shape": shape},
+        )
     if shape == "cylinder":
         _reject_unknown("geometry", geometry, _GEOMETRY_CYLINDER_KEYS)
         radius = _number("geometry", "radius_m", geometry.get("radius_m"), minimum=0)
@@ -313,7 +356,7 @@ def _loading(
         raise ModelBuildError("MODEL_SPEC_TYPE", "loading must be an object")
     _reject_unknown("loading", loading, _LOADING_KEYS)
     recipe = RECIPES[recipe_id]
-    default_axis = "z" if recipe_id == "bonded_specimen" else "x"
+    default_axis = recipe["axes"][0]
     axis = str(loading.get("axis", default_axis)).lower()
     if axis not in recipe["axes"]:
         raise ModelBuildError(
@@ -402,6 +445,22 @@ def _sampling(spec: dict[str, Any], segment_cycles: int) -> dict[str, Any]:
     }
 
 
+def _bond_stiffness(
+    contact: dict[str, Any], ball_radius: float, dimension: int
+) -> dict[str, Any] | None:
+    if contact["type"] != "linearpbond":
+        return None
+    if dimension == 3:
+        kn = contact["emod_pa"] * math.pi * ball_radius / 2.0
+        basis = "E*A/L with A=pi*r^2 and L=2*r"
+    else:
+        # PFC2D contacts act over a unit out-of-plane thickness: A = 2*r*t and
+        # L = 2*r with t = 1 m, so kn = E.
+        kn = contact["emod_pa"]
+        basis = "E*A/L with A=2*r*t, L=2*r and t=1 m (planar, unit thickness)"
+    return {"pb_kn_n_m": kn, "pb_ks_n_m": kn / contact["kratio"], "basis": basis}
+
+
 def _commands(
     geometry: dict[str, Any],
     particles: dict[str, Any],
@@ -410,31 +469,46 @@ def _commands(
     solve: dict[str, Any],
     seed: int,
     recipe_id: str,
+    dimension: int,
 ) -> list[str]:
     br = float(particles["radius_m"])
     height = float(geometry["height_m"])
-    x_half = float(geometry["x_half"])
-    y_half = float(geometry["y_half"])
-    domain_x = 2.5 * x_half
-    domain_y = 2.5 * y_half
+    if dimension == 2:
+        x_half = float(geometry["width_m"]) / 2.0
+        domain = "model domain extent %g %g %g %g" % (
+            -2.5 * x_half,
+            2.5 * x_half,
+            -5 * br,
+            height + 10 * br,
+        )
+    else:
+        x_half = float(geometry["x_half"])
+        y_half = float(geometry["y_half"])
+        domain = "model domain extent %g %g %g %g %g %g" % (
+            -2.5 * x_half,
+            2.5 * x_half,
+            -2.5 * y_half,
+            2.5 * y_half,
+            -5 * br,
+            height + 10 * br,
+        )
 
     def vec(x: float, y: float, z: float) -> str:
         return "(%g,%g,%g)" % (x, y, z)
 
     commands = [
         "model new",
-        "model domain extent %g %g %g %g %g %g"
-        % (-domain_x, domain_x, -domain_y, domain_y, -5 * br, height + 10 * br),
+        domain,
         "model random %d" % seed,
         "model large-strain on",
     ]
     if contact["type"] == "linearpbond":
         # `method deformability` only derives the LINEAR contact stiffness.
-        # PFC3D 9.0 then creates bonds with pb_kn = pb_ks = 0, so the specimen
+        # PFC 9.0 then creates bonds with pb_kn = pb_ks = 0, so the specimen
         # carries no load and no bond ever breaks.  Set the parallel-bond
-        # stiffness explicitly from E*A/L with A = pi*r^2 and L = 2r.
-        bond_kn = contact["emod_pa"] * math.pi * br / 2.0
-        bond_ks = bond_kn / contact["kratio"]
+        # stiffness explicitly (verified on PFC3D 9.0; PFC2D uses unit
+        # out-of-plane thickness).
+        stiffness = _bond_stiffness(contact, br, dimension)
         commands.append(
             "contact cmat default model linearpbond method deformability "
             "emod %g kratio %g property pb_kn %g pb_ks %g pb_ten %g pb_coh %g "
@@ -442,8 +516,8 @@ def _commands(
             % (
                 contact["emod_pa"],
                 contact["kratio"],
-                bond_kn,
-                bond_ks,
+                stiffness["pb_kn_n_m"],
+                stiffness["pb_ks_n_m"],
                 contact["pb_tensile_pa"],
                 contact["pb_cohesion_pa"],
                 contact["pb_friction_deg"],
@@ -460,10 +534,16 @@ def _commands(
                 contact["friction"],
             )
         )
-    commands.append(
-        "ball generate radius %g cubic box %g %g %g %g 0 %g"
-        % (br, -x_half, x_half, -y_half, y_half, height)
-    )
+    if dimension == 2:
+        commands.append(
+            "ball generate radius %g cubic box %g %g 0 %g"
+            % (br, -x_half, x_half, height)
+        )
+    else:
+        commands.append(
+            "ball generate radius %g cubic box %g %g %g %g 0 %g"
+            % (br, -x_half, x_half, -y_half, y_half, height)
+        )
     if geometry["shape"] == "cylinder":
         commands.append(
             "ball delete range cylinder end-1 0 0 0 end-2 0 0 %g radius %g not"
@@ -476,7 +556,14 @@ def _commands(
             "model clean",
         ]
     )
-    if recipe_id == "brazilian_disc":
+    if dimension == 2:
+        commands.extend(
+            [
+                "wall generate name 'bottom' plane position (0,0) dip 0",
+                "wall generate name 'top' plane position (0,%g) dip 0" % height,
+            ]
+        )
+    elif recipe_id == "brazilian_disc":
         axis = loading["axis"]
         if axis == "x":
             bottom = (
@@ -540,10 +627,11 @@ def _commands(
         commands.append(
             "contact method bond gap 0.0 range contact type 'ball-ball'"
         )
+    zero_velocity = "(0,0)" if dimension == 2 else "(0,0,0)"
     commands.extend(
         [
             "cycle %d" % solve["settle_cycles"],
-            "wall attribute velocity (0,0,0) range name 'bottom'",
+            "wall attribute velocity %s range name 'bottom'" % zero_velocity,
             "wall attribute velocity-%s -%g range name 'top'"
             % (loading["axis"], loading["top_velocity_m_s"]),
         ]
@@ -579,8 +667,8 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
     if spec.get("dimension") != recipe["dimension"]:
         raise ModelBuildError(
             "MODEL_RECIPE_UNSUPPORTED_DIMENSION",
-            "recipe %s %s is PFC3D only; dimension must be %s"
-            % (recipe_id, recipe_version, recipe["dimension"]),
+            "recipe %s %s is PFC%dD only; dimension must be %s"
+            % (recipe_id, recipe_version, recipe["dimension"], recipe["dimension"]),
             {"dimension": spec.get("dimension")},
         )
     particles_in = spec["particles"]
@@ -614,7 +702,7 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
         raise ModelBuildError(
             "MODEL_PARTICLE_SIZE_INVALID", "particles.density_kg_m3 must be positive"
         )
-    geometry = _geometry(spec, ball_radius)
+    geometry = _geometry(spec, ball_radius, recipe["dimension"])
     contact = _contact_model(spec)
     loading = _loading(spec, geometry, recipe_id)
     solve = _solve(spec)
@@ -627,16 +715,16 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
     seed = _integer("build_spec", "seed", spec.get("seed"))
 
     commands = _commands(
-        geometry, particles, contact, loading, solve, seed, recipe_id
+        geometry,
+        particles,
+        contact,
+        loading,
+        solve,
+        seed,
+        recipe_id,
+        recipe["dimension"],
     )
-    bond_stiffness = None
-    if contact["type"] == "linearpbond":
-        bond_kn = contact["emod_pa"] * math.pi * ball_radius / 2.0
-        bond_stiffness = {
-            "pb_kn_n_m": bond_kn,
-            "pb_ks_n_m": bond_kn / contact["kratio"],
-            "basis": "E*A/L with A=pi*r^2 and L=2*r",
-        }
+    bond_stiffness = _bond_stiffness(contact, ball_radius, recipe["dimension"])
     commands_sha = _canonical_sha256(commands)
     spec_sha = _canonical_sha256(spec)
     estimated_balls = int(geometry["box_count"])
@@ -646,9 +734,24 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
     warnings: list[str] = [
         "cubic packing is deterministic but anisotropic; it is a mechanical "
         "baseline, not a calibrated geological fabric",
-        "the recipe is command-form verified against PFC9 documentation; it is "
-        "not a scientific validation of the chosen parameters",
     ]
+    if recipe["dimension"] == 3:
+        warnings.append(
+            "the recipe is command-form verified against PFC9 documentation; it "
+            "is not a scientific validation of the chosen parameters"
+        )
+    else:
+        warnings.append(
+            "the PFC2D recipe uses PFC2D 9.0 command forms (the domain and "
+            "wall-plane forms match the PFC2D Console smoke case), but the "
+            "specimen build is NOT runtime-verified on a PFC2D 9.0 Console; "
+            "treat the first Run as command-form verification, not as evidence"
+        )
+        warnings.append(
+            "PFC2D responses are planar with unit out-of-plane thickness; "
+            "stiffness and strength are not directly comparable with PFC3D or "
+            "laboratory values without a documented mapping"
+        )
     if estimated_balls < 100:
         warnings.append(
             "estimated ball count < 100; the specimen may be too small to "
@@ -721,7 +824,7 @@ def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
         "recipe_id": recipe_id,
         "recipe_version": recipe_version,
         "spec_version": SPEC_VERSION,
-        "engine": ENGINE,
+        "engine": "pfc%dd" % recipe["dimension"],
         "engine_version": ENGINE_VERSION,
         "command_source": "itasca-pfc-9.0-command-docs",
         "dimension": recipe["dimension"],

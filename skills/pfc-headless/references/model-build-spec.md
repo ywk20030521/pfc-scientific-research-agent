@@ -19,7 +19,7 @@ reviewed legacy script; it is not a normal scientific path.
 
 ## Spec 1.0.0 recipes
 
-`spec_version` is `1.0.0` for both recipes. `recipe_id` selects the geometry
+`spec_version` is `1.0.0` for every recipe. `recipe_id` selects the geometry
 and loading topology. An unknown `recipe_id` fails with
 `MODEL_RECIPE_UNKNOWN` and lists the supported recipes.
 
@@ -72,6 +72,69 @@ and loading topology. An unknown `recipe_id` fails with
 `depth_m`). The loading axis is `z`. The top wall velocity is derived from
 `target_strain * height_m / duration_s`; `duration_s` is the `model solve time`
 accumulated during loading.
+
+### `bonded_specimen_2d`
+
+The PFC2D counterpart: a rectangular specimen in the x-y plane, loaded along
+`y`. `geometry.shape` must be `rectangle` (`width_m`, `height_m`); `cylinder`
+and `box` are PFC3D-only and `rectangle` is PFC2D-only.
+
+```json
+{
+  "spec_version": "1.0.0",
+  "recipe_id": "bonded_specimen_2d",
+  "dimension": 2,
+  "seed": 10001,
+  "geometry": {
+    "shape": "rectangle",
+    "width_m": 0.050,
+    "height_m": 0.100
+  },
+  "particles": {
+    "radius_m": 0.002,
+    "density_kg_m3": 2600.0,
+    "damping": 0.7
+  },
+  "contact_model": {
+    "type": "linearpbond",
+    "emod_pa": 1.0e10,
+    "kratio": 2.5,
+    "friction": 0.5,
+    "pb_tensile_pa": 4.0e6,
+    "pb_cohesion_pa": 4.0e7,
+    "pb_friction_deg": 30.0
+  },
+  "loading": {
+    "axis": "y",
+    "target_strain": 0.02,
+    "duration_s": 100.0
+  },
+  "solve": {
+    "settle_cycles": 1000,
+    "segment_cycles": 5000,
+    "max_segments": 10000
+  },
+  "sampling": {
+    "interval_cycles": 5000,
+    "capture_contacts": false,
+    "fracture_observer": true
+  }
+}
+```
+
+`loading.axis` must be `y` (the default). The compiled manifest records
+`engine: pfc2d` and `dimension: 2`. A Run using this recipe must be bound to a
+PFC2D Console instance, and `hl_prepare_run` rejects a build spec whose
+dimension disagrees with the case or the instance
+(`MODEL_RECIPE_ENGINE_MISMATCH`).
+
+**Verification status:** the 2D command forms follow PFC2D 9.0 syntax (the
+domain and wall-plane forms match the PFC2D Console smoke case), but this
+specimen recipe has NOT been run on a live PFC2D Console in this package. The
+compiler emits a warning, and the first Run must be treated as command-form
+verification, not as evidence. PFC2D responses are planar with unit
+out-of-plane thickness; they are not directly comparable with PFC3D or
+laboratory values without a documented mapping.
 
 ### `brazilian_disc`
 
@@ -128,11 +191,14 @@ thickness/diameter ratio is outside 0.2–1.0; a ratio near 0.5 is conventional.
 
 ## Compiled sequence
 
-1. `model new`, domain, seed, large-strain.
+1. `model new`, domain, seed, large-strain. The domain uses 6 extents in
+   PFC3D and 4 extents in PFC2D.
 2. `contact cmat default model linearpbond ...` with the supplied parameters,
    including an explicit parallel-bond stiffness:
    `pb_kn = emod * pi * r / 2` and `pb_ks = pb_kn / kratio` (E·A/L with
-   A = πr² and L = 2r). PFC3D 9.0's `method deformability` derives only the
+   A = πr² and L = 2r) in PFC3D; in PFC2D the unit out-of-plane thickness gives
+   A = 2·r·t and L = 2r, so `pb_kn = emod` and `pb_ks = pb_kn / kratio`.
+   PFC3D 9.0's `method deformability` derives only the
    linear contact stiffness; without `pb_kn`/`pb_ks` every bond is created with
    zero stiffness, so the specimen carries no load and no bond ever breaks
    (observed on a live PFC3D 9.0 pilot: 0 N through 9,269 bonds). The measured
@@ -140,16 +206,20 @@ thickness/diameter ratio is outside 0.2–1.0; a ratio near 0.5 is conventional.
 3. `ball generate ... cubic box ...` (non-overlapping, fully inside the box).
 4. Cylinder only: `ball delete range cylinder ... not`.
 5. Density/damping, `model clean`.
-6. Two polygonal platens:
-   - `bonded_specimen`: at `z=0` and `z=height_m`.
-   - `brazilian_disc`: at the two tangent planes `+/- radius_m` on the load
-     axis, spanning the disc thickness and the orthogonal in-plane direction.
+6. Two platens:
+   - `bonded_specimen`: polygonal walls at `z=0` and `z=height_m`.
+   - `bonded_specimen_2d`: `wall generate ... plane position (0,y) dip 0` at
+     `y=0` and `y=height_m`.
+   - `brazilian_disc`: polygonal walls at the two tangent planes
+     `+/- radius_m` on the load axis, spanning the disc thickness and the
+     orthogonal in-plane direction.
 7. After setup, `build_adjust_walls` moves both platens onto the actual
    particle envelope along `load_axis` (`min(p-r)`, `max(p+r)`) and re-applies
    the loading velocity from the measured length. This closes the
    cubic-packing plate gap without a hand-written Python snippet.
 8. `contact cmat apply`, `contact method bond gap 0.0` on ball-ball contacts.
-9. Settle cycles, bottom fixed, top velocity applied on the load axis.
+9. Settle cycles, bottom fixed, top velocity applied on the load axis
+   (`velocity (0,0,0)` in PFC3D, `velocity (0,0)` in PFC2D).
 10. `model solve time duration_s`, segmented by `solve.segment_cycles`.
 
 The compiled output records `load_axis` and `build_loading.axis`; the capture
@@ -181,6 +251,8 @@ failure, so it produced no BTS result.
   `MODEL_CONTACT_MODEL_INVALID`, `MODEL_LOADING_INVALID`,
   `MODEL_SAMPLING_INVALID` — scientifically inconsistent parameters. These
   return to the operator; the plugin must not patch them silently.
+- `MODEL_RECIPE_ENGINE_MISMATCH` — the compiled dimension disagrees with the
+  bound case or the instance engine type. The Run is not prepared.
 
 A compile failure is an assumption/decision problem. It is never a reason to
 ask the Agent to rewrite PFC syntax.

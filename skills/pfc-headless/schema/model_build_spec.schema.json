@@ -19,7 +19,7 @@
   "properties": {
     "spec_version": {"const": "1.0.0"},
     "recipe_id": {"type": "string", "minLength": 1},
-    "dimension": {"const": 3},
+    "dimension": {"enum": [2, 3]},
     "seed": {"type": "integer", "minimum": 0},
     "geometry": {
       "oneOf": [
@@ -41,6 +41,16 @@
             "shape": {"const": "box"},
             "width_m": {"type": "number", "minimum": 0},
             "depth_m": {"type": "number", "minimum": 0},
+            "height_m": {"type": "number", "minimum": 0}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["shape", "width_m", "height_m"],
+          "additionalProperties": false,
+          "properties": {
+            "shape": {"const": "rectangle"},
+            "width_m": {"type": "number", "minimum": 0},
             "height_m": {"type": "number", "minimum": 0}
           }
         }

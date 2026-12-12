@@ -4,7 +4,7 @@
   "version": "1.4.0",
   "capability_count": 5,
   "file_count": 559,
-  "sha256": "sha256:79499b58b28ed9ce0eb8ac07bbd867d4cf1046e17a747e9c940c691ca6179dea",
+  "sha256": "sha256:9cdddddbc1323dc8508e2d413f6f6fec8e18f38f499943da9c4408d5adb54dcc",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -958,8 +958,8 @@
     },
     {
       "path": "skills/pfc-headless/references/model-build-spec.md",
-      "size_bytes": 6835,
-      "sha256": "ba3cce566fd47212eb6a6f22b55775d29c657a2d0d89195d8bc411a035dfb61d"
+      "size_bytes": 9205,
+      "sha256": "a01d1af9fda839f47aee45b228c5e36e563c69cad399ba0f4fd05a54cbc9ea23"
     },
     {
       "path": "skills/pfc-headless/references/pfc3d9_command_pitfalls.md",
@@ -1023,8 +1023,8 @@
     },
     {
       "path": "skills/pfc-headless/schema/model_build_spec.schema.json",
-      "size_bytes": 3406,
-      "sha256": "b4da6e313759e644e444c2251c8316ac6b6758d6c5541d755b891d4c371b2262"
+      "size_bytes": 3753,
+      "sha256": "19451487abc307de7174e47fd8e160828654c9f34387e3cebf589dc58e089631"
     },
     {
       "path": "skills/pfc-headless/schema/project.schema.json",
@@ -1048,8 +1048,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/capture_case.py",
-      "size_bytes": 67506,
-      "sha256": "084fd08f17998a39fb24e641b65dc025326e7ec8596762bf365e44500e0dbb57"
+      "size_bytes": 67583,
+      "sha256": "82424d49d025bfebfce3a39fc67952107c92fcdb53abbe529fc903a43a42b809"
     },
     {
       "path": "skills/pfc-headless/scripts/capture_preflight.py",
@@ -1168,8 +1168,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/model_build.py",
-      "size_bytes": 27270,
-      "sha256": "1c1248a830be81b609a26f3eb32e77f95ed9ecbd6dcf465d9f81b02e00b4b7f5"
+      "size_bytes": 31025,
+      "sha256": "178b376c7d2eb3917bdda862d0c72c115454e24d0b110e87affe5d597ec23d11"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/policy_authorization.py",
@@ -1228,8 +1228,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/simulation.py",
-      "size_bytes": 27953,
-      "sha256": "07ab87bea4b32316c55f4eb2f69a299d4ca3a3ef7e10edb9c8713238bcfe542d"
+      "size_bytes": 29114,
+      "sha256": "eaf669e3b0cf4d9f5872252b4d884d8bf0a11c07f32f69057a1324705d0838ff"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/task_watchdog.py",

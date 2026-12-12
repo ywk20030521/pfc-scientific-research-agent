@@ -18,6 +18,7 @@ from pfc_headless.model_build import (  # noqa: E402
     compile_spec,
 )
 from pfc_headless.project import Project  # noqa: E402
+from pfc_headless.simulation import _build_dimension_mismatch  # noqa: E402
 
 
 def _spec(**updates):
@@ -61,6 +62,21 @@ def _spec(**updates):
             "fracture_observer": True,
         },
     }
+    spec.update(updates)
+    return spec
+
+
+def _spec_2d(**updates):
+    spec = _spec(
+        recipe_id="bonded_specimen_2d",
+        dimension=2,
+        geometry={
+            "shape": "rectangle",
+            "width_m": 0.05,
+            "height_m": 0.10,
+        },
+        loading={"axis": "y", "target_strain": 0.02, "duration_s": 100.0},
+    )
     spec.update(updates)
     return spec
 
@@ -123,6 +139,97 @@ class ModelBuildCompilerTests(unittest.TestCase):
         )
         commands = compile_spec(spec)["config_patch"]["setup"]
         self.assertFalse(any("ball delete" in command for command in commands))
+
+    def test_2d_rectangle_compiles_to_executable_commands(self) -> None:
+        compiled = compile_spec(_spec_2d())
+        commands = compiled["config_patch"]["setup"]
+        self.assertEqual(compiled["recipe_id"], "bonded_specimen_2d")
+        self.assertEqual(compiled["config_patch"]["load_axis"], "y")
+        self.assertIn("model domain extent -0.0625 0.0625 -0.01 0.12", commands)
+        self.assertIn(
+            "ball generate radius 0.002 cubic box -0.025 0.025 0 0.1",
+            commands,
+        )
+        self.assertIn(
+            "wall generate name 'bottom' plane position (0,0) dip 0", commands
+        )
+        self.assertIn(
+            "wall generate name 'top' plane position (0,0.1) dip 0", commands
+        )
+        self.assertIn(
+            "wall attribute velocity (0,0) range name 'bottom'", commands
+        )
+        self.assertIn(
+            "wall attribute velocity-y -2e-05 range name 'top'", commands
+        )
+        self.assertFalse(any("polygon" in command for command in commands))
+        self.assertFalse(any("ball delete" in command for command in commands))
+        self.assertEqual(compiled["manifest"]["engine"], "pfc2d")
+        self.assertEqual(compiled["manifest"]["dimension"], 2)
+        self.assertEqual(compiled["manifest"]["estimated_ball_count"], 300)
+        self.assertEqual(
+            compiled["manifest"]["loading"]["characteristic_length_m"], 0.1
+        )
+
+    def test_2d_bond_stiffness_uses_unit_out_of_plane_thickness(self) -> None:
+        compiled = compile_spec(_spec_2d())
+        cmat = next(
+            command
+            for command in compiled["config_patch"]["setup"]
+            if command.startswith("contact cmat default model linearpbond")
+        )
+        stiffness = compiled["manifest"]["bond_stiffness"]
+        self.assertAlmostEqual(stiffness["pb_kn_n_m"], 1.0e10)
+        self.assertAlmostEqual(stiffness["pb_ks_n_m"], 4.0e9)
+        self.assertIn("pb_kn 1e+10", cmat)
+        self.assertIn("unit thickness", stiffness["basis"])
+
+    def test_2d_recipe_rejects_non_rectangle_geometry(self) -> None:
+        spec = _spec_2d(
+            geometry={"shape": "cylinder", "radius_m": 0.025, "height_m": 0.1}
+        )
+        with self.assertRaises(ModelBuildError) as caught:
+            compile_spec(spec)
+        self.assertEqual(caught.exception.code, "MODEL_GEOMETRY_INVALID")
+
+    def test_rectangle_geometry_is_rejected_for_pfc3d_recipe(self) -> None:
+        spec = _spec(
+            geometry={"shape": "rectangle", "width_m": 0.05, "height_m": 0.1}
+        )
+        with self.assertRaises(ModelBuildError) as caught:
+            compile_spec(spec)
+        self.assertEqual(caught.exception.code, "MODEL_GEOMETRY_INVALID")
+
+    def test_dimension_must_match_the_recipe(self) -> None:
+        spec = _spec_2d(dimension=3)
+        with self.assertRaises(ModelBuildError) as caught:
+            compile_spec(spec)
+        self.assertEqual(
+            caught.exception.code, "MODEL_RECIPE_UNSUPPORTED_DIMENSION"
+        )
+
+    def test_2d_recipe_loads_only_along_y(self) -> None:
+        spec = _spec_2d(
+            loading={"axis": "z", "target_strain": 0.02, "duration_s": 100.0}
+        )
+        with self.assertRaises(ModelBuildError) as caught:
+            compile_spec(spec)
+        self.assertEqual(caught.exception.code, "MODEL_RECIPE_UNSUPPORTED_AXIS")
+
+    def test_build_dimension_mismatch_is_reported(self) -> None:
+        self.assertIsNone(_build_dimension_mismatch(2, "PFC2D_CONSOLE", 2))
+        self.assertIn(
+            "instance engine",
+            str(_build_dimension_mismatch(2, "PFC3D_CONSOLE", 2)),
+        )
+        self.assertIn(
+            "case is PFC3D",
+            str(_build_dimension_mismatch(2, "PFC2D_CONSOLE", 3)),
+        )
+        self.assertIn(
+            "cannot determine",
+            str(_build_dimension_mismatch(2, "UNKNOWN", 2)),
+        )
 
     def test_compilation_is_deterministic(self) -> None:
         first = compile_spec(_spec())
