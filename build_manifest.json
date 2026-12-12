@@ -3,8 +3,8 @@
   "plugin_id": "pfc.scientific_research",
   "version": "1.4.0",
   "capability_count": 5,
-  "file_count": 546,
-  "sha256": "sha256:f126eebb7eea620b48be6d4f28596d5fe61d36a1d2048d3f96ca10ba6f4bb2be",
+  "file_count": 559,
+  "sha256": "sha256:79499b58b28ed9ce0eb8ac07bbd867d4cf1046e17a747e9c940c691ca6179dea",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -537,9 +537,29 @@
       "sha256": "00c1597a63e0634075fd949be1404492d8d69f6f15d377729e86717cc83eee8d"
     },
     {
+      "path": "skills/pfc-calibration-validation/assets/reports/channel_diagnostic_2026-12-12.json",
+      "size_bytes": 30549,
+      "sha256": "b4c9b13b18225ba0982ec5a16ca426ad4eefeb706bbb53d065937e67857d7e4b"
+    },
+    {
+      "path": "skills/pfc-calibration-validation/assets/reports/design_audit_2026-12-12.json",
+      "size_bytes": 14207,
+      "sha256": "2101176853392339aa78257be26e740c95b967d1e9a8f058b1a70c5cbc3c1ae2"
+    },
+    {
+      "path": "skills/pfc-calibration-validation/assets/reports/experimental_targets_2026-12-12.json",
+      "size_bytes": 15740,
+      "sha256": "a368f519f2a16b22be64c908463e732fdc5dc2239bfa5182e74c2fec2d04f32d"
+    },
+    {
       "path": "skills/pfc-calibration-validation/assets/reports/level2_inversion.json",
       "size_bytes": 34094,
       "sha256": "5650f73557bcb37032b4888a0c07f15ca29220ae99501e331131d5294b550e82"
+    },
+    {
+      "path": "skills/pfc-calibration-validation/assets/reports/open_dem_training_2026-12-12.json",
+      "size_bytes": 192952,
+      "sha256": "9ef947c4cd7070f717a277ca2fd4f02a96bdb6b2b7d544b60d7fb40d30005965"
     },
     {
       "path": "skills/pfc-calibration-validation/assets/reports/pfc300_training_2026-11-28.json",
@@ -548,13 +568,23 @@
     },
     {
       "path": "skills/pfc-calibration-validation/assets/reports/surrogate_ab_2026-11-29.json",
-      "size_bytes": 9676,
-      "sha256": "73939dd774c010e53520c27fd5d08f5e1377b9bf199774b0b51a021f2e44de8e"
+      "size_bytes": 9534,
+      "sha256": "e53f1c0f303eda5db0942ef2145045a1a7d3236a01cd3e6eca956ae1325eb0b2"
+    },
+    {
+      "path": "skills/pfc-calibration-validation/assets/reports/surrogate_v2_2026-12-12.json",
+      "size_bytes": 78079,
+      "sha256": "1c2b7d85bcc652560c9fe7e4d66e5dd5a1c67eba1853baf9802acdae83e45319"
     },
     {
       "path": "skills/pfc-calibration-validation/assets/reports/surrogate_verification_2026-11-28.json",
       "size_bytes": 9488,
       "sha256": "f1bfe5d3bdebd43f7bb30c28b79b70edfc4cc56e22cb235d7f9fa719758c3c36"
+    },
+    {
+      "path": "skills/pfc-calibration-validation/references/OPEN_DATA_REGISTER.md",
+      "size_bytes": 5125,
+      "sha256": "72994a8d39e8bd5339c7c10a3655ab7fe3627e718a380529461d607f02090546"
     },
     {
       "path": "skills/pfc-calibration-validation/references/PFC-CV代理模型训练结果检验报告.md",
@@ -632,9 +662,29 @@
       "sha256": "81e5e418b2c34e3fbb1be1042f6a022786e0b0a5590e6ccea3413d6e573afa04"
     },
     {
+      "path": "skills/pfc-calibration-validation/scripts/audit_design.py",
+      "size_bytes": 11620,
+      "sha256": "0fec3082165d4778223c059effc7ec4bd6d03de32dc844818f3e0d1f62d709e9"
+    },
+    {
+      "path": "skills/pfc-calibration-validation/scripts/build_pfc300_metadata.py",
+      "size_bytes": 4296,
+      "sha256": "811cf082cff4848a49abee0c974f66e9f2e377d2fb3951395d817e909c32aed4"
+    },
+    {
       "path": "skills/pfc-calibration-validation/scripts/cv_surrogate_ab.py",
       "size_bytes": 7755,
       "sha256": "175946413f0b5a02314301921cb5078fd5ae021461748cb6007c063d5c2e790b"
+    },
+    {
+      "path": "skills/pfc-calibration-validation/scripts/evaluate_channels.py",
+      "size_bytes": 3726,
+      "sha256": "bd26d5e420ced23a78cd5ff2b6ab416cf56dcf7ca04ce5121d30068db16df6d6"
+    },
+    {
+      "path": "skills/pfc-calibration-validation/scripts/extract_experimental_targets.py",
+      "size_bytes": 20060,
+      "sha256": "548667c2b9766cd6d43040b5895d2622454da44f46503f8222a5ae9e42e9ef24"
     },
     {
       "path": "skills/pfc-calibration-validation/scripts/pfc_calibration/__init__.py",
@@ -747,9 +797,19 @@
       "sha256": "cd6390240d2e7bbbea72d6163284e7e9fc4cdfe831b5dd22d91b4a00ef8fc75d"
     },
     {
+      "path": "skills/pfc-calibration-validation/scripts/train_open_dem_surrogate.py",
+      "size_bytes": 15406,
+      "sha256": "9b0eff4cd1d6deb307005abd28885447db81c380037a4c6f36a9869cf6a1e949"
+    },
+    {
       "path": "skills/pfc-calibration-validation/scripts/train_pfc300_surrogate.py",
       "size_bytes": 13960,
       "sha256": "a6eb2a3a6d014e7ad9c9d1ee0405fae677f87b9cf531cedd9580e145d87cfce1"
+    },
+    {
+      "path": "skills/pfc-calibration-validation/scripts/train_surrogate_v2.py",
+      "size_bytes": 17412,
+      "sha256": "d3612661cfb8845187ee799416e55654341adc87659508320ca9a451deb9864c"
     },
     {
       "path": "skills/pfc-calibration-validation/scripts/verify_surrogate_training.py",
@@ -762,9 +822,14 @@
       "sha256": "dff8ed99d7da9fb3538f7948347fe707370aba467cdbdf1e077a355b5882147b"
     },
     {
+      "path": "skills/pfc-calibration-validation/training/PFC300_metadata_v1_0.csv",
+      "size_bytes": 42609,
+      "sha256": "1b031a8d1723240ca5b7c6893c3378dc3b679877306924fe4c422b244c664851"
+    },
+    {
       "path": "skills/pfc-calibration-validation/training/README.md",
-      "size_bytes": 2446,
-      "sha256": "5fe09f2b8e2f741bc0ca6be5406f84bf4d41b0a7db68a7146026dbbc7811e0e1"
+      "size_bytes": 4295,
+      "sha256": "feb86f4cbb5fcaff76fcfadcb2264be9e9508b45eea0c3b6985e4427f02762f9"
     },
     {
       "path": "skills/pfc-calibration-validation/training/split_membership_5runs.csv",
