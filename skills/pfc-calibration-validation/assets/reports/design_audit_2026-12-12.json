@@ -1,0 +1,633 @@
+{
+  "run": "p0_design_audit_pfc300_v1_0",
+  "date": "2026-12-12",
+  "data": {
+    "path": "training/PFC300.csv",
+    "source": "Zenodo21868039/PFC300.csv",
+    "n_samples": 300,
+    "sha256": "dff8ed99d7da9fb3538f7948347fe707370aba467cdbdf1e077a355b5882147b",
+    "fidelity": "NUMERICAL_PFC_SCAN",
+    "contact_model": "PB_SJ_GBM_PFC3D"
+  },
+  "metadata": {
+    "exists": true,
+    "path": "training/PFC300_metadata_v1_0.csv",
+    "n_rows": 300,
+    "n_unique_samples": 300,
+    "mismatched_groups": [],
+    "n_mismatched": 0,
+    "complete": true
+  },
+  "feature_sets": {
+    "core5": {
+      "n_features": 5,
+      "features": [
+        "PB_c1_MPa",
+        "PB_E_GPa",
+        "PB_sigma_t_MPa",
+        "PB_kn_ks_ratio",
+        "PB_phi_deg"
+      ],
+      "vif": {
+        "PB_c1_MPa": 36.711,
+        "PB_E_GPa": 14.195,
+        "PB_sigma_t_MPa": 46.352,
+        "PB_kn_ks_ratio": 14.491,
+        "PB_phi_deg": 38.061
+      },
+      "vif_range": [
+        14.195,
+        46.352
+      ],
+      "pca": {
+        "eigenvalues": [
+          4.039706,
+          0.885655,
+          0.042216,
+          0.017915,
+          0.014508
+        ],
+        "variance_explained": [
+          0.807941,
+          0.177131,
+          0.008443,
+          0.003583,
+          0.002902
+        ],
+        "cumulative": [
+          0.807941,
+          0.985072,
+          0.993515,
+          0.997098,
+          1.0
+        ],
+        "pc1_share": 0.807941,
+        "pc1_pc2_share": 0.985072,
+        "participation_rank": 1.4615,
+        "kaiser_components_gt1": 1,
+        "condition_number": 16.6866
+      },
+      "duplicates": {
+        "tolerance_normalised_l2": 0.01,
+        "exact_duplicate_pairs": 0,
+        "near_duplicate_pairs": 12,
+        "multi_record_groups": 10,
+        "records_in_multi_groups": 22,
+        "groups": [
+          [
+            "s1",
+            "s9",
+            "s23"
+          ],
+          [
+            "s10",
+            "s72"
+          ],
+          [
+            "s26",
+            "s71"
+          ],
+          [
+            "s30",
+            "s107"
+          ],
+          [
+            "s58",
+            "s187"
+          ],
+          [
+            "s70",
+            "s158",
+            "s292"
+          ],
+          [
+            "s98",
+            "s209"
+          ],
+          [
+            "s123",
+            "s165"
+          ],
+          [
+            "s175",
+            "s289"
+          ],
+          [
+            "s236",
+            "s299"
+          ]
+        ]
+      },
+      "feature_correlations_abs_ge_0_9": [
+        {
+          "a": "PB_c1_MPa",
+          "b": "PB_sigma_t_MPa",
+          "r": 0.982602
+        },
+        {
+          "a": "PB_c1_MPa",
+          "b": "PB_phi_deg",
+          "r": 0.97694
+        },
+        {
+          "a": "PB_E_GPa",
+          "b": "PB_kn_ks_ratio",
+          "r": 0.959344
+        },
+        {
+          "a": "PB_sigma_t_MPa",
+          "b": "PB_phi_deg",
+          "r": 0.983851
+        }
+      ],
+      "top_feature_response_correlations": [
+        {
+          "feature": "PB_E_GPa",
+          "response": "E_GPa",
+          "pearson": 0.999545
+        },
+        {
+          "feature": "PB_kn_ks_ratio",
+          "response": "E_GPa",
+          "pearson": 0.958611
+        },
+        {
+          "feature": "PB_sigma_t_MPa",
+          "response": "peak_strength_MPa",
+          "pearson": 0.627699
+        },
+        {
+          "feature": "PB_phi_deg",
+          "response": "peak_strength_MPa",
+          "pearson": 0.624665
+        },
+        {
+          "feature": "PB_phi_deg",
+          "response": "E_GPa",
+          "pearson": 0.611289
+        },
+        {
+          "feature": "PB_c1_MPa",
+          "response": "peak_strength_MPa",
+          "pearson": 0.596234
+        },
+        {
+          "feature": "PB_sigma_t_MPa",
+          "response": "E_GPa",
+          "pearson": 0.595994
+        },
+        {
+          "feature": "PB_c1_MPa",
+          "response": "E_GPa",
+          "pearson": 0.551014
+        },
+        {
+          "feature": "PB_phi_deg",
+          "response": "poisson_ratio",
+          "pearson": -0.518092
+        },
+        {
+          "feature": "PB_c1_MPa",
+          "response": "poisson_ratio",
+          "pearson": -0.481972
+        },
+        {
+          "feature": "PB_sigma_t_MPa",
+          "response": "poisson_ratio",
+          "pearson": -0.47276
+        },
+        {
+          "feature": "PB_kn_ks_ratio",
+          "response": "peak_strength_MPa",
+          "pearson": 0.145755
+        }
+      ]
+    },
+    "full10": {
+      "n_features": 10,
+      "features": [
+        "PB_c1_MPa",
+        "PB_c2_MPa",
+        "PB_c3_MPa",
+        "PB_c4_MPa",
+        "PB_E_GPa",
+        "PB_sigma_t_MPa",
+        "PB_kn_ks_ratio",
+        "PB_phi_deg",
+        "SJ_kn_1e9_Pa_per_m",
+        "SJ_phi_deg"
+      ],
+      "vif": {
+        "PB_c1_MPa": 80.669,
+        "PB_c2_MPa": 133.559,
+        "PB_c3_MPa": 48.389,
+        "PB_c4_MPa": 26.128,
+        "PB_E_GPa": 61.573,
+        "PB_sigma_t_MPa": 176.302,
+        "PB_kn_ks_ratio": 18.991,
+        "PB_phi_deg": 80.247,
+        "SJ_kn_1e9_Pa_per_m": 32.218,
+        "SJ_phi_deg": 33.026
+      },
+      "vif_range": [
+        18.991,
+        176.302
+      ],
+      "pca": {
+        "eigenvalues": [
+          7.855703,
+          1.596112,
+          0.364134,
+          0.095387,
+          0.032916,
+          0.020868,
+          0.014489,
+          0.010051,
+          0.006769,
+          0.003572
+        ],
+        "variance_explained": [
+          0.78557,
+          0.159611,
+          0.036413,
+          0.009539,
+          0.003292,
+          0.002087,
+          0.001449,
+          0.001005,
+          0.000677,
+          0.000357
+        ],
+        "cumulative": [
+          0.78557,
+          0.945181,
+          0.981595,
+          0.991134,
+          0.994425,
+          0.996512,
+          0.997961,
+          0.998966,
+          0.999643,
+          1.0
+        ],
+        "pc1_share": 0.78557,
+        "pc1_pc2_share": 0.945181,
+        "participation_rank": 1.5527,
+        "kaiser_components_gt1": 2,
+        "condition_number": 46.8974
+      },
+      "duplicates": {
+        "tolerance_normalised_l2": 0.01,
+        "exact_duplicate_pairs": 0,
+        "near_duplicate_pairs": 5,
+        "multi_record_groups": 4,
+        "records_in_multi_groups": 9,
+        "groups": [
+          [
+            "s1",
+            "s9",
+            "s23"
+          ],
+          [
+            "s26",
+            "s71"
+          ],
+          [
+            "s30",
+            "s107"
+          ],
+          [
+            "s175",
+            "s289"
+          ]
+        ]
+      },
+      "feature_correlations_abs_ge_0_9": [
+        {
+          "a": "PB_c1_MPa",
+          "b": "PB_c2_MPa",
+          "r": 0.981957
+        },
+        {
+          "a": "PB_c1_MPa",
+          "b": "PB_c3_MPa",
+          "r": 0.963725
+        },
+        {
+          "a": "PB_c1_MPa",
+          "b": "PB_sigma_t_MPa",
+          "r": 0.982602
+        },
+        {
+          "a": "PB_c1_MPa",
+          "b": "PB_phi_deg",
+          "r": 0.97694
+        },
+        {
+          "a": "PB_c2_MPa",
+          "b": "PB_c3_MPa",
+          "r": 0.97657
+        },
+        {
+          "a": "PB_c2_MPa",
+          "b": "PB_c4_MPa",
+          "r": 0.920032
+        },
+        {
+          "a": "PB_c2_MPa",
+          "b": "PB_sigma_t_MPa",
+          "r": 0.968454
+        },
+        {
+          "a": "PB_c2_MPa",
+          "b": "PB_phi_deg",
+          "r": 0.983581
+        },
+        {
+          "a": "PB_c3_MPa",
+          "b": "PB_c4_MPa",
+          "r": 0.956137
+        },
+        {
+          "a": "PB_c3_MPa",
+          "b": "PB_sigma_t_MPa",
+          "r": 0.930103
+        },
+        {
+          "a": "PB_c3_MPa",
+          "b": "PB_phi_deg",
+          "r": 0.947765
+        },
+        {
+          "a": "PB_c3_MPa",
+          "b": "SJ_phi_deg",
+          "r": 0.908317
+        },
+        {
+          "a": "PB_c4_MPa",
+          "b": "SJ_phi_deg",
+          "r": 0.947295
+        },
+        {
+          "a": "PB_E_GPa",
+          "b": "PB_kn_ks_ratio",
+          "r": 0.959344
+        },
+        {
+          "a": "PB_E_GPa",
+          "b": "SJ_kn_1e9_Pa_per_m",
+          "r": 0.977342
+        },
+        {
+          "a": "PB_sigma_t_MPa",
+          "b": "PB_phi_deg",
+          "r": 0.983851
+        },
+        {
+          "a": "PB_kn_ks_ratio",
+          "b": "SJ_kn_1e9_Pa_per_m",
+          "r": 0.912239
+        }
+      ],
+      "top_feature_response_correlations": [
+        {
+          "feature": "PB_E_GPa",
+          "response": "E_GPa",
+          "pearson": 0.999545
+        },
+        {
+          "feature": "SJ_kn_1e9_Pa_per_m",
+          "response": "E_GPa",
+          "pearson": 0.977338
+        },
+        {
+          "feature": "PB_kn_ks_ratio",
+          "response": "E_GPa",
+          "pearson": 0.958611
+        },
+        {
+          "feature": "PB_sigma_t_MPa",
+          "response": "peak_strength_MPa",
+          "pearson": 0.627699
+        },
+        {
+          "feature": "PB_phi_deg",
+          "response": "peak_strength_MPa",
+          "pearson": 0.624665
+        },
+        {
+          "feature": "PB_phi_deg",
+          "response": "E_GPa",
+          "pearson": 0.611289
+        },
+        {
+          "feature": "PB_c2_MPa",
+          "response": "peak_strength_MPa",
+          "pearson": 0.603162
+        },
+        {
+          "feature": "PB_c1_MPa",
+          "response": "peak_strength_MPa",
+          "pearson": 0.596234
+        },
+        {
+          "feature": "PB_sigma_t_MPa",
+          "response": "E_GPa",
+          "pearson": 0.595994
+        },
+        {
+          "feature": "PB_c2_MPa",
+          "response": "E_GPa",
+          "pearson": 0.593445
+        },
+        {
+          "feature": "PB_c1_MPa",
+          "response": "E_GPa",
+          "pearson": 0.551014
+        },
+        {
+          "feature": "PB_c3_MPa",
+          "response": "peak_strength_MPa",
+          "pearson": 0.548322
+        }
+      ]
+    }
+  },
+  "split_leakage": {
+    "runs": {
+      "1": {
+        "n_assignments": 300,
+        "roles": {
+          "train": 180,
+          "validation": 60,
+          "test": 60
+        },
+        "leaky_groups": {
+          "G001": [
+            "test",
+            "train"
+          ],
+          "G058": [
+            "test",
+            "validation"
+          ],
+          "G123": [
+            "test",
+            "train"
+          ],
+          "G175": [
+            "test",
+            "validation"
+          ],
+          "G010": [
+            "train",
+            "validation"
+          ],
+          "G070": [
+            "train",
+            "validation"
+          ]
+        },
+        "leakage": true
+      },
+      "2": {
+        "n_assignments": 300,
+        "roles": {
+          "train": 180,
+          "validation": 60,
+          "test": 60
+        },
+        "leaky_groups": {
+          "G010": [
+            "test",
+            "train"
+          ],
+          "G058": [
+            "test",
+            "validation"
+          ],
+          "G070": [
+            "test",
+            "train"
+          ],
+          "G026": [
+            "train",
+            "validation"
+          ]
+        },
+        "leakage": true
+      },
+      "3": {
+        "n_assignments": 300,
+        "roles": {
+          "train": 180,
+          "validation": 60,
+          "test": 60
+        },
+        "leaky_groups": {
+          "G010": [
+            "test",
+            "validation"
+          ],
+          "G175": [
+            "test",
+            "train"
+          ],
+          "G058": [
+            "test",
+            "train"
+          ],
+          "G098": [
+            "test",
+            "train"
+          ],
+          "G236": [
+            "test",
+            "train"
+          ],
+          "G001": [
+            "train",
+            "validation"
+          ],
+          "G123": [
+            "train",
+            "validation"
+          ]
+        },
+        "leakage": true
+      },
+      "4": {
+        "n_assignments": 300,
+        "roles": {
+          "train": 180,
+          "validation": 60,
+          "test": 60
+        },
+        "leaky_groups": {
+          "G175": [
+            "test",
+            "train"
+          ],
+          "G070": [
+            "test",
+            "train"
+          ],
+          "G236": [
+            "test",
+            "validation"
+          ]
+        },
+        "leakage": true
+      },
+      "5": {
+        "n_assignments": 300,
+        "roles": {
+          "train": 180,
+          "validation": 60,
+          "test": 60
+        },
+        "leaky_groups": {
+          "G098": [
+            "test",
+            "validation"
+          ],
+          "G175": [
+            "test",
+            "train"
+          ]
+        },
+        "leakage": true
+      }
+    },
+    "runs_with_leakage": 5
+  },
+  "findings": {
+    "multicollinearity": {
+      "severity": "HIGH",
+      "full10_vif_max": 176.302,
+      "core5_vif_max": 46.352,
+      "statement": "VIF>10 means at least one parameter is a near-linear combination of the others; individual coefficients are not interpretable and cannot be inverted uniquely."
+    },
+    "effective_rank": {
+      "severity": "HIGH",
+      "core5_participation_rank": 1.4615,
+      "full10_participation_rank": 1.5527,
+      "core5_pc1_pc2_share": 0.985072,
+      "full10_pc1_pc2_share": 0.945181,
+      "statement": "10 named parameters carry ~1.5 independent directions; the scan varies them together, so more records of the same design add replication, not identifiability."
+    },
+    "split_leakage": {
+      "severity": "HIGH",
+      "runs_with_leakage": 5,
+      "statement": "Near-duplicate groups cross train/validation/test in the published split; group-aware splits are mandatory."
+    },
+    "root_cause": "DATA DESIGN, not model capacity: nu and peak strength cannot be identified while the design stays rank-deficient."
+  },
+  "acceptance": {
+    "metadata_complete": true,
+    "audit_reproducible": true,
+    "leakage_documented_and_mitigation_defined": true,
+    "p0_process_gate": "PASS",
+    "note": "P0 does not require the design to be full-rank; it freezes the dataset, records the deficiency, and installs group-aware splits."
+  }
+}
