@@ -1,0 +1,821 @@
+{
+  "run": "p1_channel_diagnostic_fractal_dimension",
+  "date": "2026-12-12",
+  "data": {
+    "path": "training/PFC300.csv",
+    "source": "Zenodo21868039/PFC300.csv",
+    "n_samples": 300,
+    "channel": "fractal_dimension"
+  },
+  "protocol": {
+    "split": "group-aware 70/30",
+    "seeds": [
+      42,
+      49,
+      61,
+      35,
+      87
+    ],
+    "inner_cv": 5,
+    "models": [
+      "quadratic_ridge",
+      "rbf_kernel_ridge",
+      "gaussian_process"
+    ]
+  },
+  "variants": {
+    "core5": {
+      "features": [
+        "PB_c1_MPa",
+        "PB_E_GPa",
+        "PB_sigma_t_MPa",
+        "PB_kn_ks_ratio",
+        "PB_phi_deg"
+      ],
+      "per_seed": [
+        {
+          "n_train": 210,
+          "n_test": 90,
+          "models": {
+            "quadratic_ridge": {
+              "hyperparameters": {
+                "lambda": 0.01
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6818807034303959,
+                  "rmse": 0.1366867964361373,
+                  "mae": 0.11941150501902204,
+                  "bias": 0.022492143757858355,
+                  "nrmse": 0.13606160695832448,
+                  "p95_abs_error": 0.23818053570171488,
+                  "conformal90_coverage": 0.9222222222222223,
+                  "conformal90_halfwidth": 0.23197987034299306
+                }
+              }
+            },
+            "rbf_kernel_ridge": {
+              "hyperparameters": {
+                "length_scale": 8.0,
+                "lambda": 0.01
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.696318542260723,
+                  "rmse": 0.13354901707765907,
+                  "mae": 0.11197549576946213,
+                  "bias": 0.020557357500752414,
+                  "nrmse": 0.13293817943696415,
+                  "p95_abs_error": 0.2495192831819937,
+                  "conformal90_coverage": 0.8888888888888888,
+                  "conformal90_halfwidth": 0.22490078009268671
+                }
+              }
+            },
+            "gaussian_process": {
+              "hyperparameters": {
+                "length_scale": 8.0,
+                "noise": 0.01
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6855716281273335,
+                  "rmse": 0.13589154041894744,
+                  "mae": 0.1154925333086385,
+                  "bias": 0.004042043846868629,
+                  "nrmse": 0.1352699883494804,
+                  "p95_abs_error": 0.23726564159371352,
+                  "coverage_1sigma": 0.0,
+                  "coverage_1_96sigma": 0.011111111111111112,
+                  "mean_interval_width_1_96sigma": 0.010020055040431146,
+                  "conformal90_coverage": 0.9222222222222223,
+                  "conformal90_halfwidth": 0.2286764162268415
+                }
+              }
+            }
+          }
+        },
+        {
+          "n_train": 210,
+          "n_test": 90,
+          "models": {
+            "quadratic_ridge": {
+              "hyperparameters": {
+                "lambda": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.7060275178706791,
+                  "rmse": 0.11790162657011242,
+                  "mae": 0.09684864934014183,
+                  "bias": 0.031636281768139256,
+                  "nrmse": 0.13458663139196195,
+                  "p95_abs_error": 0.20627720820918766,
+                  "conformal90_coverage": 0.9666666666666667,
+                  "conformal90_halfwidth": 0.2337038149174733
+                }
+              }
+            },
+            "rbf_kernel_ridge": {
+              "hyperparameters": {
+                "length_scale": 8.0,
+                "lambda": 0.001
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.7109741883105721,
+                  "rmse": 0.11690545371553139,
+                  "mae": 0.09722209512455228,
+                  "bias": 0.03402885125966331,
+                  "nrmse": 0.1334494838166276,
+                  "p95_abs_error": 0.20053720092548386,
+                  "conformal90_coverage": 0.9555555555555556,
+                  "conformal90_halfwidth": 0.22083659243604556
+                }
+              }
+            },
+            "gaussian_process": {
+              "hyperparameters": {
+                "length_scale": 4.0,
+                "noise": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.7221581034552433,
+                  "rmse": 0.11462129857765703,
+                  "mae": 0.09633738854820824,
+                  "bias": 0.03536587909965945,
+                  "nrmse": 0.1308420834394976,
+                  "p95_abs_error": 0.2026089871262252,
+                  "coverage_1sigma": 0.13333333333333333,
+                  "coverage_1_96sigma": 0.28888888888888886,
+                  "mean_interval_width_1_96sigma": 0.10215434770105425,
+                  "conformal90_coverage": 0.9666666666666667,
+                  "conformal90_halfwidth": 0.22101580274808438
+                }
+              }
+            }
+          }
+        },
+        {
+          "n_train": 210,
+          "n_test": 90,
+          "models": {
+            "quadratic_ridge": {
+              "hyperparameters": {
+                "lambda": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6207490154507662,
+                  "rmse": 0.1267088946989887,
+                  "mae": 0.10317785960228143,
+                  "bias": 0.007371617598782556,
+                  "nrmse": 0.16627953685487798,
+                  "p95_abs_error": 0.2457989259971619,
+                  "conformal90_coverage": 0.9,
+                  "conformal90_halfwidth": 0.21807110397042578
+                }
+              }
+            },
+            "rbf_kernel_ridge": {
+              "hyperparameters": {
+                "length_scale": 4.0,
+                "lambda": 0.01
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6484306739964908,
+                  "rmse": 0.12199702277823299,
+                  "mae": 0.101092271348984,
+                  "bias": 0.005624167784841705,
+                  "nrmse": 0.16009616762445397,
+                  "p95_abs_error": 0.22942564556557885,
+                  "conformal90_coverage": 0.9,
+                  "conformal90_halfwidth": 0.21522843337538286
+                }
+              }
+            },
+            "gaussian_process": {
+              "hyperparameters": {
+                "length_scale": 8.0,
+                "noise": 0.01
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6269829480149369,
+                  "rmse": 0.12566319190202413,
+                  "mae": 0.1018901618763644,
+                  "bias": 0.010415540019248942,
+                  "nrmse": 0.16490726557763113,
+                  "p95_abs_error": 0.23890060172566618,
+                  "coverage_1sigma": 0.022222222222222223,
+                  "coverage_1_96sigma": 0.044444444444444446,
+                  "mean_interval_width_1_96sigma": 0.010390224637843889,
+                  "conformal90_coverage": 0.9,
+                  "conformal90_halfwidth": 0.20889501597356477
+                }
+              }
+            }
+          }
+        },
+        {
+          "n_train": 210,
+          "n_test": 90,
+          "models": {
+            "quadratic_ridge": {
+              "hyperparameters": {
+                "lambda": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.659621407558656,
+                  "rmse": 0.1441232314629248,
+                  "mae": 0.11186147852019952,
+                  "bias": -0.0015684713578093263,
+                  "nrmse": 0.14450260136742477,
+                  "p95_abs_error": 0.2658356690593237,
+                  "conformal90_coverage": 0.8555555555555555,
+                  "conformal90_halfwidth": 0.22050541667585782
+                }
+              }
+            },
+            "rbf_kernel_ridge": {
+              "hyperparameters": {
+                "length_scale": 4.0,
+                "lambda": 0.01
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.676973448321958,
+                  "rmse": 0.14040157599979197,
+                  "mae": 0.1096520543032004,
+                  "bias": 0.0018615777796788025,
+                  "nrmse": 0.14077114953722952,
+                  "p95_abs_error": 0.2642595168605926,
+                  "conformal90_coverage": 0.8444444444444444,
+                  "conformal90_halfwidth": 0.2070805404848137
+                }
+              }
+            },
+            "gaussian_process": {
+              "hyperparameters": {
+                "length_scale": 4.0,
+                "noise": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.67697344574069,
+                  "rmse": 0.1404015765607584,
+                  "mae": 0.10965205484854106,
+                  "bias": 0.0018615767763601756,
+                  "nrmse": 0.1407711500996726,
+                  "p95_abs_error": 0.26425951846617146,
+                  "coverage_1sigma": 0.12222222222222222,
+                  "coverage_1_96sigma": 0.2777777777777778,
+                  "mean_interval_width_1_96sigma": 0.09777964759185041,
+                  "conformal90_coverage": 0.8444444444444444,
+                  "conformal90_halfwidth": 0.20708053581853464
+                }
+              }
+            }
+          }
+        },
+        {
+          "n_train": 210,
+          "n_test": 90,
+          "models": {
+            "quadratic_ridge": {
+              "hyperparameters": {
+                "lambda": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6457257669799373,
+                  "rmse": 0.1420844771921864,
+                  "mae": 0.11054995103367592,
+                  "bias": -0.011376355801243555,
+                  "nrmse": 0.16785952555918202,
+                  "p95_abs_error": 0.25468720664850364,
+                  "conformal90_coverage": 0.8777777777777778,
+                  "conformal90_halfwidth": 0.21396943842799485
+                }
+              }
+            },
+            "rbf_kernel_ridge": {
+              "hyperparameters": {
+                "length_scale": 8.0,
+                "lambda": 0.001
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.661358837910973,
+                  "rmse": 0.138914225934059,
+                  "mae": 0.11133637671393797,
+                  "bias": -0.007594983438318375,
+                  "nrmse": 0.16411417010157733,
+                  "p95_abs_error": 0.2460531077394082,
+                  "conformal90_coverage": 0.8666666666666667,
+                  "conformal90_halfwidth": 0.2067107915264586
+                }
+              }
+            },
+            "gaussian_process": {
+              "hyperparameters": {
+                "length_scale": 4.0,
+                "noise": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6530611702099598,
+                  "rmse": 0.1406058224285055,
+                  "mae": 0.113992419362395,
+                  "bias": -0.0031619862327159176,
+                  "nrmse": 0.16611263320329453,
+                  "p95_abs_error": 0.2541948673604475,
+                  "coverage_1sigma": 0.1,
+                  "coverage_1_96sigma": 0.23333333333333334,
+                  "mean_interval_width_1_96sigma": 0.09932901485170638,
+                  "conformal90_coverage": 0.8777777777777778,
+                  "conformal90_halfwidth": 0.20611586013981392
+                }
+              }
+            }
+          }
+        }
+      ],
+      "aggregate": {
+        "quadratic_ridge": {
+          "fractal_dimension": {
+            "r2_mean": 0.662800882258087,
+            "r2_std": 0.03279714059738352,
+            "rmse_mean": 0.13350100527206993,
+            "rmse_std": 0.011024181678453598,
+            "mae_mean": 0.10836988870306415,
+            "mae_std": 0.008639405140494754,
+            "bias_mean": 0.009711043193145457,
+            "bias_std": 0.017474634296466836,
+            "nrmse_mean": 0.14985798042635423,
+            "nrmse_std": 0.016170631170186547,
+            "p95_abs_error_mean": 0.24215590912317833,
+            "p95_abs_error_std": 0.02255061414552552,
+            "conformal90_coverage_mean": 0.9044444444444444,
+            "conformal90_coverage_std": 0.04274529791482523,
+            "conformal90_halfwidth_mean": 0.22364592886694895,
+            "conformal90_halfwidth_std": 0.008734867042432834
+          }
+        },
+        "rbf_kernel_ridge": {
+          "fractal_dimension": {
+            "r2_mean": 0.6788111381601434,
+            "r2_std": 0.025356968884546936,
+            "rmse_mean": 0.1303534591010549,
+            "rmse_std": 0.010430026960991445,
+            "mae_mean": 0.10625565865202735,
+            "mae_std": 0.006677042281955266,
+            "bias_mean": 0.010895394177323572,
+            "bias_std": 0.016430155983738592,
+            "nrmse_mean": 0.14627383010337053,
+            "nrmse_std": 0.01484854938697781,
+            "p95_abs_error_mean": 0.23795895085461144,
+            "p95_abs_error_std": 0.024310908551225453,
+            "conformal90_coverage_mean": 0.8911111111111112,
+            "conformal90_coverage_std": 0.041869874847592845,
+            "conformal90_halfwidth_mean": 0.2149514275830775,
+            "conformal90_halfwidth_std": 0.008117272621504582
+          }
+        },
+        "gaussian_process": {
+          "fractal_dimension": {
+            "r2_mean": 0.6729494591096328,
+            "r2_std": 0.035726273507835846,
+            "rmse_mean": 0.13143668597757852,
+            "rmse_std": 0.011184571312390451,
+            "mae_mean": 0.10747291158882943,
+            "mae_std": 0.00816599576330094,
+            "bias_mean": 0.009704610701884256,
+            "bias_std": 0.015150357070865116,
+            "nrmse_mean": 0.14758062413391523,
+            "nrmse_std": 0.016746248075952395,
+            "p95_abs_error_mean": 0.2394459232544448,
+            "p95_abs_error_std": 0.023426783425055487,
+            "coverage_1sigma_mean": 0.07555555555555556,
+            "coverage_1sigma_std": 0.060553007081949835,
+            "coverage_1_96sigma_mean": 0.17111111111111113,
+            "coverage_1_96sigma_std": 0.1330088644590704,
+            "mean_interval_width_1_96sigma_mean": 0.06393465796457722,
+            "mean_interval_width_1_96sigma_std": 0.049073361548363476,
+            "conformal90_coverage_mean": 0.9022222222222223,
+            "conformal90_coverage_std": 0.046080980785172726,
+            "conformal90_halfwidth_mean": 0.21435672618136783,
+            "conformal90_halfwidth_std": 0.010001023965385677
+          }
+        }
+      }
+    },
+    "full10": {
+      "features": [
+        "PB_c1_MPa",
+        "PB_c2_MPa",
+        "PB_c3_MPa",
+        "PB_c4_MPa",
+        "PB_E_GPa",
+        "PB_sigma_t_MPa",
+        "PB_kn_ks_ratio",
+        "PB_phi_deg",
+        "SJ_kn_1e9_Pa_per_m",
+        "SJ_phi_deg"
+      ],
+      "per_seed": [
+        {
+          "n_train": 210,
+          "n_test": 90,
+          "models": {
+            "quadratic_ridge": {
+              "hyperparameters": {
+                "lambda": 1.0
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6668069641761524,
+                  "rmse": 0.13988769558956288,
+                  "mae": 0.11776687196917887,
+                  "bias": 0.027607103155865648,
+                  "nrmse": 0.13924786557204588,
+                  "p95_abs_error": 0.2515354521745536,
+                  "conformal90_coverage": 0.9333333333333333,
+                  "conformal90_halfwidth": 0.24703330217898625
+                }
+              }
+            },
+            "rbf_kernel_ridge": {
+              "hyperparameters": {
+                "length_scale": 8.0,
+                "lambda": 0.01
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.7339769231259048,
+                  "rmse": 0.12499458943362848,
+                  "mae": 0.10142204845970512,
+                  "bias": 0.014802245003876153,
+                  "nrmse": 0.12442287874806897,
+                  "p95_abs_error": 0.2410652845877078,
+                  "conformal90_coverage": 0.9444444444444444,
+                  "conformal90_halfwidth": 0.23562976191894083
+                }
+              }
+            },
+            "gaussian_process": {
+              "hyperparameters": {
+                "length_scale": 8.0,
+                "noise": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.7339768941311053,
+                  "rmse": 0.12499459624543026,
+                  "mae": 0.10142205635979429,
+                  "bias": 0.01480225393480503,
+                  "nrmse": 0.12442288552871436,
+                  "p95_abs_error": 0.24106530910878302,
+                  "coverage_1sigma": 0.17777777777777778,
+                  "coverage_1_96sigma": 0.3,
+                  "mean_interval_width_1_96sigma": 0.09679636873593067,
+                  "conformal90_coverage": 0.9444444444444444,
+                  "conformal90_halfwidth": 0.23562977056639853
+                }
+              }
+            }
+          }
+        },
+        {
+          "n_train": 210,
+          "n_test": 90,
+          "models": {
+            "quadratic_ridge": {
+              "hyperparameters": {
+                "lambda": 1.0
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6818282542181402,
+                  "rmse": 0.1226583907220508,
+                  "mae": 0.10105537734588951,
+                  "bias": 0.04290635554859791,
+                  "nrmse": 0.1400165553222711,
+                  "p95_abs_error": 0.20079128363957516,
+                  "conformal90_coverage": 0.9666666666666667,
+                  "conformal90_halfwidth": 0.21869004925422972
+                }
+              }
+            },
+            "rbf_kernel_ridge": {
+              "hyperparameters": {
+                "length_scale": 8.0,
+                "lambda": 0.001
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.7453619294272342,
+                  "rmse": 0.10973069362568416,
+                  "mae": 0.0910450675198049,
+                  "bias": 0.025522114587004277,
+                  "nrmse": 0.12525937805109094,
+                  "p95_abs_error": 0.1892621766000051,
+                  "conformal90_coverage": 0.9555555555555556,
+                  "conformal90_halfwidth": 0.22131780694426767
+                }
+              }
+            },
+            "gaussian_process": {
+              "hyperparameters": {
+                "length_scale": 4.0,
+                "noise": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.7362193023734087,
+                  "rmse": 0.11168322936329798,
+                  "mae": 0.0925061986867496,
+                  "bias": 0.03175643336482896,
+                  "nrmse": 0.12748822946936714,
+                  "p95_abs_error": 0.1860285561087693,
+                  "coverage_1sigma": 0.14444444444444443,
+                  "coverage_1_96sigma": 0.2777777777777778,
+                  "mean_interval_width_1_96sigma": 0.10849924677930009,
+                  "conformal90_coverage": 0.9666666666666667,
+                  "conformal90_halfwidth": 0.22526755787186287
+                }
+              }
+            }
+          }
+        },
+        {
+          "n_train": 210,
+          "n_test": 90,
+          "models": {
+            "quadratic_ridge": {
+              "hyperparameters": {
+                "lambda": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.5859263540586255,
+                  "rmse": 0.13239833977207657,
+                  "mae": 0.10961743826124971,
+                  "bias": 0.012717661808692113,
+                  "nrmse": 0.17374577112329095,
+                  "p95_abs_error": 0.24620797061142363,
+                  "conformal90_coverage": 0.8888888888888888,
+                  "conformal90_halfwidth": 0.22278858589302755
+                }
+              }
+            },
+            "rbf_kernel_ridge": {
+              "hyperparameters": {
+                "length_scale": 8.0,
+                "lambda": 0.001
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6105480605943652,
+                  "rmse": 0.12840167215280998,
+                  "mae": 0.10606977043510268,
+                  "bias": 0.014720627191793276,
+                  "nrmse": 0.16850096141775858,
+                  "p95_abs_error": 0.2528389507676607,
+                  "conformal90_coverage": 0.9222222222222223,
+                  "conformal90_halfwidth": 0.20709738215377044
+                }
+              }
+            },
+            "gaussian_process": {
+              "hyperparameters": {
+                "length_scale": 4.0,
+                "noise": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6303449642974599,
+                  "rmse": 0.12509560662661035,
+                  "mae": 0.10498744211574039,
+                  "bias": 0.010810675049378717,
+                  "nrmse": 0.16416242586495225,
+                  "p95_abs_error": 0.2384800885413722,
+                  "coverage_1sigma": 0.1,
+                  "coverage_1_96sigma": 0.23333333333333334,
+                  "mean_interval_width_1_96sigma": 0.1088388391632679,
+                  "conformal90_coverage": 0.9333333333333333,
+                  "conformal90_halfwidth": 0.2111690023190724
+                }
+              }
+            }
+          }
+        },
+        {
+          "n_train": 210,
+          "n_test": 90,
+          "models": {
+            "quadratic_ridge": {
+              "hyperparameters": {
+                "lambda": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6439024363240984,
+                  "rmse": 0.14741353924396042,
+                  "mae": 0.11521537698912185,
+                  "bias": 0.0029932572887083966,
+                  "nrmse": 0.14780157009601197,
+                  "p95_abs_error": 0.28127947601531617,
+                  "conformal90_coverage": 0.8444444444444444,
+                  "conformal90_halfwidth": 0.21602783186220217
+                }
+              }
+            },
+            "rbf_kernel_ridge": {
+              "hyperparameters": {
+                "length_scale": 8.0,
+                "lambda": 0.001
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6638579138935032,
+                  "rmse": 0.14322351156480015,
+                  "mae": 0.1111489766142848,
+                  "bias": 0.0037280952943935753,
+                  "nrmse": 0.1436005131720564,
+                  "p95_abs_error": 0.28542961920662774,
+                  "conformal90_coverage": 0.8555555555555555,
+                  "conformal90_halfwidth": 0.19876350312051774
+                }
+              }
+            },
+            "gaussian_process": {
+              "hyperparameters": {
+                "length_scale": 4.0,
+                "noise": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6748424649384498,
+                  "rmse": 0.1408639243816084,
+                  "mae": 0.10943704937748679,
+                  "bias": 0.0015775442340842864,
+                  "nrmse": 0.1412347149404774,
+                  "p95_abs_error": 0.2800583130432486,
+                  "coverage_1sigma": 0.12222222222222222,
+                  "coverage_1_96sigma": 0.32222222222222224,
+                  "mean_interval_width_1_96sigma": 0.10426778754484634,
+                  "conformal90_coverage": 0.8555555555555555,
+                  "conformal90_halfwidth": 0.20053971659095168
+                }
+              }
+            }
+          }
+        },
+        {
+          "n_train": 210,
+          "n_test": 90,
+          "models": {
+            "quadratic_ridge": {
+              "hyperparameters": {
+                "lambda": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6322219835346332,
+                  "rmse": 0.14476705294386952,
+                  "mae": 0.11313552388879154,
+                  "bias": -0.006990451167586962,
+                  "nrmse": 0.1710287380013337,
+                  "p95_abs_error": 0.28451247996817514,
+                  "conformal90_coverage": 0.8666666666666667,
+                  "conformal90_halfwidth": 0.21074173779066882
+                }
+              }
+            },
+            "rbf_kernel_ridge": {
+              "hyperparameters": {
+                "length_scale": 8.0,
+                "lambda": 0.001
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6741563155925723,
+                  "rmse": 0.13626411635762473,
+                  "mae": 0.10659494922835425,
+                  "bias": -0.0042451437982547625,
+                  "nrmse": 0.1609833134100445,
+                  "p95_abs_error": 0.27118467175849775,
+                  "conformal90_coverage": 0.8333333333333334,
+                  "conformal90_halfwidth": 0.18639690190428088
+                }
+              }
+            },
+            "gaussian_process": {
+              "hyperparameters": {
+                "length_scale": 4.0,
+                "noise": 0.1
+              },
+              "per_response": {
+                "fractal_dimension": {
+                  "r2": 0.6826303765990209,
+                  "rmse": 0.13448056610106363,
+                  "mae": 0.10443428123248112,
+                  "bias": -0.010571189594796566,
+                  "nrmse": 0.15887621553564157,
+                  "p95_abs_error": 0.2755892027427552,
+                  "coverage_1sigma": 0.16666666666666666,
+                  "coverage_1_96sigma": 0.37777777777777777,
+                  "mean_interval_width_1_96sigma": 0.10661426092981097,
+                  "conformal90_coverage": 0.8666666666666667,
+                  "conformal90_halfwidth": 0.19276713005288568
+                }
+              }
+            }
+          }
+        }
+      ],
+      "aggregate": {
+        "quadratic_ridge": {
+          "fractal_dimension": {
+            "r2_mean": 0.64213719846233,
+            "r2_std": 0.03689533787531374,
+            "rmse_mean": 0.13742500365430405,
+            "rmse_std": 0.010038196922755958,
+            "mae_mean": 0.11135811769084629,
+            "mae_std": 0.006486258108086941,
+            "bias_mean": 0.01584678532685542,
+            "bias_std": 0.019793113598845394,
+            "nrmse_mean": 0.15436810002299073,
+            "nrmse_std": 0.016813526069410716,
+            "p95_abs_error_mean": 0.25286533248180876,
+            "p95_abs_error_std": 0.03378868563696582,
+            "conformal90_coverage_mean": 0.9,
+            "conformal90_coverage_std": 0.04969039949999533,
+            "conformal90_halfwidth_mean": 0.2230563013958229,
+            "conformal90_halfwidth_std": 0.014098583764696368
+          }
+        },
+        "rbf_kernel_ridge": {
+          "fractal_dimension": {
+            "r2_mean": 0.685580228526716,
+            "r2_std": 0.05510962432975263,
+            "rmse_mean": 0.12852291662690948,
+            "rmse_std": 0.01266535730972374,
+            "mae_mean": 0.10325616245145035,
+            "mae_std": 0.007645835729348253,
+            "bias_mean": 0.010905587655762505,
+            "bias_std": 0.01145035354116915,
+            "nrmse_mean": 0.14455340895980387,
+            "nrmse_std": 0.02013599336179356,
+            "p95_abs_error_mean": 0.24795614058409984,
+            "p95_abs_error_std": 0.03694635773797919,
+            "conformal90_coverage_mean": 0.9022222222222223,
+            "conformal90_coverage_std": 0.05465943944999487,
+            "conformal90_halfwidth_mean": 0.20984107120835552,
+            "conformal90_halfwidth_std": 0.019213546330943437
+          }
+        },
+        "gaussian_process": {
+          "fractal_dimension": {
+            "r2_mean": 0.691602800467889,
+            "r2_std": 0.04444134276068125,
+            "rmse_mean": 0.12742358454360211,
+            "rmse_std": 0.011062571696945463,
+            "mae_mean": 0.10255740555445043,
+            "mae_std": 0.006306207585049712,
+            "bias_mean": 0.009675143397660084,
+            "bias_std": 0.015737258124128014,
+            "nrmse_mean": 0.14323689426783054,
+            "nrmse_std": 0.017947578751524716,
+            "p95_abs_error_mean": 0.24424429390898564,
+            "p95_abs_error_std": 0.03774106321982119,
+            "coverage_1sigma_mean": 0.1422222222222222,
+            "coverage_1sigma_std": 0.03181738014061412,
+            "coverage_1_96sigma_mean": 0.3022222222222222,
+            "coverage_1_96sigma_std": 0.05351819812796575,
+            "mean_interval_width_1_96sigma_mean": 0.1050033006306312,
+            "mean_interval_width_1_96sigma_std": 0.004935151948493601,
+            "conformal90_coverage_mean": 0.9133333333333333,
+            "conformal90_coverage_std": 0.04931631338038255,
+            "conformal90_halfwidth_mean": 0.21307463548023425,
+            "conformal90_halfwidth_std": 0.01753961146370553
+          }
+        }
+      }
+    }
+  },
+  "gate": {
+    "r2_min": 0.6,
+    "nrmse_max": 0.2,
+    "conformal90_range": [
+      0.82,
+      0.98
+    ],
+    "status": "PASS"
+  },
+  "interpretation": "fractal_dimension is a usable fourth observation channel (m=4), but PFC300 still has ~1.5 effective parameter directions and only 4 responses for 5+ parameters; identifiability is improved, not solved."
+}
