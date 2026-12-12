@@ -26,42 +26,33 @@ from .collection import apply_plan_to_config, normalize_collection_plan
 
 
 PROJECT_FILE = "project.json"
+PROJECT_LAYOUT_VERSION = "2"
 RUNS_DIR = "runs"
 CASES_DIR = "cases"
 DELIVERIES_DIR = "deliveries"
-FEEDBACK_DIR = "analysis/feedback"
-INSTANCES_DIR = "instances"
+RESULTS_DIR = "results"
+AUDIT_DIR = "audit"
+RUNTIME_DIR = ".runtime"
+FEEDBACK_DIR = "audit/feedback"
+INSTANCES_DIR = ".runtime/instances"
+
+# Legacy layout 1 paths are still read so an un-migrated project keeps working.
+LEGACY_FEEDBACK_DIR = "analysis/feedback"
+LEGACY_INSTANCES_DIR = "instances"
 
 # Experiment data and results always live under the experiment project, never
 # inside the installed plugin. The plugin root is derived from this file:
 # <plugin>/skills/pfc-headless/scripts/pfc_headless/project.py
 PLUGIN_ROOT = Path(__file__).resolve().parents[4]
 
-DATA_DIR = "data"
-RAW_DATA_DIR = "data/raw"
-PROCESSED_DATA_DIR = "data/processed"
-STANDARDIZED_DATA_DIR = "data/standardized"
-RESULTS_DIR = "results"
-ANALYSIS_RESULTS_DIR = "results/analysis"
-FIGURES_DIR = "results/figures"
-REPORTS_DIR = "results/reports"
-
 EXPERIMENT_DIRS = (
     CASES_DIR,
     RUNS_DIR,
-    DATA_DIR,
-    RAW_DATA_DIR,
-    PROCESSED_DATA_DIR,
-    STANDARDIZED_DATA_DIR,
-    RESULTS_DIR,
-    ANALYSIS_RESULTS_DIR,
-    FIGURES_DIR,
-    REPORTS_DIR,
     DELIVERIES_DIR,
+    RESULTS_DIR,
+    AUDIT_DIR,
     FEEDBACK_DIR,
     INSTANCES_DIR,
-    "logs",
-    "audit",
 )
 
 
@@ -476,6 +467,7 @@ def init_project(
         project_name=name,
         project_root=str(project_root),
     )
+    document["layout_version"] = PROJECT_LAYOUT_VERSION
     validate_document("project", document)
     atomic_write_json(project_path, document)
     project = Project(project_root, document)

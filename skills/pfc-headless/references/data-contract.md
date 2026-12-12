@@ -15,19 +15,24 @@ history is append-only by Run ID; a retry is always a new Run.
 |   `-- case_<id>/
 |       |-- case.json
 |       `-- case_config.json
-|-- instances/
 |-- runs/
 |   `-- <run_id>/
 |       |-- input/
 |       |-- entry/
-|       |-- data/raw/
+|       |-- data/raw/          # deleted after the delivery is validated
 |       |-- metadata/
 |       `-- logs/
 |-- deliveries/
 |   `-- <run_id>/
-|-- analysis/
+|-- results/
+|   `-- <run_id>/
+|       |-- analysis/
+|       |-- figures/
+|       `-- report.md
+|-- audit/
 |   `-- feedback/
-`-- audit/
+`-- .runtime/
+    `-- instances/
 ```
 
 ## Data layers

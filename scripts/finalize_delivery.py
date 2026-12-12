@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills" / "pfc-headless" / "scripts"))
 
 from pfc_headless.final_delivery import build_final_delivery  # noqa: E402
+from pfc_headless.project import Project  # noqa: E402
+from pfc_headless.retention import plan_experiment_cleanup  # noqa: E402
 
 
 def main() -> int:
@@ -25,6 +27,11 @@ def main() -> int:
     parser.add_argument("--hl-delivery-root")
     parser.add_argument("--sv-analysis-root")
     parser.add_argument("--task-id", default="")
+    parser.add_argument("--cleanup", action="store_true",
+                        help="After indexing, remove raw capture and runtime residue "
+                             "for validated Runs")
+    parser.add_argument("--drop-model-save", action="store_true")
+    parser.add_argument("--retire-unfinalized", action="store_true")
     args = parser.parse_args()
     manifest = build_final_delivery(
         workflow_dir=Path(args.workflow_dir),
@@ -37,19 +44,32 @@ def main() -> int:
         ),
         task_id=args.task_id,
     )
-    print(json.dumps(
-        {
-            "status": "PASS",
-            "manifest": str(
-                Path(args.workflow_dir) / "final_delivery" / "delivery_manifest.json"
-            ),
-            "completeness": manifest.get("completeness"),
-            "gaps": manifest.get("gaps", []),
-            "captured_count": len(manifest.get("captured", [])),
-        },
-        ensure_ascii=False,
-        indent=2,
-    ))
+    result = {"manifest": manifest}
+    if args.cleanup:
+        if not args.project_dir:
+            result["retention"] = {
+                "status": "SKIPPED",
+                "reason": "cleanup requires --project-dir",
+            }
+        else:
+            result["retention"] = plan_experiment_cleanup(
+                Project.open(Path(args.project_dir)),
+                apply=True,
+                retire_unfinalized=args.retire_unfinalized,
+                drop_model_save=args.drop_model_save,
+            )
+    payload = {
+        "status": "PASS",
+        "manifest": str(
+            Path(args.workflow_dir) / "final_delivery" / "delivery_manifest.json"
+        ),
+        "completeness": manifest.get("completeness"),
+        "gaps": manifest.get("gaps", []),
+        "captured_count": len(manifest.get("captured", [])),
+    }
+    if "retention" in result:
+        payload["retention"] = result["retention"]
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 0
 
 

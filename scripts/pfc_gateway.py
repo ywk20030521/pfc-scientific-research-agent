@@ -793,7 +793,9 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Build final_delivery/delivery_manifest.json (index of the HL "
             "delivery root, SV analysis root and P4 artifacts) before "
-            "REPORT_READY. Missing items are recorded as NOT_CAPTURED."
+            "REPORT_READY. Missing items are recorded as NOT_CAPTURED. With "
+            "cleanup=true, validated Runs lose raw capture and stopped "
+            "instances lose runtime residue after the index is written."
         ),
         "inputSchema": _object_schema(
             {
@@ -802,6 +804,9 @@ TOOLS: list[dict[str, Any]] = [
                 "hl_delivery_root": {"type": "string"},
                 "sv_analysis_root": {"type": "string"},
                 "task_id": {"type": "string"},
+                "cleanup": {"type": "boolean"},
+                "drop_model_save": {"type": "boolean"},
+                "retire_unfinalized": {"type": "boolean"},
             },
             ["workflow_dir", "hl_delivery_root", "sv_analysis_root"],
         ),
@@ -2632,6 +2637,12 @@ class Gateway:
         ]
         if args.get("project_dir"):
             command.extend(["--project-dir", str(args["project_dir"])])
+        if args.get("cleanup"):
+            command.append("--cleanup")
+        if args.get("drop_model_save"):
+            command.append("--drop-model-save")
+        if args.get("retire_unfinalized"):
+            command.append("--retire-unfinalized")
         return _run_script(SCRIPTS / "finalize_delivery.py", command)
 
     def sv_analyze(self, args: dict[str, Any]) -> dict[str, Any]:

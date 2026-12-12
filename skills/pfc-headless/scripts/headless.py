@@ -34,7 +34,9 @@ from pfc_headless.instance import (
     stop_instance,
     update_instance,
 )
+from pfc_headless.layout_migration import plan_layout_migration
 from pfc_headless.project import Project, init_project
+from pfc_headless.retention import plan_experiment_cleanup
 from pfc_headless.runtime_monitor import (
     brake_operation,
     classify,
@@ -111,6 +113,24 @@ def build_parser() -> argparse.ArgumentParser:
     project_add.add_argument("--script")
     project_show = project_sub.add_parser("show")
     project_show.add_argument("--project", required=True)
+    project_migrate = project_sub.add_parser("migrate-layout")
+    project_migrate.add_argument("--project", required=True)
+    project_migrate.add_argument("--apply", action="store_true",
+                                 help="Move files; without it only print the plan")
+
+    experiment = domains.add_parser("experiment")
+    experiment_sub = experiment.add_subparsers(dest="command", required=True)
+    experiment_close = experiment_sub.add_parser("close")
+    experiment_close.add_argument("--project", required=True)
+    experiment_close.add_argument("--run-id", action="append", default=[])
+    experiment_close.add_argument("--apply", action="store_true",
+                                  help="Delete; without it only print the plan")
+    experiment_close.add_argument("--retire-unfinalized", action="store_true",
+                                  help="Also remove Runs without a validated delivery")
+    experiment_close.add_argument("--drop-analysis-intermediates", action="store_true",
+                                  help="Remove analysis_arrays.npz and viewer payloads")
+    experiment_close.add_argument("--drop-model-save", action="store_true",
+                                  help="Remove *.sav from stopped instances")
 
     instance = domains.add_parser("instance")
     instance_sub = instance.add_subparsers(dest="command", required=True)
@@ -381,6 +401,14 @@ def _dispatch(args: argparse.Namespace) -> int:
                 }
             )
             return 0
+        if args.command == "migrate-layout":
+            _print(
+                plan_layout_migration(
+                    Path(args.project),
+                    apply=args.apply,
+                )
+            )
+            return 0
         if args.command == "add-case":
             project = _project(args.project)
             record = project.add_case(
@@ -393,6 +421,20 @@ def _dispatch(args: argparse.Namespace) -> int:
                 script_path=args.script,
             )
             _print(record)
+            return 0
+    if args.domain == "experiment":
+        if args.command == "close":
+            project = _project(args.project)
+            _print(
+                plan_experiment_cleanup(
+                    project,
+                    apply=args.apply,
+                    run_ids=args.run_id or None,
+                    retire_unfinalized=args.retire_unfinalized,
+                    drop_analysis_intermediates=args.drop_analysis_intermediates,
+                    drop_model_save=args.drop_model_save,
+                )
+            )
             return 0
     if args.domain == "instance":
         project = _project(args.project)

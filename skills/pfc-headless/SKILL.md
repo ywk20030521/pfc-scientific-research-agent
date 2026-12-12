@@ -216,7 +216,7 @@ transient files, not "keep everything":
   `final_delivery/delivery_manifest.json` (contract `pfc.final-delivery@1.0.0`).
   The same operation is exposed to the Agent as the gateway tool
   `hl_finalize_delivery` (`workflow_dir`, `hl_delivery_root`,
-  `sv_analysis_root`, optional `project_dir`/`task_id`).
+  `sv_analysis_root`, optional `project_dir`/`task_id`, `cleanup`).
   It is a **read-only index** that references two authoritative sources — the
   HL standardized delivery root (`pfc.standardized-experiment@1.0.0`) and the
   SV P4 analysis root — plus the workflow's P4 seven artifacts
@@ -229,9 +229,21 @@ transient files, not "keep everything":
   `artifacts/` scientific evidence, `projects/` (models/audits), driver, summary;
   deletes `mcp_evidence_*`, `live_status`, task dumps, verify_* scratch,
   intermediate jsonl/logs, proposal scratch files. Idempotent + audited.
+- `hl_finalize_delivery` with `cleanup=true` also applies project retention: for
+  every Run whose delivery is `VALIDATED`, it deletes `runs/<run>/data/raw/`
+  (the standardized package supersedes it) and clears stopped-instance runtime
+  residue. `retire_unfinalized=true` additionally removes Runs without a
+  validated delivery, `drop_model_save=true` removes `*.sav` from stopped
+  instances. Every removal is written to `audit/retention_<time>.json` with
+  path, size and sha256 before deletion. Inspect first with
+  `experiment close --project <proj>`; add `--apply` to delete.
 - Order at session end: `delivery finalize --cleanup` → confirm instance STOP →
   `instance cleanup` (connection state) → write EOF marker. Final delivery is
   indexed BEFORE cleanup so nothing is lost.
+- Layout 2 keeps `cases/`, `runs/`, `deliveries/`, `results/`, `audit/` and a
+  disposable `.runtime/`. A layout-1 project is read through legacy fallbacks;
+  `project migrate-layout --project <proj>` prints the plan and `--apply` moves
+  it without overwriting any existing target.
 
 ## GUI runtime (attach-only helpers)
 

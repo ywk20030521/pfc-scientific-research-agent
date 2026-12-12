@@ -9,6 +9,7 @@
     "project_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"},
     "project_name": {"type": "string", "minLength": 1},
     "project_root": {"type": "string", "minLength": 1},
+    "layout_version": {"type": "string"},
     "configuration": {"type": "object"},
     "cases": {
       "type": "array",
