@@ -64,7 +64,7 @@ class LayoutTests(unittest.TestCase):
                 state="STOPPED",
             )
             (legacy / "instance.json").write_text(json.dumps(record), encoding="utf-8")
-            self.assertEqual(instance_dir(project, "pfc3d_9001"), legacy)
+            self.assertEqual(instance_dir(project, "pfc3d_9001").resolve(), legacy.resolve())
             self.assertEqual([item["instance_id"] for item in list_instances(project)], ["pfc3d_9001"])
 
     def test_legacy_feedback_path_is_read(self) -> None:
@@ -73,10 +73,10 @@ class LayoutTests(unittest.TestCase):
             project = init_project(root, name="legacy")
             legacy = root / LEGACY_FEEDBACK_DIR / "feedback1.json"
             _write(legacy, "{}")
-            self.assertEqual(_feedback_path(project, "feedback1"), legacy)
+            self.assertEqual(_feedback_path(project, "feedback1").resolve(), legacy.resolve())
             self.assertEqual(
-                _feedback_path(project, "feedback2"),
-                root / "audit" / "feedback" / "feedback2.json",
+                _feedback_path(project, "feedback2").resolve(),
+                (root / "audit" / "feedback" / "feedback2.json").resolve(),
             )
 
 
