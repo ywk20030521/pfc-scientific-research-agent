@@ -1,0 +1,737 @@
+{
+  "run": "p2_experimental_targets_and_splits",
+  "date": "2026-12-12",
+  "sources": {
+    "01_sand": {
+      "doi": "10.4121/086847a6-ba39-4d66-973b-6b93028c7ad8",
+      "license": "CC BY 4.0",
+      "materials": 59,
+      "tests": 381
+    },
+    "03_rockfill": {
+      "doi": "10.5281/zenodo.14665504",
+      "license": "CC BY 4.0",
+      "tests": 938,
+      "trx": 934,
+      "dsb": 4
+    },
+    "04_cullinan": {
+      "doi": "10.5281/zenodo.17584463",
+      "license": "CC BY 4.0",
+      "tests": 16,
+      "cu": 10,
+      "cd": 6,
+      "length_mismatch_truncated": 2
+    }
+  },
+  "derived_targets": {
+    "01_sand_targets.csv": 381,
+    "03_rockfill_targets.csv": 938,
+    "04_cullinan_targets.csv": 16
+  },
+  "data_quality": {
+    "01_sand": {
+      "tests": 381,
+      "missing_E": 1,
+      "missing_poisson_ratio": 19,
+      "note": "negative/nonphysical E and nu outside (0,0.6) are blanked"
+    },
+    "03_rockfill": {
+      "tests": 938,
+      "E50_present": 47,
+      "UCS_present": 839,
+      "sigma1_present": 918,
+      "note": "no stress-strain curves; E50 is sparse"
+    },
+    "04_cullinan": {
+      "tests": 16,
+      "length_mismatch_truncated": 2,
+      "note": "q and axial_strain trimmed to the shorter length where mismatched"
+    }
+  },
+  "pfc300_response_domain": {
+    "E_GPa": {
+      "min": 2.80198624,
+      "max": 80.39233869
+    },
+    "poisson_ratio": {
+      "min": 0.11983753,
+      "max": 0.5989164
+    },
+    "peak_strength_MPa": {
+      "min": 20.27048328,
+      "max": 258.737144
+    },
+    "fractal_dimension": {
+      "min": 0.90583254,
+      "max": 1.92080653
+    }
+  },
+  "domain_gap": {
+    "01_sand": {
+      "E_GPa": {
+        "n": 380,
+        "in_range": 0,
+        "fraction": 0.0
+      },
+      "poisson_ratio": {
+        "n": 362,
+        "in_range": 347,
+        "fraction": 0.9586
+      },
+      "q_peak_MPa": {
+        "n": 381,
+        "in_range": 0,
+        "fraction": 0.0
+      }
+    },
+    "03_rockfill": {
+      "E50_GPa": {
+        "n": 47,
+        "in_range": 0,
+        "fraction": 0.0
+      },
+      "UCS_MPa": {
+        "n": 839,
+        "in_range": 791,
+        "fraction": 0.9428
+      },
+      "sigma1_MPa": {
+        "n": 918,
+        "in_range": 2,
+        "fraction": 0.0022
+      }
+    },
+    "04_cullinan": {
+      "E_GPa": {
+        "n": 16,
+        "in_range": 0,
+        "fraction": 0.0
+      },
+      "q_peak_MPa": {
+        "n": 16,
+        "in_range": 0,
+        "fraction": 0.0
+      }
+    }
+  },
+  "validation_splits": {
+    "01_sand": {
+      "strategy": "material-level: 2 lowest confining pressures calibrate, highest validates",
+      "materials_with_3plus_pressures": 56,
+      "materials_total": 59,
+      "detail": {
+        "01": {
+          "calibration_kPa": [
+            48.9,
+            49.9
+          ],
+          "validation_kPa": [
+            401.5
+          ],
+          "n_tests": 25
+        },
+        "02": {
+          "calibration_kPa": [
+            54.6,
+            204.5
+          ],
+          "validation_kPa": [
+            405.9
+          ],
+          "n_tests": 5
+        },
+        "03": {
+          "calibration_kPa": [
+            125.0,
+            225.0
+          ],
+          "validation_kPa": [
+            700.0
+          ],
+          "n_tests": 12
+        },
+        "04": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 4
+        },
+        "05": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            500.0
+          ],
+          "n_tests": 6
+        },
+        "06": {
+          "calibration_kPa": [
+            100.0,
+            200.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 9
+        },
+        "07": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            200.0
+          ],
+          "n_tests": 9
+        },
+        "08": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            300.0
+          ],
+          "n_tests": 4
+        },
+        "09": {
+          "calibration_kPa": [
+            100.0,
+            200.0
+          ],
+          "validation_kPa": [
+            700.0
+          ],
+          "n_tests": 11
+        },
+        "10": {
+          "calibration_kPa": [
+            26.0,
+            47.5
+          ],
+          "validation_kPa": [
+            500.2
+          ],
+          "n_tests": 6
+        },
+        "11": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            200.0
+          ],
+          "n_tests": 6
+        },
+        "12": {
+          "calibration_kPa": [
+            50.1,
+            50.2
+          ],
+          "validation_kPa": [
+            200.3
+          ],
+          "n_tests": 9
+        },
+        "13": {
+          "calibration_kPa": [
+            20.0,
+            40.0
+          ],
+          "validation_kPa": [
+            300.0
+          ],
+          "n_tests": 7
+        },
+        "14": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            200.0
+          ],
+          "n_tests": 3
+        },
+        "16": {
+          "calibration_kPa": [
+            50.0,
+            120.0
+          ],
+          "validation_kPa": [
+            200.0
+          ],
+          "n_tests": 3
+        },
+        "17": {
+          "calibration_kPa": [
+            30.0,
+            50.0
+          ],
+          "validation_kPa": [
+            100.0
+          ],
+          "n_tests": 3
+        },
+        "18": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 5
+        },
+        "19": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            200.0
+          ],
+          "n_tests": 3
+        },
+        "20": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            200.0
+          ],
+          "n_tests": 3
+        },
+        "21": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            200.0
+          ],
+          "n_tests": 3
+        },
+        "22": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            200.0
+          ],
+          "n_tests": 3
+        },
+        "23": {
+          "calibration_kPa": [
+            100.0,
+            300.0
+          ],
+          "validation_kPa": [
+            500.0
+          ],
+          "n_tests": 4
+        },
+        "25": {
+          "calibration_kPa": [
+            100.0,
+            300.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 3
+        },
+        "26": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            200.0
+          ],
+          "n_tests": 3
+        },
+        "27": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            200.0
+          ],
+          "n_tests": 3
+        },
+        "28": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            150.0
+          ],
+          "n_tests": 3
+        },
+        "29": {
+          "calibration_kPa": [
+            500.0,
+            1500.0
+          ],
+          "validation_kPa": [
+            3500.0
+          ],
+          "n_tests": 20
+        },
+        "30": {
+          "calibration_kPa": [
+            35.0,
+            50.0
+          ],
+          "validation_kPa": [
+            300.0
+          ],
+          "n_tests": 8
+        },
+        "31": {
+          "calibration_kPa": [
+            25.0,
+            50.0
+          ],
+          "validation_kPa": [
+            100.0
+          ],
+          "n_tests": 6
+        },
+        "32": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            200.0
+          ],
+          "n_tests": 3
+        },
+        "33": {
+          "calibration_kPa": [
+            100.0,
+            200.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 7
+        },
+        "35a": {
+          "calibration_kPa": [
+            100.0,
+            200.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 3
+        },
+        "35b": {
+          "calibration_kPa": [
+            100.0,
+            200.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 3
+        },
+        "35c": {
+          "calibration_kPa": [
+            100.0,
+            200.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 3
+        },
+        "35d": {
+          "calibration_kPa": [
+            100.0,
+            200.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 3
+        },
+        "35e": {
+          "calibration_kPa": [
+            100.0,
+            200.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 3
+        },
+        "35f": {
+          "calibration_kPa": [
+            100.0,
+            200.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 3
+        },
+        "35g": {
+          "calibration_kPa": [
+            100.0,
+            200.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 3
+        },
+        "36": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            1000.0
+          ],
+          "n_tests": 14
+        },
+        "37": {
+          "calibration_kPa": [
+            20.2,
+            20.6
+          ],
+          "validation_kPa": [
+            304.1
+          ],
+          "n_tests": 10
+        },
+        "38a": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 5
+        },
+        "38b": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 5
+        },
+        "38c": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 5
+        },
+        "38d": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 5
+        },
+        "38e": {
+          "calibration_kPa": [
+            50.0,
+            100.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 5
+        },
+        "39": {
+          "calibration_kPa": [
+            50.4,
+            100.3
+          ],
+          "validation_kPa": [
+            399.9
+          ],
+          "n_tests": 9
+        },
+        "40": {
+          "calibration_kPa": [
+            5.0,
+            5.1
+          ],
+          "validation_kPa": [
+            800.2
+          ],
+          "n_tests": 30
+        },
+        "41a": {
+          "calibration_kPa": [
+            99.7,
+            99.8
+          ],
+          "validation_kPa": [
+            500.3
+          ],
+          "n_tests": 5
+        },
+        "41b": {
+          "calibration_kPa": [
+            99.9,
+            100.1
+          ],
+          "validation_kPa": [
+            700.0
+          ],
+          "n_tests": 6
+        },
+        "41c": {
+          "calibration_kPa": [
+            99.9,
+            100.0
+          ],
+          "validation_kPa": [
+            499.6
+          ],
+          "n_tests": 5
+        },
+        "41d": {
+          "calibration_kPa": [
+            99.9,
+            100.1
+          ],
+          "validation_kPa": [
+            700.8
+          ],
+          "n_tests": 6
+        },
+        "41e": {
+          "calibration_kPa": [
+            99.7,
+            99.8
+          ],
+          "validation_kPa": [
+            500.0
+          ],
+          "n_tests": 5
+        },
+        "41f": {
+          "calibration_kPa": [
+            100.0,
+            100.1
+          ],
+          "validation_kPa": [
+            499.9
+          ],
+          "n_tests": 6
+        },
+        "42": {
+          "calibration_kPa": [
+            100.4,
+            149.7
+          ],
+          "validation_kPa": [
+            400.5
+          ],
+          "n_tests": 7
+        },
+        "43": {
+          "calibration_kPa": [
+            25.0,
+            50.0
+          ],
+          "validation_kPa": [
+            400.0
+          ],
+          "n_tests": 20
+        },
+        "44": {
+          "calibration_kPa": [
+            49.0,
+            98.1
+          ],
+          "validation_kPa": [
+            392.4
+          ],
+          "n_tests": 4
+        }
+      },
+      "disjoint": true
+    },
+    "03_rockfill": {
+      "strategy": "set-level 70/30 holdout",
+      "n_sets": 287,
+      "calibration_sets": 201,
+      "validation_sets": 86,
+      "calibration_tests": 723,
+      "validation_tests": 215,
+      "disjoint": true
+    },
+    "04_cullinan": {
+      "strategy": "drainage-condition holdout: CU calibrates, CD validates",
+      "cu_tests": 10,
+      "cd_tests": 6,
+      "disjoint": true
+    }
+  },
+  "interpretation": {
+    "stiffness_gap": "all extracted sand/rockfill E or E50 values are below the PFC300 minimum of 2.802 GPa; the current scan is a rock-like stiffness domain",
+    "strength_gap": "01/04 peak deviatoric strength is below 20.27 MPa; 03 sigma1 is below the PFC300 range for 99.8% of tests",
+    "ucs_caveat": "03 UCS overlaps 94% numerically, but UCS is an unconfined intact strength, not the confined peak strength in PFC300; it is not a domain match",
+    "poisson_caveat": "nu is dimensionless and overlaps numerically, but a matching nu alone does not make a material in-domain",
+    "consequence": "PFC300 cannot calibrate 01/03/04 directly; a new PFC scan spanning soil-scale stiffness (0.01-1 GPa) and strength (0.02-20 MPa) is required before a real calibration loop"
+  },
+  "gate": {
+    "targets_built": true,
+    "provenance_and_license_recorded": true,
+    "validation_splits_disjoint": true,
+    "domain_gap_quantified": true,
+    "pfc_execution": "BLOCKED_ENVIRONMENT",
+    "offline_status": "PASS",
+    "full_status": "BLOCKED_REAL_PFC_AND_DOMAIN_GAP"
+  },
+  "pfc_execution": {
+    "status": "BLOCKED_ENVIRONMENT",
+    "detail": "no PFC2D/PFC3D executable found on PATH or in Program Files/Itasca",
+    "prerequisite": "Itasca license + Console installation; demo is limited to 1000 balls and is not suitable for calibration"
+  },
+  "pre_registered_metrics": {
+    "peak_strength_nrmse_max": 0.1,
+    "E_nrmse_max": 0.2,
+    "poisson_rmse_max": 0.05,
+    "curve_nrmse_max": 0.1,
+    "dilation_rate_error_max": 0.2,
+    "note": "proposed thresholds; must be confirmed against the target material's engineering tolerance before a freeze decision"
+  },
+  "honesty": {
+    "is_calibration": false,
+    "is_independent_validation": false,
+    "reason": "targets and splits only; no PFC run, no fitted micro-parameters"
+  }
+}

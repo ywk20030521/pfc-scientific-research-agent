@@ -20,12 +20,17 @@ from .common import (
     validate_id,
 )
 from .contracts import make_instance, validate_document
-from .project import INSTANCES_DIR, Project
+from .project import INSTANCES_DIR, LEGACY_INSTANCES_DIR, Project
 from .runtime.gui_runtime_adapter import identity_from_probe, probe_bridge_health
 
 
 def instance_dir(project: Project, instance_id: str) -> Path:
-    return project.root / INSTANCES_DIR / validate_id(instance_id, "instance_id")
+    instance_id = validate_id(instance_id, "instance_id")
+    primary = project.root / INSTANCES_DIR / instance_id
+    legacy = project.root / LEGACY_INSTANCES_DIR / instance_id
+    if not primary.exists() and legacy.exists():
+        return legacy
+    return primary
 
 
 def identity_fingerprint(
@@ -377,11 +382,14 @@ def stop_instance(
 
 
 def list_instances(project: Project) -> list[dict[str, Any]]:
-    root = project.root / INSTANCES_DIR
-    records = []
-    for path in sorted(root.glob("*/instance.json")):
-        record = read_json(path)
-        validate_document("instance", record)
-        records.append(record)
-    return records
+    by_id: dict[str, dict[str, Any]] = {}
+    for name in (INSTANCES_DIR, LEGACY_INSTANCES_DIR):
+        root = project.root / name
+        if not root.is_dir():
+            continue
+        for path in sorted(root.glob("*/instance.json")):
+            record = read_json(path)
+            validate_document("instance", record)
+            by_id.setdefault(str(record["instance_id"]), record)
+    return [by_id[key] for key in sorted(by_id)]
 

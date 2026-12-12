@@ -12,7 +12,12 @@ sys.path.insert(0, str(ROOT / "skills" / "pfc-headless" / "scripts"))
 
 import pfc_headless.instance as instance_module  # noqa: E402
 from pfc_headless.controlled_execution import policy_execution_scope  # noqa: E402
-from pfc_headless.instance import attach_gui_instance, runtime_for, stop_instance  # noqa: E402
+from pfc_headless.instance import (  # noqa: E402
+    attach_gui_instance,
+    instance_dir,
+    runtime_for,
+    stop_instance,
+)
 from pfc_headless.project import init_project  # noqa: E402
 
 
@@ -66,7 +71,7 @@ class GuiInstanceAttachTests(unittest.TestCase):
         self.assertTrue(record["identity_verified"])
         self.assertTrue(record["health_verified"])
         self.assertFalse(record["mcp_verified"])
-        stored = self.base / "project" / "instances" / "pfc2d_gui_9002" / "instance.json"
+        stored = instance_dir(self.project, "pfc2d_gui_9002") / "instance.json"
         self.assertTrue(stored.is_file())
 
     def test_dimension_mismatch_is_rejected_before_registration(self) -> None:

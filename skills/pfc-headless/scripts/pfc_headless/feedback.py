@@ -16,14 +16,19 @@ from .common import (
 )
 from .contracts import validate_document
 from .data import verify_delivery
-from .project import FEEDBACK_DIR, Project
+from .project import FEEDBACK_DIR, LEGACY_FEEDBACK_DIR, Project
 
 
 SCALAR_TYPES = (str, int, float, bool)
 
 
 def _feedback_path(project: Project, feedback_id: str) -> Path:
-    return project.root / FEEDBACK_DIR / f"{validate_id(feedback_id, 'feedback_id')}.json"
+    feedback_id = validate_id(feedback_id, "feedback_id")
+    primary = project.root / FEEDBACK_DIR / f"{feedback_id}.json"
+    legacy = project.root / LEGACY_FEEDBACK_DIR / f"{feedback_id}.json"
+    if not primary.exists() and legacy.exists():
+        return legacy
+    return primary
 
 
 def ingest_feedback(project: Project, source_path: str | Path) -> dict[str, Any]:
@@ -64,10 +69,18 @@ def ingest_feedback(project: Project, source_path: str | Path) -> dict[str, Any]
         if not path.is_absolute():
             path = project.root / path
         path = path.resolve()
-        try:
-            ensure_within(project.root / "analysis", path, "Feedback artifact")
-        except HeadlessError:
-            ensure_within(project.root / "deliveries", path, "Feedback artifact")
+        allowed = False
+        for name in ("results", "analysis", "deliveries"):
+            try:
+                ensure_within(project.root / name, path, "Feedback artifact")
+                allowed = True
+                break
+            except HeadlessError:
+                continue
+        if not allowed:
+            raise HeadlessError(
+                "Feedback artifact must be inside results/, analysis/ or deliveries/"
+            )
         if not path.is_file() and not path.is_dir():
             raise HeadlessError(f"Feedback artifact does not exist: {path}")
         if not path.is_file():

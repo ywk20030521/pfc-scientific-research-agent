@@ -45,6 +45,9 @@ final_delivery/
 /acceptance/final_audit.json
 /verification/final_audit.json
 
+# Downloaded third-party research data (large; not part of the package)
+/datasets/
+
 # Local working artifacts and duplicate checkouts (never part of the package)
 .playwright-cli/
 /output/

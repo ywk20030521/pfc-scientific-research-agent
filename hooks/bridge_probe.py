@@ -60,6 +60,13 @@ def _classify(instance_dir: Path) -> dict[str, Any]:
             "state": state, "pid": pid, "residual": residual, "dir": str(instance_dir)}
 
 
+INSTANCE_DIRS = ("instances", ".runtime/instances")
+
+
+def _has_instance_root(path: Path) -> bool:
+    return any((path / name).is_dir() for name in INSTANCE_DIRS)
+
+
 def scan_connections() -> list[dict[str, Any]]:
     """Scan configured project roots for bridge connection states."""
     found: list[dict[str, Any]] = []
@@ -67,23 +74,26 @@ def scan_connections() -> list[dict[str, Any]]:
     for root in project_roots():
         if not root.is_dir():
             continue
-        if (root / "instances").is_dir():
+        if _has_instance_root(root):
             projects.add(root)
             continue
         try:
             for child in root.iterdir():
-                if child.is_dir() and (child / "instances").is_dir():
+                if child.is_dir() and _has_instance_root(child):
                     projects.add(child)
         except OSError:
             pass
     for project in sorted(projects):
-        inst_root = project / "instances"
-        try:
-            for d in sorted(inst_root.iterdir()):
-                if d.is_dir():
-                    found.append(_classify(d))
-        except OSError:
-            pass
+        seen: set[str] = set()
+        for name in INSTANCE_DIRS:
+            inst_root = project / name
+            try:
+                for d in sorted(inst_root.iterdir()):
+                    if d.is_dir() and d.name not in seen:
+                        seen.add(d.name)
+                        found.append(_classify(d))
+            except OSError:
+                pass
     return found
 
 

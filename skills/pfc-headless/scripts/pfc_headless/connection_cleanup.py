@@ -26,6 +26,7 @@ from typing import Any
 
 from .common import append_audit, read_json, utc_now
 from .instance import instance_dir, load_instance
+from .project import INSTANCES_DIR, LEGACY_INSTANCES_DIR
 
 # Files inside .pfc-console/ that are pure connection runtime (never models).
 CONSOLE_RUNTIME_FILES = (
@@ -172,10 +173,13 @@ def cleanup_project_connections(
     instance_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Inspect then clean every instance under a project. Used at session end."""
-    root = Path(project.root) / "instances"
     ids = list(instance_ids or [])
-    if not ids and root.is_dir():
-        ids = [p.name for p in sorted(root.iterdir()) if p.is_dir()]
+    if not ids:
+        for name in (INSTANCES_DIR, LEGACY_INSTANCES_DIR):
+            root = Path(project.root) / name
+            if root.is_dir():
+                ids.extend(p.name for p in sorted(root.iterdir()) if p.is_dir())
+        ids = sorted(set(ids))
     receipts = [cleanup_connection(project, iid, allow_live=allow_live) for iid in ids]
     return {
         "at": utc_now(),

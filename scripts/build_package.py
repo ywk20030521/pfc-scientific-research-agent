@@ -246,9 +246,27 @@ def verify_distribution(
     }
 
 
+BINARY_SUFFIXES = {
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".zip", ".npz", ".sav",
+    ".p3sav", ".pyc", ".pdf", ".sqlite",
+}
+
+
 def _copy_file(source: Path, target: Path) -> None:
+    """Copy a package file, normalizing text to canonical LF content."""
+    source = Path(source)
+    target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, target)
+    if source.suffix.lower() in BINARY_SUFFIXES:
+        shutil.copy2(source, target)
+        return
+    try:
+        text = source.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        shutil.copy2(source, target)
+        return
+    target.write_text(text, encoding="utf-8", newline="\n")
+    shutil.copystat(source, target)
 
 
 def _copy_tree(source: Path, target: Path) -> None:
@@ -258,6 +276,7 @@ def _copy_tree(source: Path, target: Path) -> None:
         source,
         target,
         dirs_exist_ok=True,
+        copy_function=_copy_file,
         ignore=shutil.ignore_patterns(
             "__pycache__",
             "*.pyc",

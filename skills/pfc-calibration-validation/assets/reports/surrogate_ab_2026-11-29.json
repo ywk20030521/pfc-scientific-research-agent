@@ -3,7 +3,7 @@
   "date": "2026-11-29",
   "predecessor": "pfc300_training_2026-11-28.json",
   "data": {
-    "path": "C:\\Users\\L\\.workbuddy\\plugins\\marketplaces\\workbuddy-plugins-local\\pfc-scientific-research-agent\\skills\\pfc-calibration-validation\\training\\PFC300.csv",
+    "path": "training/PFC300.csv",
     "source": "Zenodo21868039/PFC300.csv",
     "n_samples": 300,
     "data_boundary": "REAL_PFC",

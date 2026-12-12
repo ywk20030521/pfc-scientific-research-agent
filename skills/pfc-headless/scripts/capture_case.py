@@ -345,9 +345,10 @@ def adjust_platens_to_ball_extents(config: dict[str, Any]) -> dict[str, Any]:
         wall = itasca.wall.find(name)
         if wall is None:
             raise RuntimeError(f"MODEL_BUILD_WALL_MISSING: wall named {name!r}")
-        position = _xyz(wall.pos())
+        original = _values(wall.pos())
+        position = _xyz(original)
         position[k] = target
-        wall.set_pos(position)
+        wall.set_pos(position if len(original) >= 3 else position[:2])
 
     loading = config.get("build_loading") or {}
     strain = loading.get("target_strain")
