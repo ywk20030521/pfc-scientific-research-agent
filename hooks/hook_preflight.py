@@ -15,12 +15,29 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hook_config  # noqa: E402
+import scope_gate  # noqa: E402
+
+PROMPT_EVENTS = {"UserPromptSubmit", "BeforeAgent"}
 
 
 def _input_for(event: str) -> dict[str, Any]:
-    if event in {"UserPromptSubmit", "BeforeAgent"}:
+    if event in PROMPT_EVENTS:
         return {"user_prompt": "你好", "prompt": "你好"}
     return {}
+
+
+def _semantic_error(event: str, output: dict[str, Any]) -> str | None:
+    rendered = json.dumps(output, ensure_ascii=False)
+    if event == "SessionStart":
+        if "PFC_WORKFLOW_IGNITION" in rendered or "PFC_PROMPT_GATE" in rendered:
+            return "SessionStart injected PFC workflow instructions without a prompt"
+    elif event in PROMPT_EVENTS:
+        if "PFC_PROMPT_GATE" in rendered:
+            return "neutral prompt triggered the PFC prompt gate"
+    elif event in {"Stop", "AfterAgent"}:
+        if output.get("decision") in {"block", "deny"}:
+            return "neutral stop was blocked without an active PFC scope"
+    return None
 
 
 def _commands(config: dict[str, Any], host: str) -> list[tuple[str, str]]:
@@ -144,6 +161,45 @@ def preflight(layout_root: Path, host: str, *, python_executable: str | None = N
                 results.append(detail)
                 continue
             detail["status"] = "PASS" if isinstance(output, dict) else "FAIL"
+            if detail["status"] == "PASS":
+                semantic_error = _semantic_error(event, output)
+                if semantic_error:
+                    detail["status"] = "FAIL"
+                    detail["error"] = semantic_error
+                elif event in PROMPT_EVENTS:
+                    positive_session = "preflight-positive-%s" % host
+                    try:
+                        positive = subprocess.run(
+                            argv,
+                            input=json.dumps({
+                                "user_prompt": "PFC 建模",
+                                "prompt": "PFC 建模",
+                                "session_id": positive_session,
+                            }, ensure_ascii=True),
+                            capture_output=True,
+                            text=True,
+                            encoding="utf-8",
+                            errors="strict",
+                            cwd=temp_root,
+                            env=env,
+                            timeout=20,
+                        )
+                        positive_payload = json.loads(positive.stdout or "{}")
+                    except (OSError, UnicodeDecodeError, subprocess.TimeoutExpired,
+                            json.JSONDecodeError) as exc:
+                        positive_payload = {}
+                        detail["status"] = "FAIL"
+                        detail["error"] = "positive PFC prompt failed: %s" % exc
+                    else:
+                        if (
+                            positive.returncode != 0
+                            or "PFC_PROMPT_GATE"
+                            not in json.dumps(positive_payload, ensure_ascii=False)
+                        ):
+                            detail["status"] = "FAIL"
+                            detail["error"] = "PFC prompt did not trigger the prompt gate"
+                    finally:
+                        scope_gate.deactivate_scope({"session_id": positive_session})
             results.append(detail)
 
     passed = bool(results) and all(item["status"] == "PASS" for item in results)

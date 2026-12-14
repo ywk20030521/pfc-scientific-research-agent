@@ -1,6 +1,6 @@
 ---
 name: pfc-headless
-description: Manage PFC2D/PFC3D Console environments, instances, projects, simulation Runs, live runtime monitoring and emergency braking, embedded data capture, immutable standardized delivery and analysis-feedback reruns through itasca-mcp. Use for PFC 无头运行、Console 环境发现、Bridge/MCP 连接验证、运行时实时监测与异常刹车、任务中断恢复、原始数据质检、标准数据包交付或反馈再仿真.
+description: Manage PFC2D/PFC3D Console environments, instances, projects, simulation Runs, live runtime monitoring and emergency braking, embedded data capture, immutable standardized delivery and analysis-feedback reruns through itasca-mcp. Use for PFC 无头运行、Console 环境发现、Bridge/MCP 连接验证、运行时实时监测与异常刹车、任务中断恢复、原始数据质检、标准数据包交付或反馈再仿真. Do not use for unrelated questions outside PFC research.
 metadata:
   short-description: Traceable PFC Console simulation and data production
   version: 1.0.0

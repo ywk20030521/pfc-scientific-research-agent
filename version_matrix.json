@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "release_version": "1.4.0",
+  "release_version": "1.4.1",
   "package_manifest_version": "1.0.0",
   "skills": {
     "pfc-interaction": {

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """UserPromptSubmit gate: route every PFC-related user request back to IT questioning.
 
-Problem this solves: SessionStart ignites once, but the user's first real request
-("帮我建个模型 / 跑个实验") makes the agent dive into work and never return to
-the questioning phase. This hook fires on EVERY user prompt and injects a hard
-instruction: for research/experiment/model requests, ask the P1 decision
+Problem this solves: the user's first real PFC request makes the agent dive
+into work and never return to the questioning phase. This hook fires on EVERY
+user prompt, activates PFC scope only for prompts that name a PFC domain anchor,
+and injects the hard instruction for those requests: ask the P1 decision
 questions first; execution authorization is separate and never implied.
+Unrelated prompts are left untouched and clear any previous scope activation.
 
 Uses `systemMessage` (non-blocking) so the user's message is preserved. The Stop
 hook (stop_guard.py) is the enforcement backstop.
@@ -20,16 +21,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import _host  # noqa: E402  host-agnostic path discovery
+import scope_gate  # noqa: E402  shared PFC task-scope gate
 from pfc_plugin import stage_policy  # noqa: E402
 from pfc_plugin.runtime import OperationReceiptStore  # noqa: E402
 from pfc_plugin.workflow_integrity import WorkflowIntegrityError  # noqa: E402
-
-# Intent markers that mean "this is a research task, not chit-chat".
-RESEARCH_MARKERS = (
-    "pfc", "模拟", "仿真", "实验", "试验", "建模", "模型", "标定", "调参",
-    "参数", "细观", "宏观", "单轴", "三轴", "压缩", "强度", "破坏", "颗粒",
-    "rock", "simulation", "model", "calibrat", "experiment",
-)
 
 
 def _log(line: str, *, workflow_directory: Path | None = None) -> None:
@@ -40,11 +35,6 @@ def _log(line: str, *, workflow_directory: Path | None = None) -> None:
             fh.write(line + "\n")
     except OSError:
         pass
-
-
-def _is_research(prompt: str) -> bool:
-    low = prompt.lower()
-    return any(m in low for m in RESEARCH_MARKERS)
 
 
 # Accepted input keys across hosts: Claude/CodeBuddy/Codex use `user_prompt`,
@@ -60,13 +50,21 @@ def extract_prompt(hook_input: dict) -> str:
     return ""
 
 
+def classify_prompt(hook_input: dict) -> str | None:
+    """Update session scope and return the prompt only when PFC-scoped."""
+    prompt = extract_prompt(hook_input)
+    if not scope_gate.update_scope_for_prompt(prompt, hook_input):
+        return None
+    return prompt
+
+
 def build_gate_message(
     prompt: str,
     *,
     workflow_directory: Path | None = None,
 ) -> str | None:
-    """Pure builder. Returns the gate instruction, or None for non-research prompts."""
-    if not _is_research(prompt):
+    """Pure builder. Returns the gate instruction, or None for non-PFC prompts."""
+    if not scope_gate.is_pfc_scope(prompt):
         return None
     state = ""
     directory = workflow_directory or _host.workflow_dir()
@@ -192,8 +190,8 @@ def main() -> int:
         hook_input = json.loads(sys.stdin.read() or "{}")
     except json.JSONDecodeError:
         hook_input = {}
-    prompt = extract_prompt(hook_input)
-    if not _is_research(prompt):
+    prompt = classify_prompt(hook_input)
+    if prompt is None:
         print(json.dumps({"decision": "allow"}))
         return 0
     workflow_directory = _host.workflow_dir()

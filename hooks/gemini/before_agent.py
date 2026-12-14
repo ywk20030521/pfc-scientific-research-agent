@@ -25,7 +25,10 @@ def main() -> int:
         hook_input = json.loads(sys.stdin.read() or "{}")
     except json.JSONDecodeError:
         hook_input = {}
-    prompt = prompt_gate.extract_prompt(hook_input)
+    prompt = prompt_gate.classify_prompt(hook_input)
+    if prompt is None:
+        print(json.dumps({}))
+        return 0
     msg = prompt_gate.build_gate_message(prompt)
     if msg is None:
         print(json.dumps({}))

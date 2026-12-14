@@ -1,6 +1,6 @@
 ---
 name: pfc-calibration-validation
-description: Identifies, calibrates, and independently validates PFC2D/PFC3D meso-parameters using physical mapping, sensitivity, identifiability, negotiation, calibration, and validation diagnostics. Use for calibration plans, parameter tradeoffs, surrogate-assisted trials, freeze recommendations, or independent-condition validation.
+description: Identifies, calibrates, and independently validates PFC2D/PFC3D meso-parameters using physical mapping, sensitivity, identifiability, negotiation, calibration, and validation diagnostics. Use for calibration plans, parameter tradeoffs, surrogate-assisted trials, freeze recommendations, or independent-condition validation. Do not use for unrelated questions outside PFC research.
 metadata:
   short-description: Sole meso-parameter identification, calibration and independent-validation engine for PFC research
   agent_created: true

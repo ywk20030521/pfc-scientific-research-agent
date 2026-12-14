@@ -387,8 +387,7 @@ class PStageContinuityE2ETests(unittest.TestCase):
         self.assertTrue(packet["operation_permit_required"])
 
         injected = session_start.build_context(self.state_dir)
-        self.assertIn("SIMULATION_READY", injected)
-        self.assertIn("prepare_operation_permit", injected)
+        self.assertEqual(injected, "")
 
         prompt = prompt_gate.build_gate_message(
             "PFC 仿真继续执行",
@@ -410,7 +409,7 @@ class PStageContinuityE2ETests(unittest.TestCase):
         )
         start_payload = json.loads(started.stdout)
         start_context = start_payload["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("prepare_operation_permit", start_context)
+        self.assertEqual(start_context, "")
 
         gated = subprocess.run(
             [sys.executable, str(ROOT / "hooks" / "prompt_gate.py")],

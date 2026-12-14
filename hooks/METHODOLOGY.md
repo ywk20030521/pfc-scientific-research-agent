@@ -41,8 +41,9 @@ Gateway 决策/阶段前置条件
 - Stop Hook 检查 canonical/display 阶段矛盾、下游产物提前出现、完成 Run 未入账
   、残留 operation receipt 和 bridge 未收尾；它不复制验证逻辑，也不产生可信断言。
 - `workflow_status.resume_packet` 从签名工作流、决策账本和操作回执生成跨会话恢复游标。
-  SessionStart 与每个 UserPromptSubmit 都按当前阶段注入同一个游标；P3 不得重新注入
-  P1 问题。已有 task/receipt 时必须先查询，不得自动重交。
+  每个已激活 PFC 作用域的 UserPromptSubmit 都按当前阶段注入同一个游标；P3 不得
+  重新注入 P1 问题。SessionStart 不携带用户提问，只记录执行标记，不再注入 PFC
+  工作流指令。已有 task/receipt 时必须先查询，不得自动重交。
 - RE M1–M6 仍是科学审查且为 `NOT_IMPLEMENTED`。技术同源链 PASS 不会把
   `scientific_validation` 提升为 PASS。
 
@@ -50,14 +51,15 @@ Gateway 决策/阶段前置条件
 
 三条通用原则，适用于任何实现标准 hook 协议的宿主：
 
-### 1. 触发点选有用户消息的地方（UserPromptSubmit / SessionStart）
-SessionStart 只点火一次——用户第一条真实请求（"帮我建个模型"）进来后，
-agent 往往直接埋头干活，再也不回到提问状态。这是最常见的漏点。
-必须在 **UserPromptSubmit** 上再挂一道闸门：每次用户提示都检测科研意图关键词
-（PFC/建模/仿真/实验/参数/标定…），命中就用 `systemMessage` 回灌硬指令——
-"先由 IT 提出 P1 决策问题，禁止直接开工，批准参数≠批准运行"。
+### 1. 触发点选有用户消息的地方（UserPromptSubmit），并用任务作用域门控
+SessionStart 事件不携带用户提问，不能判断当前话题，因此只记录执行标记、
+不注入任何 PFC 工作流指令。PFC 指令由 **UserPromptSubmit** 注入：共享的
+`hooks/scope_gate.py` 只有在用户提示含明确 PFC 领域锚点（PFC/PFC2D/PFC3D、
+Itasca、颗粒流、离散元、细观参数）时才激活该会话的 PFC 作用域，并用
+`systemMessage` 回灌硬指令——"先由 IT 提出 P1 决策问题，禁止直接开工，
+批准参数≠批准运行"。通用词（模型/参数/实验/强度等）不再触发；无关提示会清除
+该会话的作用域，Stop 闸门也只在作用域激活的会话中阻断。
 Input 字段是 `user_prompt`；用 `systemMessage` 非阻塞注入，保留用户原始输入。
-Stop 闸门负责兜底 enforcement。
 
 ### 2. 在 Stop 事件设置阻塞闸门（关键）
 标准 hook 协议支持：
@@ -138,8 +140,8 @@ Stop 闸门负责兜底 enforcement。
 
 ## 落地检查清单
 
-1. `hooks/hooks.json` 注册 SessionStart（点火）+ UserPromptSubmit（每次提示回灌）+ Stop（强制闸门）
-2. `hooks/session_start.py` 输出 `hookSpecificOutput.additionalContext`
+1. `hooks/hooks.json` 注册 SessionStart（记录执行标记）+ UserPromptSubmit（作用域门控后回灌）+ Stop（作用域内强制闸门）
+2. `hooks/session_start.py` 输出空的 `hookSpecificOutput.additionalContext`，不点火 PFC 工作流
 3. `hooks/stop_guard.py` 输出 `decision:block` + `reason`（下一个问题）
 4. 持久化状态 `state/workflow.json` 是唯一真相源，位置由 `_host.py` 运行时发现
 5. 每个用户回答用 `workflow_decide` 或 `decision_cli.py propose/answer` 入账，禁止预置

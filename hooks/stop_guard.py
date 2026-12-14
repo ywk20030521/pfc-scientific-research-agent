@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import _host  # noqa: E402  host-agnostic path discovery
+import scope_gate  # noqa: E402  shared PFC task-scope gate
 import bridge_probe  # noqa: E402  pure-stdlib bridge connection probe
 import readiness  # noqa: E402  modelling-readiness checklist ("ask slow, model fast")
 from pfc_plugin import stage_policy  # noqa: E402
@@ -611,10 +612,21 @@ def compute_block(workflow_directory: Path | None = None) -> str | None:
     return "\n".join(parts)
 
 
+def block_for_hook(
+    hook_input: dict,
+    workflow_directory: Path | None = None,
+) -> str | None:
+    """Enforce the gate only inside a session that activated PFC scope."""
+    directory = workflow_directory or _host.workflow_dir()
+    if not scope_gate.is_scope_active(hook_input):
+        return None
+    return compute_block(directory)
+
+
 def main() -> int:
-    read_hook_input()  # drain stdin; kept for protocol parity across hosts
+    hook_input = read_hook_input()
     workflow_directory = _host.workflow_dir()
-    question = compute_block(workflow_directory)
+    question = block_for_hook(hook_input, workflow_directory)
     if question is None:
         print(json.dumps({"decision": "allow"}))
         return 0

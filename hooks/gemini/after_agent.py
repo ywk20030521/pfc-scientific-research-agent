@@ -25,7 +25,7 @@ def main() -> int:
         hook_input = json.loads(sys.stdin.read() or "{}")
     except json.JSONDecodeError:
         hook_input = {}
-    question = stop_guard.compute_block()
+    question = stop_guard.block_for_hook(hook_input)
 
     if question is None:
         print(json.dumps({"decision": "allow"}))

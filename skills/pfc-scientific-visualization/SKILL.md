@@ -1,6 +1,6 @@
 ---
 name: pfc-scientific-visualization
-description: Analyze verified PFC2D/PFC3D standardized experiment data, derive scientific quantities, calculate statistics and analytical transforms, select explainable charts, build an offline Three.js/ECharts Viewer, and compose traceable analysis results. Use after pfc-headless has produced the immutable standardized-data contract.
+description: Analyze verified PFC2D/PFC3D standardized experiment data, derive scientific quantities, calculate statistics and analytical transforms, select explainable charts, build an offline Three.js/ECharts Viewer, and compose traceable analysis results. Use after pfc-headless has produced the immutable standardized-data contract. Do not use for unrelated questions outside PFC research.
 metadata:
   short-description: Scientific analysis and visualization of standardized PFC data
   version: 1.0.0

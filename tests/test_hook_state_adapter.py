@@ -21,6 +21,7 @@ from pfc_plugin.workflow_integrity import sign_record  # noqa: E402
 import _host  # noqa: E402
 import bridge_probe  # noqa: E402
 import prompt_gate  # noqa: E402
+import scope_gate  # noqa: E402
 import stop_guard  # noqa: E402
 
 
@@ -615,11 +616,14 @@ class HookStateAdapterTests(unittest.TestCase):
             }),
             encoding="utf-8",
         )
+        session = {"session_id": "unsigned-state-test"}
+        scope_gate.activate_scope(session)
+        self.addCleanup(scope_gate.deactivate_scope, session)
         env = os.environ.copy()
         env["PFC_WORKFLOW_DIR"] = str(state_dir)
         process = subprocess.run(
             [sys.executable, "-X", "utf8", str(ROOT / "hooks" / "stop_guard.py")],
-            input="{}",
+            input=json.dumps(session),
             capture_output=True,
             text=True,
             encoding="utf-8",

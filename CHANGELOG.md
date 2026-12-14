@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.4.1 - 2026-12-14
+
+Fixes PFC workflow hooks activating on unrelated questions across every host.
+
+- **Task-scoped activation replaces installation/session-level ignition.**
+  `hooks/scope_gate.py` activates PFC scope only when a user prompt contains an
+  unambiguous PFC anchor (PFC/PFC2D/PFC3D, Itasca, particle flow, 颗粒流,
+  离散元, 细观参数). Generic words such as 模型/参数/实验/强度 or `model` no
+  longer trigger the workflow. Unrelated prompts clear the session scope, and
+  an explicit exit directive (退出/暂停/结束 PFC 工作流) also clears it.
+- **SessionStart is neutral.** It records the execution marker only and no
+  longer injects PFC workflow instructions; prompt hooks now own ignition.
+- **Stop gate is session-scoped.** `stop_guard.block_for_hook()` blocks only
+  inside a session with active PFC scope, so unrelated work in a workspace with
+  a historical workflow is no longer blocked from finishing a turn.
+- **Host adapters share one gate.** Claude, Codex, WorkBuddy, ZCode, Cursor
+  and Gemini wrappers use the same scope gate; the Gemini `BeforeAgent` and
+  `AfterAgent` wrappers now activate/clear scope and route through the same
+  stop-gate helper. Rule-only hosts (Kimi, TRAE, DeepSeek Harness) carry an
+  explicit applicability clause and opt-out in their rules.
+- **Removed always-on onboarding and tightened skill scopes.** `plugin.json`
+  no longer declares `onboardingSkill`; bundled skill descriptions explicitly
+  exclude unrelated questions.
+- **Preflight verifies semantics.** `hooks/hook_preflight.py` now fails when
+  SessionStart injects PFC instructions for an empty prompt, when a neutral
+  prompt triggers the prompt gate, when a neutral stop is blocked, or when a
+  PFC prompt fails to trigger the gate.
+- Regression tests cover the screenshot prompt, generic questions, scope
+  activation/deactivation, stop-hook scoping and the Gemini wrapper.
+  Scientific status is unchanged (`NOT_VERIFIED`).
+
 ## 1.4.0 - 2026-12-11
 
 Migrates the still-unmerged end-to-end validation work (`fix/e2e-validation-gaps`)

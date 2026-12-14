@@ -1,6 +1,6 @@
 ---
 name: pfc-research-evidence
-description: Maintains the formal PFC2D/PFC3D research ledger and reviews provenance, verification, uncertainty, Evidence/Finding, and CalibrationRecord registration. Use for evidence adjudication, confidence grades, limitations, counter-evidence review, or next-study recommendations.
+description: Maintains the formal PFC2D/PFC3D research ledger and reviews provenance, verification, uncertainty, Evidence/Finding, and CalibrationRecord registration. Use for evidence adjudication, confidence grades, limitations, counter-evidence review, or next-study recommendations. Do not use for unrelated questions outside PFC research.
 metadata:
   short-description: Sole formal research ledger, evidence verification and finding adjudication layer for PFC research
   agent_created: true

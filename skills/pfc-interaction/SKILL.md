@@ -1,6 +1,6 @@
 ---
 name: pfc-interaction
-description: Orchestrates PFC2D/PFC3D research dialogue, user decisions, execution authorization, stage gates, question cards, and cross-skill handoffs. Use for research planning, scientific issue trees, decision records, workflow routing, or coordinated PFC studies.
+description: Orchestrates PFC2D/PFC3D research dialogue, user decisions, execution authorization, stage gates, question cards, and cross-skill handoffs. Use for research planning, scientific issue trees, decision records, workflow routing, or coordinated PFC studies. Do not use for unrelated questions outside PFC research.
 metadata:
   short-description: Brain interaction and cross-skill orchestration for PFC research
   agent_created: true
