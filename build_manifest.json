@@ -4,7 +4,7 @@
   "version": "1.4.1",
   "capability_count": 5,
   "file_count": 562,
-  "sha256": "sha256:c377ba95b26b23f454cb2cdd58359e7a9fb0843f0191d0e3bfdbaca8698f6a06",
+  "sha256": "sha256:fc39009c17c756fed5da3a768a2ce336585eafea54a3cb0ad3ecc8f0711fb4c6",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -478,8 +478,8 @@
     },
     {
       "path": "scripts/pfc_plugin/workflow_integrity.py",
-      "size_bytes": 4382,
-      "sha256": "6a5b4c5fbc6bfad3e828aca2d30da81412d8f2c89a24fb4b807bd22566991f8b"
+      "size_bytes": 6250,
+      "sha256": "3a8f3113f8dc290ac44300f8f92efd8beee537f1a16327beba679dcdbc8b879e"
     },
     {
       "path": "scripts/plugin_status.py",
