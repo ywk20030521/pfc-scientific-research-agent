@@ -39,6 +39,7 @@ host_adapters:
   - gemini
   - cursor
   - zcode
+  - opencode
   - kimi
   - trae
   - deepseek-harness

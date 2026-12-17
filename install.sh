@@ -10,6 +10,7 @@
 #   zcode      : plugin tree with absolute root paths (host plugin manager)
 #   cursor     : <project>/.cursor/hooks.json + skills/
 #   gemini     : <project>/.gemini/settings.json + skills/
+#   opencode   : <project>/.opencode/ (self-contained pfc runtime + V2 plugin)
 #   kimi/trae/deepseek-harness : <project>/AGENTS.md + skills/
 set -euo pipefail
 
@@ -64,7 +65,7 @@ Usage: ./install.sh --host <name> [options]
 
 Options:
   --host <name>       Required. One of: codex claude cursor gemini zcode
-                      workbuddy kimi trae deepseek-harness
+                      workbuddy opencode kimi trae deepseek-harness
   --python <path>     Python interpreter (default: $PFC_PLUGIN_PYTHON or python)
   --project <dir>     Project dir for project-scoped hooks (default: cwd)
   --force             Overwrite a differing existing hook config
@@ -144,6 +145,18 @@ case "$HOST" in
     HOOK_LAYOUT_ROOT="$("$PYTHON" -c \
       'import json,sys; print(json.loads(sys.argv[1])["layout_root"])' "$FINALIZE")"
     HOOK_HOST="claude"
+    ;;
+  opencode)
+    OPENCODE_ROOT="$PROJECT_DIR/.opencode"
+    mkdir -p "$OPENCODE_ROOT"
+    safe_copy_tree "$STAGE/.opencode/pfc" "$OPENCODE_ROOT/pfc"
+    safe_copy_tree "$STAGE/.opencode/plugins/pfc-opencode" \
+      "$OPENCODE_ROOT/plugins/pfc-opencode"
+    echo "  runtime -> $OPENCODE_ROOT/pfc; plugin -> $OPENCODE_ROOT/plugins/pfc-opencode"
+    "$PYTHON" "$PLUGIN_ROOT/scripts/materialize_opencode.py" \
+      --layout-root "$OPENCODE_ROOT" --python "$PYTHON"
+    HOOK_LAYOUT_ROOT="$OPENCODE_ROOT/pfc"
+    HOOK_HOST="opencode"
     ;;
   cursor|gemini|kimi|trae|deepseek-harness)
     if [[ "$HOST" == "cursor" ]]; then

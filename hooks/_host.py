@@ -127,6 +127,7 @@ def _env_roots() -> list[Path]:
         "CODEBUDDY_PROJECT_DIR",
         "CLAUDE_PROJECT_DIR",
         "CODEX_PROJECT_DIR",
+        "OPENCODE_PROJECT_DIR",
         "WORKSPACE",
         "CD",  # some command runners export the launch directory
     )
