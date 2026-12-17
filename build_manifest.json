@@ -3,8 +3,8 @@
   "plugin_id": "pfc.scientific_research",
   "version": "1.5.0",
   "capability_count": 5,
-  "file_count": 593,
-  "sha256": "sha256:09407eb1f817a95510ef37090e3f0d5231f8e4019220f7f537ce2bae8a512506",
+  "file_count": 594,
+  "sha256": "sha256:01e7f219d30b7b70893c3561a6dc268efbe0c01f411a36a5160dc711c89dab40",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -2040,6 +2040,11 @@
       "path": "skills/pfc-scientific-visualization/examples/reference_3d_case/confined_break_6k/01_raw_data/data/native_histories.csv",
       "size_bytes": 60,
       "sha256": "9a648d79f03369bd3f7623bfc9756f124f827b90d5f9d1f076ac30b9690d3333"
+    },
+    {
+      "path": "skills/pfc-scientific-visualization/examples/reference_3d_case/confined_break_6k/01_raw_data/data/raw/ball_frames.csv",
+      "size_bytes": 12313710,
+      "sha256": "a977a15a835d2b369b4a79bdad6e57ab1514bf89ec516a686aa8d6b58d78f1e7"
     },
     {
       "path": "skills/pfc-scientific-visualization/examples/reference_3d_case/confined_break_6k/01_raw_data/data/raw/contact_frames.csv",
