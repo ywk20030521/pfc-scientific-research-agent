@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.5.0 - 2026-12-17
+
+CV algorithm upgrade plan (R2) fully landed offline; CV skill version lock
+released (6.0.0 -> 6.1.0).
+
+- **Stage 1 - CV-PR1+PR2 (sensitivity + surrogate benchmark).** Three
+  separated analysis spaces (Morris+Sobol with raw/CI/convergence and true
+  second-order; correlated-space conditional sensitivity + Shapley effects;
+  inverse-space SVD cross-check), nested grouped surrogate benchmark with
+  independent calibration set and complexity gate.
+- **Stage 2 - CV-PR3+PR4 (inversion + offline BO).** Normalised-coordinate
+  inversion with uncertainty-aware J2 scoring, local effective rank /
+  d_local=n-rank_eff(J), acquisition applicability guard (interval-only
+  strategies), eta + speedup with offline/real efficiency labels separated.
+- **Stage 3 - CV-PR5+PR6 (offline Pareto / explainability + closure
+  contracts).** Hard constraints separated from soft objectives, preregistered
+  hypervolume reference point, exact HV + nondominated archive, 5-component
+  identifiability; PDP / permutation / local attribution (non-causal);
+  three-level evidence state machine, two-step authorization, five-class run
+  quality + backflow policy, preregistered validation protocols; PR6
+  readiness gate (E1-E4) with authorized-session runbook.
+- **Stage 4 - implementation review + release config.** Five-dimension
+  conformance review with 21 dynamic probes; fixed 3 guard gaps (incomplete
+  provenance, missing registered_at, partial channel coverage). 424/424
+  tests pass; benchmarks byte-reproducible. Real PFC E2E remains NOT_RUN
+  by design (requires authorization + soil-scale data + locked protocol).
+
 ## 1.4.1 - 2026-12-14
 
 Fixes PFC workflow hooks activating on unrelated questions across every host.

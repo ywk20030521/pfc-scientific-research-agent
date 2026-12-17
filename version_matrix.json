@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "release_version": "1.4.1",
+  "release_version": "1.5.0",
   "package_manifest_version": "1.0.0",
   "skills": {
     "pfc-interaction": {
@@ -13,7 +13,7 @@
     },
     "pfc-calibration-validation": {
       "capability_id": "cv.calibration",
-      "version": "6.0.0"
+      "version": "6.1.0"
     },
     "pfc-scientific-visualization": {
       "capability_id": "sv.visualization",
@@ -41,6 +41,9 @@
       "version": "1.0.0"
     },
     "zcode": {
+      "version": "1.0.0"
+    },
+    "opencode": {
       "version": "1.0.0"
     },
     "kimi": {

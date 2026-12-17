@@ -1,15 +1,15 @@
 {
   "schema_version": "1.0.0",
   "plugin_id": "pfc.scientific_research",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "capability_count": 5,
   "file_count": 593,
-  "sha256": "sha256:c3d8c4b2f9fce8359e7064537c69b2cf2d6f15c9810c399141116c390ba0a3ff",
+  "sha256": "sha256:6c30f2436183641432438e1604277d5ddf97ce5f319273a437cdb891737790ef",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
       "size_bytes": 1924,
-      "sha256": "948f69970ea8a737b4b60e43b00f7c1a5e3c760504b90b2648867552231ba1c5"
+      "sha256": "4a39a8b5ab5ef11e48a14f5fb38e3b1c3fbdfecbe5c92b3ff846c613887f2a92"
     },
     {
       "path": "ASK_USER_PANEL.md",
@@ -18,8 +18,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 42123,
-      "sha256": "d3cbc5d0a293f02931249692790370d922e153a379fc766500a15ef17620faa5"
+      "size_bytes": 43753,
+      "sha256": "b5ed3fb8f0b7440b14aabcacec5c92aff93b972f121439a3977f73f699881337"
     },
     {
       "path": "LICENSE",
@@ -59,7 +59,7 @@
     {
       "path": "capabilities.json",
       "size_bytes": 6449,
-      "sha256": "3acfb4ee3814e57516beec7f4e7c4844a681dd59a628539eebdc9e4436e46fc5"
+      "sha256": "1475e4f61e453905cab020fd02a31b9f04f068316b9041d49d5df68ca7f6d2a8"
     },
     {
       "path": "context/contracts/invocation.schema.json",
@@ -309,7 +309,7 @@
     {
       "path": "plugin.json",
       "size_bytes": 1983,
-      "sha256": "a4d89646dea7b4306a161ac23a46a33ea3f8348ad0f7e63002b3e2219a53f8c3"
+      "sha256": "2d1f3e669d9d989e72a5d15f0d558af46f3ffdb77838a1a2a9694f08bdeacd98"
     },
     {
       "path": "plugin.yaml",
@@ -543,8 +543,8 @@
     },
     {
       "path": "skills/pfc-calibration-validation/CHANGELOG.md",
-      "size_bytes": 24368,
-      "sha256": "492940831bc3b99c1468a8fcb2591518437a38625faf3db01fcabbdc50524042"
+      "size_bytes": 24486,
+      "sha256": "2ba7cd2857f98e5f967709709e968f21c68d36962c586b1ade01f080b596d1f4"
     },
     {
       "path": "skills/pfc-calibration-validation/LICENSE",
@@ -558,8 +558,8 @@
     },
     {
       "path": "skills/pfc-calibration-validation/SKILL.md",
-      "size_bytes": 23706,
-      "sha256": "7ce95be7f6721ebbed403f6c96b51d756b10dc72a297b314ade9c604c8c9b88c"
+      "size_bytes": 23796,
+      "sha256": "001c18910ee134fa21f3c9938279b5bb96de6c3f3e68b6706380fb6115619e66"
     },
     {
       "path": "skills/pfc-calibration-validation/assets/README.md",
@@ -624,7 +624,7 @@
     {
       "path": "skills/pfc-calibration-validation/assets/reports/pr6_readiness_2026-12-17.json",
       "size_bytes": 6556,
-      "sha256": "aecab46bd2fd441f5c7ace9b3841c75f1833a47f865f4a4f8fcd1ef3ed0e2d46"
+      "sha256": "efab1d99c1fed255daecf71d9f83724d567e82e233f436208456c656710bfc3c"
     },
     {
       "path": "skills/pfc-calibration-validation/assets/reports/sensitivity_2026-12-16.json",
@@ -2959,7 +2959,7 @@
     {
       "path": "version_matrix.json",
       "size_bytes": 1607,
-      "sha256": "e51b2782941dc6c30e7eaaf6d780fe34b6557ee66d170f6bb412a3c141da9f37"
+      "sha256": "0623e570581e44e2cc007f0c19f82276bf9f9942cdc808c95cb0bf5a433782ad"
     },
     {
       "path": "workflow/research_workflow.yaml",
