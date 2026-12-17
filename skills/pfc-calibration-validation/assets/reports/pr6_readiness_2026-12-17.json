@@ -1,0 +1,172 @@
+{
+  "run": "cv_pr6_readiness_gate",
+  "date": "2026-12-17",
+  "readiness_status": "READY_FOR_AUTHORIZED_RUN",
+  "gates": {
+    "E1_authorized_pfc_environment_and_permit": true,
+    "E2_multicondition_data": true,
+    "E3_soil_scale_pfc_scans": true,
+    "E4_preregistered_protocol_locked": true
+  },
+  "data_inventory": {
+    "assets": [
+      {
+        "path": "training/PFC300.csv",
+        "sha256": "dff8ed99d7da9fb3538f7948347fe707370aba467cdbdf1e077a355b5882147b",
+        "fidelity_label": "NUMERICAL_PFC_SCAN",
+        "data_boundary": "REAL_PFC",
+        "note": "Zenodo21868039 PFC300 meso-macro paired scan"
+      },
+      {
+        "path": "training/PFC300_metadata_v1_0.csv",
+        "sha256": "1b031a8d1723240ca5b7c6893c3378dc3b679877306924fe4c422b244c664851",
+        "fidelity_label": "METADATA",
+        "data_boundary": "REAL_PFC",
+        "note": "group_id near-duplicate grouping for splits"
+      },
+      {
+        "path": "training/README.md",
+        "sha256": "feb86f4cbb5fcaff76fcfadcb2264be9e9508b45eea0c3b6985e4427f02762f9",
+        "fidelity_label": "UNKNOWN",
+        "data_boundary": "UNKNOWN",
+        "note": ""
+      },
+      {
+        "path": "training/split_membership_5runs.csv",
+        "sha256": "d059d6c2d7e6c09823c347fd9261f19fadbe0e6106f851cba4137eaa7a9ea491",
+        "fidelity_label": "METADATA",
+        "data_boundary": "REAL_PFC",
+        "note": "5-run split membership"
+      }
+    ],
+    "domain_coverage": {
+      "covered": [
+        "PFC300 数值扫描域（BALL 材料参数盒内插值/近域）"
+      ],
+      "not_covered": [
+        "目标土样的土尺度 PFC 扫描域（R2 R6）",
+        "实测目标材料的多工况独立验证域"
+      ]
+    }
+  },
+  "authorization": {
+    "status": "PRESENT",
+    "artifact_dir": "C:\\Users\\L\\AppData\\Local\\Temp\\tmprimhbblg\\permits",
+    "expected_format": "closure.OperationPermit JSON (scope=REAL_PFC_EXECUTION)",
+    "valid_permits": [
+      {
+        "path": "C:\\Users\\L\\AppData\\Local\\Temp\\tmprimhbblg\\permits\\OPERATION_PERMIT_1.json",
+        "valid": true,
+        "permit_id": "PERMIT-TEST-1"
+      }
+    ],
+    "invalid_artifacts": [],
+    "note": "批准参数不等于批准运行；OPERATION_PERMIT 由用户签发，仅当存在与本轮候选参数快照/条件指纹匹配的许可时方可记录真实运行"
+  },
+  "preregistered_protocol": {
+    "status": "PRESENT",
+    "artifact_dir": "C:\\Users\\L\\AppData\\Local\\Temp\\tmprimhbblg\\protocols",
+    "template": "references\\CV-PR6预注册独立验证协议模板_土尺度.md",
+    "template_locked": false,
+    "locked_protocols": [
+      {
+        "path": "C:\\Users\\L\\AppData\\Local\\Temp\\tmprimhbblg\\protocols\\PREREGISTERED_PROTOCOL_1.json",
+        "protocol_id": "PROTO-SOILSCALE-X-1",
+        "version": 1,
+        "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ],
+    "invalid_artifacts": [],
+    "note": "模板为草案（DRAFT，未锁定）；正式协议必须在实际验证运行前登记并锁定内容哈希，之后不可追溯修改"
+  },
+  "new_data_requirements": [
+    {
+      "path": "training/soil_scale_pfc_scans/",
+      "status": "PRESENT",
+      "why": "R2 risk R6: 土尺度（目标材料）PFC 扫描缺失；PFC300 数值扫描域与实测土样存在域缺口，跨域只能诊断不能标定",
+      "requirements": [
+        "细观参数标签 + 宏观响应配对",
+        "覆盖目标材料的工况（多加载路径/围压/含水状态）",
+        "metadata 带 group_id 防近重复泄漏"
+      ]
+    },
+    {
+      "path": "training/multicondition_targets/",
+      "status": "PRESENT",
+      "why": "R2 §8: 独立验证需多工况独立目标；当前 experimental_targets 仅单套",
+      "requirements": [
+        "至少一个非标定用途的独立工况",
+        "经 assert_target_isolation 的标定/验证目标划分"
+      ]
+    }
+  ],
+  "execution_runbook": [
+    {
+      "step": "E1",
+      "action": "closure.ClosureLedger.create_trial_request",
+      "detail": "登记候选参数快照与模型条件指纹；候选保持 SURROGATE_PREDICTED"
+    },
+    {
+      "step": "E1",
+      "action": "ledger.approve_parameters(..., True)",
+      "detail": "用户批准参数（不等于批准运行）"
+    },
+    {
+      "step": "E1",
+      "action": "ledger.issue_operation_permit(OperationPermit)",
+      "detail": "用户签发 REAL_PFC_EXECUTION 许可并校验快照/指纹哈希"
+    },
+    {
+      "step": "E1",
+      "action": "IT→HL 真实执行 → ledger.record_run(RunReceipt)",
+      "detail": "回执必须含 tool_task_id/data_ref/data_sha256/指标哈希；ledger 自动做五类质量分类"
+    },
+    {
+      "step": "E1",
+      "action": "ledger.mark_audit + ledger.request_backflow",
+      "detail": "仅审核通过 NORMAL_CONVERGED 回流训练集；旧快照保留"
+    },
+    {
+      "step": "E2-E4",
+      "action": "ValidationProtocol.create(...).lock()",
+      "detail": "在实际验证运行前登记并锁定预注册协议（工况/容限/破坏模式判据/重复性/适用域）；assert_target_isolation 强制目标隔离"
+    },
+    {
+      "step": "E2-E4",
+      "action": "ledger.register_protocol(proto, request_ids)",
+      "detail": "登记时间必须早于验证运行时间，否则 PREREGISTRATION_VIOLATION"
+    },
+    {
+      "step": "E2-E4",
+      "action": "ledger.record_validation_result(...)",
+      "detail": "按预注册容限逐通道记录独立验证结果与重复性"
+    },
+    {
+      "step": "E2-E4",
+      "action": "ledger.promote(request, EvidenceStage.SCIENTIFICALLY_VALIDATED)",
+      "detail": "全部条款满足才升级；失败如实 VALIDATION_FAILED，禁止重试调参"
+    },
+    {
+      "step": "final",
+      "action": "冻结由用户最终决定",
+      "detail": "CV 只提冻结建议；RE 登记；IT 组织确认（CV-07 §7 责任链）"
+    }
+  ],
+  "real_pfc_e2e": {
+    "status": "NOT_RUN",
+    "value": null,
+    "reason": "等待 E1-E4 全部满足后的授权会话；本脚本不启动 PFC、不记录合成回执"
+  },
+  "evidence_status": {
+    "current_stage": "SURROGATE_PREDICTED",
+    "real_pfc_verified": "NOT_VERIFIED",
+    "scientifically_validated": "NOT_VERIFIED",
+    "offline_substitute_forbidden": true
+  },
+  "honesty": {
+    "is_calibration_result": false,
+    "is_independent_validation": false,
+    "is_offline_readiness_check": true,
+    "note": "就绪门禁只是清单核对；不因清单存在而暗示任何真实运行已发生"
+  }
+}

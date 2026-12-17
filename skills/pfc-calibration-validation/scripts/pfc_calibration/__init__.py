@@ -25,6 +25,21 @@ from .surrogate import (  # noqa: F401
     SurrogateModel, SurrogatePrediction, TrainingSample,
     fit_surrogate, cross_validate, recommend_candidates,
 )
+from .sensitivity import (  # noqa: F401
+    collinearity_diagnostics, morris_screen, sobol_indices,
+    interaction_matrix, kendall_tau, identifiability_cross_check,
+    conditional_sensitivity, shapley_effects,
+)
+from .model_registry import (  # noqa: F401
+    ModelCard, ModelRegistry, RegisteredModel, ModelRegistryError,
+    DEFAULT_HYPERPARAMS, fit_numerical_surrogate,
+    training_data_hash, group_split_hash, feature_ranges_from_samples,
+)
+from . import acquisition  # noqa: F401
+from . import bo  # noqa: F401
+from . import pareto  # noqa: F401
+from . import explain  # noqa: F401
+from . import closure  # noqa: F401
 from .synthetic_data import (  # noqa: F401
     FEATURE_NAMES, RESPONSE_NAMES, FEATURE_BOUNDS,
     synthetic_mapping, generate_synthetic_dataset, dataset_manifest,
@@ -51,6 +66,13 @@ __all__ = [
     "NegotiationModule", "CalibrationModule", "ValidationModule",
     "SurrogateModel", "SurrogatePrediction", "TrainingSample",
     "fit_surrogate", "cross_validate", "recommend_candidates",
+    "collinearity_diagnostics", "morris_screen", "sobol_indices",
+    "interaction_matrix", "kendall_tau", "identifiability_cross_check",
+    "conditional_sensitivity", "shapley_effects",
+    "ModelCard", "ModelRegistry", "RegisteredModel", "ModelRegistryError",
+    "DEFAULT_HYPERPARAMS", "fit_numerical_surrogate",
+    "training_data_hash", "group_split_hash", "feature_ranges_from_samples",
+    "acquisition", "bo",
     "FEATURE_NAMES", "RESPONSE_NAMES", "FEATURE_BOUNDS",
     "synthetic_mapping", "generate_synthetic_dataset", "dataset_manifest",
     "candidate_grid",
