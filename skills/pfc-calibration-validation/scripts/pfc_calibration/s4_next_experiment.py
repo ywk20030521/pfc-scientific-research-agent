@@ -45,11 +45,22 @@ class NextExperimentEngine:
             uncertainty = float(cand.get("parameter_uncertainty", 0.0))
             science = float(cand.get("scientific_value", 0.0))
             score = (2.0 * info_gain + science) / cost + 0.5 * uncertainty
-            scored.append({
+            # Optional acquisition integration (PR4): when a candidate carries
+            # an acquisition_value, add it to the decision score while keeping
+            # the historical formula unchanged when the field is absent.
+            acquisition_value = cand.get("acquisition_value")
+            acquisition_name = cand.get("acquisition_name", "")
+            if acquisition_value is not None:
+                score += float(acquisition_value)
+            item = {
                 "action": action, "information_gain": info_gain, "cost": cost,
                 "parameter_uncertainty": uncertainty, "scientific_value": science,
                 "score": round(score, 4), "rationale": cand.get("rationale", ""),
-            })
+            }
+            if acquisition_value is not None:
+                item["acquisition_value"] = float(acquisition_value)
+                item["acquisition_name"] = str(acquisition_name)
+            scored.append(item)
 
         # Hard override: compensation / equivalent solutions forbid continued
         # blind parameter search; an independent observation must be chosen.
