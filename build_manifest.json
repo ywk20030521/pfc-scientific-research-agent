@@ -4,7 +4,7 @@
   "version": "1.5.0",
   "capability_count": 5,
   "file_count": 593,
-  "sha256": "sha256:6c30f2436183641432438e1604277d5ddf97ce5f319273a437cdb891737790ef",
+  "sha256": "sha256:09407eb1f817a95510ef37090e3f0d5231f8e4019220f7f537ce2bae8a512506",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -623,8 +623,8 @@
     },
     {
       "path": "skills/pfc-calibration-validation/assets/reports/pr6_readiness_2026-12-17.json",
-      "size_bytes": 6556,
-      "sha256": "efab1d99c1fed255daecf71d9f83724d567e82e233f436208456c656710bfc3c"
+      "size_bytes": 6003,
+      "sha256": "1d8ab0d2cf4119a8b94f3a9fc7482dcf2a7f2ca586abcc4fac73086315b044c4"
     },
     {
       "path": "skills/pfc-calibration-validation/assets/reports/sensitivity_2026-12-16.json",

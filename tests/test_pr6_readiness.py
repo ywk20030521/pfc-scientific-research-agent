@@ -16,7 +16,8 @@ import run_pr6_readiness as rpr  # noqa: E402
 
 class ReadinessGateTests(unittest.TestCase):
     def test_default_state_not_ready_and_not_run(self) -> None:
-        report = rpr.run()
+        with tempfile.TemporaryDirectory() as tmp:
+            report = rpr.run(out_path=os.path.join(tmp, "r.json"))
         self.assertEqual(report["readiness_status"], "NOT_READY")
         self.assertFalse(any(report["gates"].values()))
         self.assertEqual(report["real_pfc_e2e"]["status"], "NOT_RUN")
@@ -95,7 +96,7 @@ class ReadinessGateTests(unittest.TestCase):
             rpr.PERMITS_DIR, rpr.PROTOCOLS_DIR = permits, protocols
             rpr.SOIL_SCALE_DIR, rpr.MULTI_CONDITION_DIR = soil, multi
             try:
-                report = rpr.run()
+                report = rpr.run(out_path=os.path.join(tmp, "r.json"))
             finally:
                 (rpr.PERMITS_DIR, rpr.PROTOCOLS_DIR,
                  rpr.SOIL_SCALE_DIR, rpr.MULTI_CONDITION_DIR) = saved

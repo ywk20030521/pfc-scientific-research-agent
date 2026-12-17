@@ -1,12 +1,12 @@
 {
   "run": "cv_pr6_readiness_gate",
   "date": "2026-12-17",
-  "readiness_status": "READY_FOR_AUTHORIZED_RUN",
+  "readiness_status": "NOT_READY",
   "gates": {
-    "E1_authorized_pfc_environment_and_permit": true,
-    "E2_multicondition_data": true,
-    "E3_soil_scale_pfc_scans": true,
-    "E4_preregistered_protocol_locked": true
+    "E1_authorized_pfc_environment_and_permit": false,
+    "E2_multicondition_data": false,
+    "E3_soil_scale_pfc_scans": false,
+    "E4_preregistered_protocol_locked": false
   },
   "data_inventory": {
     "assets": [
@@ -50,39 +50,26 @@
     }
   },
   "authorization": {
-    "status": "PRESENT",
-    "artifact_dir": "C:\\Users\\L\\AppData\\Local\\Temp\\tmprimhbblg\\permits",
+    "status": "MISSING",
+    "artifact_dir": "assets\\permits",
     "expected_format": "closure.OperationPermit JSON (scope=REAL_PFC_EXECUTION)",
-    "valid_permits": [
-      {
-        "path": "C:\\Users\\L\\AppData\\Local\\Temp\\tmprimhbblg\\permits\\OPERATION_PERMIT_1.json",
-        "valid": true,
-        "permit_id": "PERMIT-TEST-1"
-      }
-    ],
+    "valid_permits": [],
     "invalid_artifacts": [],
     "note": "批准参数不等于批准运行；OPERATION_PERMIT 由用户签发，仅当存在与本轮候选参数快照/条件指纹匹配的许可时方可记录真实运行"
   },
   "preregistered_protocol": {
-    "status": "PRESENT",
-    "artifact_dir": "C:\\Users\\L\\AppData\\Local\\Temp\\tmprimhbblg\\protocols",
+    "status": "DRAFT_ONLY",
+    "artifact_dir": "assets\\protocols",
     "template": "references\\CV-PR6预注册独立验证协议模板_土尺度.md",
     "template_locked": false,
-    "locked_protocols": [
-      {
-        "path": "C:\\Users\\L\\AppData\\Local\\Temp\\tmprimhbblg\\protocols\\PREREGISTERED_PROTOCOL_1.json",
-        "protocol_id": "PROTO-SOILSCALE-X-1",
-        "version": 1,
-        "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-      }
-    ],
+    "locked_protocols": [],
     "invalid_artifacts": [],
     "note": "模板为草案（DRAFT，未锁定）；正式协议必须在实际验证运行前登记并锁定内容哈希，之后不可追溯修改"
   },
   "new_data_requirements": [
     {
       "path": "training/soil_scale_pfc_scans/",
-      "status": "PRESENT",
+      "status": "MISSING",
       "why": "R2 risk R6: 土尺度（目标材料）PFC 扫描缺失；PFC300 数值扫描域与实测土样存在域缺口，跨域只能诊断不能标定",
       "requirements": [
         "细观参数标签 + 宏观响应配对",
@@ -92,7 +79,7 @@
     },
     {
       "path": "training/multicondition_targets/",
-      "status": "PRESENT",
+      "status": "MISSING",
       "why": "R2 §8: 独立验证需多工况独立目标；当前 experimental_targets 仅单套",
       "requirements": [
         "至少一个非标定用途的独立工况",
