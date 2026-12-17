@@ -237,5 +237,23 @@ class ModelRegistryTests(unittest.TestCase):
         self.assertEqual(result["by_response"]["y"]["best_by_rmse"]["model_id"], "b")
 
 
+class ModelIdDeterminismTests(unittest.TestCase):
+    """R2 §9.4 fixed-seed reproducibility: refitting the same data yields the
+    same content-derived model_id (regression for the 2026-12-17 release)."""
+
+    def test_refit_same_data_same_id(self) -> None:
+        samples = _samples()
+        m1 = fit_surrogate(samples, ["x1", "x2"], ["y"])
+        m2 = fit_surrogate(samples, ["x1", "x2"], ["y"])
+        self.assertEqual(m1.model_id, m2.model_id)
+        self.assertEqual(m1.training_data_hash, m2.training_data_hash)
+
+    def test_different_ridge_changes_id(self) -> None:
+        samples = _samples()
+        a = fit_surrogate(samples, ["x1", "x2"], ["y"], ridge=1e-6)
+        b = fit_surrogate(samples, ["x1", "x2"], ["y"], ridge=1.0)
+        self.assertNotEqual(a.model_id, b.model_id)
+
+
 if __name__ == "__main__":
     unittest.main()
