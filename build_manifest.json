@@ -3,8 +3,8 @@
   "plugin_id": "pfc.scientific_research",
   "version": "1.4.1",
   "capability_count": 5,
-  "file_count": 562,
-  "sha256": "sha256:c377ba95b26b23f454cb2cdd58359e7a9fb0843f0191d0e3bfdbaca8698f6a06",
+  "file_count": 563,
+  "sha256": "sha256:8fcbedc5284d5939808d0980eed50f99b1e04ab4ec22f52f18010a05a1e68aa1",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -28,8 +28,13 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 25093,
-      "sha256": "63b42fca9194b2d892538a330e9f5ace8cca3740fd70d69c8d901d5eb1330ba2"
+      "size_bytes": 7827,
+      "sha256": "83a462f68b41351119c16da702fc800cecbbbfc53eb821969839264b355bff93"
+    },
+    {
+      "path": "README.zh-CN.md",
+      "size_bytes": 7003,
+      "sha256": "2fc7b6ef3dee9868c06f2955a6d30028d60297fe75c7b6c8b09ca1a4b9d27f53"
     },
     {
       "path": "SKILL.md",
