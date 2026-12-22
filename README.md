@@ -77,8 +77,7 @@ Replace `codex` with the relevant installer argument.
 
 | Integration | Installer argument |
 |---|---|
-| Plugin manager | `codex`, `claude` |
-| Local plugin | `workbuddy` |
+| Plugin installation | `codex`, `claude`, `workbuddy` |
 | Prepared plugin directory | `zcode` |
 | Project hooks | `cursor`, `gemini` |
 | Project instructions (`AGENTS.md`) | `kimi`, `trae`, `deepseek-harness` |

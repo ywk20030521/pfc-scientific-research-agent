@@ -4,7 +4,7 @@
   "version": "1.4.1",
   "capability_count": 5,
   "file_count": 571,
-  "sha256": "sha256:3b902d5e8a5b85e6d7356d8d78f70e2a56f9b8c859a4b0acab2726a1a2dcaaf2",
+  "sha256": "sha256:4dceda187d8253986c9fafdcb632d9385ba0dfb870d05080e6e43b19a2c197a2",
   "files": [
     {
       "path": ".github/CODE_OF_CONDUCT.md",
@@ -43,13 +43,13 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 3467,
-      "sha256": "0525f52740fb9be8b765cf767e8e8bcaade4950851f9b57839124a8e9a939776"
+      "size_bytes": 3454,
+      "sha256": "7543837b0f10038d9be26409537ca9a1ba6e890fe14c1279a3f0f1e254d4c6c9"
     },
     {
       "path": "README.zh-CN.md",
-      "size_bytes": 3380,
-      "sha256": "e0d2b4cd79eb4fd537f2362d694898af71a0579545eaf35a87cadbee71728cff"
+      "size_bytes": 3361,
+      "sha256": "392161d87cd476e05af8db3396ce25f2a299eae548d6c322ed372787758f21bf"
     },
     {
       "path": "SKILL.md",
@@ -113,13 +113,13 @@
     },
     {
       "path": "docs/guide.md",
-      "size_bytes": 3887,
-      "sha256": "2798bb7fbf92136b7a656892dc47e85ba7e3a44d09d3d24d255e8f4577ba6065"
+      "size_bytes": 3888,
+      "sha256": "2d5e4baf2259d8ce4aa80573aeaa8555db37ea14f31585fdb1a762cd59265e33"
     },
     {
       "path": "docs/guide.zh-CN.md",
-      "size_bytes": 3363,
-      "sha256": "7424678bf2a33e3489636c990baf394f1a583b647aeca82f2a1adb5c204b73a0"
+      "size_bytes": 3354,
+      "sha256": "38f0ecd4537c85ed60632f4c8e721a505f6cffaa7e862ca7488261664c8dec2d"
     },
     {
       "path": "docs/tools/README.md",
@@ -373,8 +373,8 @@
     },
     {
       "path": "scripts/build_package.py",
-      "size_bytes": 15425,
-      "sha256": "632137253f443ce898c663b2894ada6d54305ecaebb3c6b5158247efc7982576"
+      "size_bytes": 15486,
+      "sha256": "78935d3c6ef5868d84440cdb3004eb2e8bea832d541d4745216e293e0a7fa6b1"
     },
     {
       "path": "scripts/cv_calibrate.py",
@@ -413,8 +413,8 @@
     },
     {
       "path": "scripts/host_official_install.py",
-      "size_bytes": 6857,
-      "sha256": "d4f472fcf8ccb8f63a39827d258c413eb74bfea22ad8fa95f51119c7be025647"
+      "size_bytes": 6911,
+      "sha256": "debcb50587b940333f007eaab7c8b473ad326811aabb0e663ce945091dbf448d"
     },
     {
       "path": "scripts/host_panel_probe.py",
@@ -493,8 +493,8 @@
     },
     {
       "path": "scripts/pfc_plugin/layout.py",
-      "size_bytes": 716,
-      "sha256": "b05c4c72fc9ce0bb256f47827ccbf17a353d248fe60d8c50e9964d5e5bbe56bf"
+      "size_bytes": 837,
+      "sha256": "4bf784865250bb73bec316c05e9072c773dedda6ba2b0dd685620cc60cac5310"
     },
     {
       "path": "scripts/pfc_plugin/provenance.py",
@@ -2848,8 +2848,8 @@
     },
     {
       "path": "version_matrix.json",
-      "size_bytes": 1557,
-      "sha256": "f93b3f6dcb4f224eed884bb755bd287dd5553809a9c328113924f8281de2b413"
+      "size_bytes": 1608,
+      "sha256": "39d3b86165a7ca92e0c106591e4b046f54c3f3c6b1d204508d725a143a914ff5"
     },
     {
       "path": "workflow/research_workflow.yaml",

@@ -6,6 +6,8 @@ from pathlib import Path
 def resource(root: Path, name: str) -> Path:
     """Source groups assets by purpose. Installers retain the flat package layout."""
     if (root / "config").is_dir():
+        if name in {".workbuddy-plugin", "ai.workbuddy"}:
+            return root / "host_adapters" / "workbuddy" / name
         if name in {"acceptance", "evaluation"}:
             return root / "verification" / name
         if name in {"tools", "ASK_USER_PANEL.md"}:

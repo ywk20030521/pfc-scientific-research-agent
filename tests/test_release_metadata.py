@@ -13,8 +13,9 @@ class ReleaseMetadataTests(unittest.TestCase):
         official = json.loads(
             (ROOT / "plugin.json").read_text(encoding="utf-8")
         )
+        adapter = ROOT / "host_adapters" / "workbuddy"
         workbuddy = json.loads(
-            (ROOT / ".workbuddy-plugin" / "plugin.json").read_text(encoding="utf-8")
+            (adapter / ".workbuddy-plugin" / "plugin.json").read_text(encoding="utf-8")
         )
         self.assertEqual(official["version"], workbuddy["version"])
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")

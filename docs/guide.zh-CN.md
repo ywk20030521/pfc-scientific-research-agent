@@ -42,7 +42,7 @@ Gateway 对 Agent 提供受控的 `pfc-expert` 工具接口。上游原始 PFC �
 
 仓库将工作流、执行策略、契约和版本矩阵集中在 `config/`。评测场景在 `verification/evaluation/`，验收材料在 `verification/acceptance/`。构建时会恢复原有安装路径。例如，源码中的 `config/policies/execution_boundary.json` 对应安装包中的 `policies/execution_boundary.json`。
 
-WorkBuddy 安装器读取 `.workbuddy-plugin/plugin.json`。准备安装目录时会根据根目录的 `plugin.json` 生成这份清单。项目级安装请用 PowerShell 的 `-ProjectDir` 或 Bash 的 `--project` 指定目标目录，默认使用当前目录。
+宿主适配文件统一放在 `host_adapters/` 下。构建时会将宿主专用清单与图标放到安装器要求的位置。项目级安装请用 PowerShell 的 `-ProjectDir` 或 Bash 的 `--project` 指定目标目录，默认使用当前目录。
 
 ## 兼容性与集成
 

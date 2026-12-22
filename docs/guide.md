@@ -42,7 +42,7 @@ These mechanisms improve process control and traceability. They do **not** autom
 
 The repository groups workflows, policies, contracts and the version matrix under `config/`. Look in `verification/evaluation/` for scenarios and `verification/acceptance/` for acceptance records. The builder restores the original installation paths. For example, `config/policies/execution_boundary.json` in the repository becomes `policies/execution_boundary.json` in the package.
 
-The WorkBuddy installer reads `.workbuddy-plugin/plugin.json`. The staging step generates it from the root `plugin.json`. For project-level installations, specify the destination with PowerShell's `-ProjectDir` or Bash's `--project`. Both default to the current directory.
+Host-specific files live under `host_adapters/`. The builder places manifests and icons where each installer expects them. For project-level installations, specify the destination with PowerShell's `-ProjectDir` or Bash's `--project`. Both default to the current directory.
 
 ## Compatibility and integration
 

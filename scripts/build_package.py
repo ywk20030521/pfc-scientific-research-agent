@@ -295,6 +295,8 @@ def _copy_tree(source: Path, target: Path) -> None:
             ".pytest_cache",
             "acceptance",
             "evaluation",
+            ".workbuddy-plugin",
+            "ai.workbuddy",
             "reports",
             "archive",
             "final_audit.json",

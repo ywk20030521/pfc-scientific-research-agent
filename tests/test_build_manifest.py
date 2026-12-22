@@ -52,6 +52,7 @@ class BuildManifestTests(unittest.TestCase):
 
     def _check_layout(self, output: Path) -> None:
         for name in (
+            ".workbuddy-plugin/plugin.json", "ai.workbuddy/assets/icon.svg",
             "capabilities.json", "version_matrix.json", "ASK_USER_PANEL.md",
             "policies/execution_boundary.json", "workflow/state_machine.json",
             "context/contracts/mcp_tools.schema.json", "profile/pfc_research_expert.yaml",
@@ -64,6 +65,9 @@ class BuildManifestTests(unittest.TestCase):
                     original.read_text(encoding="utf-8"),
                     (output / name).read_text(encoding="utf-8"),
                 )
+        for name in (".workbuddy-plugin", "ai.workbuddy"):
+            self.assertFalse((ROOT / name).exists())
+            self.assertFalse((output / "host_adapters" / "workbuddy" / name).exists())
         for name in ("acceptance", "evaluation"):
             self.assertFalse((output / "verification" / name).exists())
         for root in (ROOT, output):

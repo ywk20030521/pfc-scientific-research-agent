@@ -77,8 +77,7 @@ python scripts/plugin_status.py list
 
 | 接入方式 | 安装参数 |
 |---|---|
-| 插件管理器 | `codex`, `claude` |
-| 本地插件 | `workbuddy` |
+| 插件安装 | `codex`、`claude`、`workbuddy` |
 | 生成插件目录，需在宿主中加载 | `zcode` |
 | 项目钩子 | `cursor`, `gemini` |
 | 项目指令 (`AGENTS.md`) | `kimi`, `trae`, `deepseek-harness` |
