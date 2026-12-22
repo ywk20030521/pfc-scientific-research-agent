@@ -4,7 +4,7 @@
   "version": "1.5.0",
   "capability_count": 5,
   "file_count": 594,
-  "sha256": "sha256:01e7f219d30b7b70893c3561a6dc268efbe0c01f411a36a5160dc711c89dab40",
+  "sha256": "sha256:b1c56e004fa9919d7172d4b4116994f64a21c4febf38de8c1970c30bfcfe1519",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -143,8 +143,8 @@
     },
     {
       "path": "hooks/hook_config.py",
-      "size_bytes": 10318,
-      "sha256": "19dfd42514a414070d1f45930c9130ec7a3be1734505937944950478a8697601"
+      "size_bytes": 10538,
+      "sha256": "d5bc7faa1559afea3d18f728dd0328b6d3ac77cdfb451ed9bdb4a82f7517d500"
     },
     {
       "path": "hooks/hook_launcher.py",
@@ -163,8 +163,8 @@
     },
     {
       "path": "hooks/hooks.json",
-      "size_bytes": 263,
-      "sha256": "bcb1a1cace9491cb93d556b94b6df5ddced4706c87faf49d1cf96d59bf6c1b74"
+      "size_bytes": 183,
+      "sha256": "44caeff7e368163c62279919ff53e2657540ba2bb35ade2b8a413cdbaa98e9a8"
     },
     {
       "path": "hooks/materialize_hooks.py",

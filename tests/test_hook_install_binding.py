@@ -35,9 +35,17 @@ def make_fixture(parent: Path) -> Path:
 class HookInstallBindingTests(unittest.TestCase):
     def test_source_package_has_no_directly_deployable_hook_template(self) -> None:
         source_config = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
-        self.assertEqual(source_config["_binding"], "unmaterialized")
+        self.assertEqual(set(source_config), {"description", "hooks"})
         self.assertEqual(source_config["hooks"], {})
         self.assertEqual(list((ROOT / "hooks" / "variants").glob("*.json")), [])
+
+    def test_codex_accepts_only_description_and_hooks_at_top_level(self) -> None:
+        config = hook_config.build_config("codex", ROOT)
+        self.assertEqual(set(config), {"description", "hooks"})
+        for field in ("_host", "_binding"):
+            with self.subTest(field=field):
+                errors = hook_config.validate_config({**config, field: "extra"}, "codex", ROOT)
+                self.assertTrue(any(field in error for error in errors), errors)
 
     def test_every_host_pins_the_absolute_isolated_interpreter(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
