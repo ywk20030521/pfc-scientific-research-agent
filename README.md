@@ -1,46 +1,37 @@
-<div align="center">
+<h1 align="center">PFC Scientific Research Agent</h1>
 
-<img src="assets/logo.svg" width="76" alt="PFC Scientific Research Agent">
+<p align="center">
+  An agent plugin for PFC2D and PFC3D. Trace each figure back to the run, parameters and decisions behind it.
+</p>
 
-# PFC Scientific Research Agent
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#host-integration">Hosts</a> ·
+  <a href="docs/guide.md">Guide</a>
+</p>
 
-Plan, calibrate and run PFC2D and PFC3D experiments. Trace each finding back to the data and decisions behind it.
+![A particle model of a cylindrical specimen, a diagonal shear band under compression and a stress–strain curve](assets/particle-compression.png)
 
-[![CI](https://github.com/ywk20030521/pfc-scientific-research-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ywk20030521/pfc-scientific-research-agent/actions/workflows/ci.yml) · Python 3.11+ · [MIT](LICENSE)
+<p align="center"><sub>Uniaxial compression · AI-generated concept illustration. No experimental or simulation data shown.</sub></p>
 
-**English** · [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Guide](docs/guide.md)
+## Start with a stress–strain curve
 
-</div>
+After installation, open a new session in your host and try this prompt.
 
-## Research workflow
+> I have uniaxial compression curves for sandstone. I want to reproduce peak strength and post-peak softening in PFC3D. Which particle and contact parameters can these curves constrain? Which need independent tests? List the missing inputs and propose a calibration plan. Wait for my approval before running anything.
 
-```mermaid
-flowchart LR
-    P1["P1 · Research Planning"] --> P2["P2 · Calibration & Validation"]
-    P2 --> P3["P3 · PFC Simulation"]
-    P3 --> P4["P4 · Analysis & Evidence"]
-    P4 --> O["Research Outputs"]
-    P4 -. feedback / rerun .-> P2
-```
-
-- **Plan** an experiment and record the researcher's decisions before running it.
-- **Validate** parameters against independent observations.
-- **Run** authorized operations in a separate experiment workspace.
-- **Review** figures, run records and supporting evidence. Resume from a signed record.
-
-## Five specialized Skills
-
-| Skill | Responsibility |
-|---|---|
-| [`pfc-interaction`](skills/pfc-interaction/SKILL.md) | Research dialogue, user decisions, and workflow orchestration |
-| [`pfc-headless`](skills/pfc-headless/SKILL.md) | PFC Console/Bridge execution and standardized experiment data |
-| [`pfc-calibration-validation`](skills/pfc-calibration-validation/SKILL.md) | Parameter calibration and independent validation |
-| [`pfc-scientific-visualization`](skills/pfc-scientific-visualization/SKILL.md) | Result analysis, interactive Viewer, and publication figures |
-| [`pfc-research-evidence`](skills/pfc-research-evidence/SKILL.md) | Research evidence, findings, and traceable records |
+| Research step | What you can review |
+| --- | --- |
+| [Experiment design](skills/pfc-interaction/SKILL.md) | Specimen dimensions, loading conditions and assumptions you approved |
+| [Calibration and validation](skills/pfc-calibration-validation/SKILL.md) | Candidate parameters, identifiability and conditions reserved for validation |
+| [Simulation](skills/pfc-headless/SKILL.md) | Authorized operations, run records and raw data |
+| [Visualization](skills/pfc-scientific-visualization/SKILL.md) | Stress–strain curves, fracture progression and the data behind each figure |
+| [Evidence review](skills/pfc-research-evidence/SKILL.md) | Evidence for each finding, limits of applicability and open questions |
 
 ## Quick start
 
-Use Python 3.11+ in an activated virtual environment. Running simulations also requires a licensed PFC Console and `itasca-mcp`.
+Activate a **Python 3.11+** virtual environment. Running simulations also requires a licensed PFC Console and `itasca-mcp`.
 
 ```bash
 git clone https://github.com/ywk20030521/pfc-scientific-research-agent.git
@@ -48,47 +39,44 @@ cd pfc-scientific-research-agent
 python -m pip install "numpy>=2.0" "psutil>=7.0" "PyYAML>=6.0"
 ```
 
-Alternatively, run `uv sync` and activate the resulting `.venv` before installing. The examples use Codex.
+Alternatively, replace the last line with `uv sync` and activate the resulting `.venv`.
 
-**Windows PowerShell**
+**Install for your host.** The examples use Codex. Substitute the [argument for your host](#host-integration).
 
 ```powershell
+# Windows PowerShell
 .\install.ps1 -Host codex
 ```
 
-**Linux / macOS**
-
 ```bash
+# Linux / macOS
 bash ./install.sh --host codex
 ```
 
-Check the installation and available capabilities.
+**Check your installation.** Run these commands, then start a new session in your host.
 
 ```bash
 python scripts/plugin_status.py doctor
 python scripts/plugin_status.py list
 ```
 
-Installation checks cover software readiness. Scientific conclusions still require independent validation.
+These checks cover software readiness. Independent tests are still needed to validate a model under new conditions.
 
 ## Host integration
 
-Replace `codex` with the relevant installer argument.
-
 | Integration | Installer argument |
-|---|---|
-| Plugin installation | `codex`, `claude`, `workbuddy` |
-| Prepared plugin directory | `zcode` |
-| Project hooks | `cursor`, `gemini` |
-| Project instructions (`AGENTS.md`) | `kimi`, `trae`, `deepseek-harness` |
+| --- | --- |
+| Plugin installation | `codex` · `claude` · `workbuddy` |
+| Plugin directory loaded by the host | `zcode` |
+| Project hooks | `cursor` · `gemini` |
+| Project instructions (`AGENTS.md`) | `kimi` · `trae` · `deepseek-harness` |
 
-Other clients can use the [generic MCP adapter](host_adapters/generic-mcp/adapter.json) over stdio.
+For project installs, set the destination with `-ProjectDir` (PowerShell) or `--project` (Bash). Other clients can use the [generic MCP adapter](host_adapters/generic-mcp/adapter.json) over stdio.
 
-## Documentation
+---
 
-- [Architecture and verification](docs/guide.md) · [Tools](docs/tools/README.md) · [Decision panel](docs/ASK_USER_PANEL.md)
-- [Changelog](CHANGELOG.md) · [Contributing](.github/CONTRIBUTING.md) · [Security](.github/SECURITY.md) · [Code of conduct](.github/CODE_OF_CONDUCT.md)
-
-## License
-
-[MIT](LICENSE)
+<p align="center">
+  <a href="https://github.com/ywk20030521/pfc-scientific-research-agent/actions/workflows/ci.yml"><img src="https://github.com/ywk20030521/pfc-scientific-research-agent/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a><br>
+  <a href="docs/guide.md">Guide</a> · <a href="docs/tools/README.md">Tools</a> · <a href="docs/ASK_USER_PANEL.md">Decision panel</a> · <a href="CHANGELOG.md">Changelog</a><br>
+  <a href=".github/CONTRIBUTING.md">Contributing</a> · <a href=".github/SECURITY.md">Security</a> · <a href=".github/CODE_OF_CONDUCT.md">Code of conduct</a> · <a href="LICENSE">MIT License</a>
+</p>

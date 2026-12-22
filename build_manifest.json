@@ -3,8 +3,8 @@
   "plugin_id": "pfc.scientific_research",
   "version": "1.4.1",
   "capability_count": 5,
-  "file_count": 571,
-  "sha256": "sha256:4dceda187d8253986c9fafdcb632d9385ba0dfb870d05080e6e43b19a2c197a2",
+  "file_count": 572,
+  "sha256": "sha256:40a774d3ef38bb430f418805abb9dc8b08532cc886661c472f691ed3eb5dfdf5",
   "files": [
     {
       "path": ".github/CODE_OF_CONDUCT.md",
@@ -43,13 +43,13 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 3454,
-      "sha256": "7543837b0f10038d9be26409537ca9a1ba6e890fe14c1279a3f0f1e254d4c6c9"
+      "size_bytes": 3933,
+      "sha256": "164a5c65f719f633d1dd66901703ede03dc00043f670bb0c976ff237442fab56"
     },
     {
       "path": "README.zh-CN.md",
-      "size_bytes": 3361,
-      "sha256": "392161d87cd476e05af8db3396ce25f2a299eae548d6c322ed372787758f21bf"
+      "size_bytes": 3660,
+      "sha256": "6e1be65d7ec791646276c67141bf3ae83e57e88d4d23652adcd6dddeeb987267"
     },
     {
       "path": "SKILL.md",
@@ -75,6 +75,11 @@
       "path": "assets/logo.svg",
       "size_bytes": 509,
       "sha256": "e05e3e00ace346a18ae84e5f2e4ee2a211b0015005e18e45c5948d3aec023920"
+    },
+    {
+      "path": "assets/particle-compression.png",
+      "size_bytes": 1949089,
+      "sha256": "c38526185142fb04ffa46785df2d47bab96c821594e819beeadf62245713e3ea"
     },
     {
       "path": "capabilities.json",
