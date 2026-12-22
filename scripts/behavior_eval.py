@@ -9,8 +9,10 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from pfc_plugin.layout import resource
+
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SCENARIOS = ROOT / "evaluation" / "scenarios.json"
+DEFAULT_SCENARIOS = resource(ROOT, "evaluation") / "scenarios.json"
 SKILLS = {
     "pfc-interaction",
     "pfc-headless",

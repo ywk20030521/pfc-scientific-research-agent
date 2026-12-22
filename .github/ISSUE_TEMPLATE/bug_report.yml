@@ -8,7 +8,7 @@ body:
       value: |
         Do not include credentials, proprietary project data, or local absolute
         paths that you do not want published. Report security issues privately
-        according to SECURITY.md.
+        according to .github/SECURITY.md.
 
   - type: textarea
     id: summary

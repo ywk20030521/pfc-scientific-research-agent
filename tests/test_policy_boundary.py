@@ -24,7 +24,7 @@ class ExecutionBoundaryPolicyTests(unittest.TestCase):
 
     def test_run_start_is_inside_the_standing_boundary(self) -> None:
         policy = json.loads(
-            (ROOT / "policies" / "execution_boundary.json").read_text(
+            (ROOT / "config" / "policies" / "execution_boundary.json").read_text(
                 encoding="utf-8"
             )
         )

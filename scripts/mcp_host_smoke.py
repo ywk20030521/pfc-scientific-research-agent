@@ -10,6 +10,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from pfc_plugin.layout import resource
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -160,7 +162,7 @@ def main() -> int:
     report_text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     for output in (
         ROOT / "verification" / "generic_host_smoke.json",
-        ROOT / "acceptance" / "generic_host_smoke.json",
+        resource(ROOT, "acceptance") / "generic_host_smoke.json",
     ):
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(report_text, encoding="utf-8", newline="\n")

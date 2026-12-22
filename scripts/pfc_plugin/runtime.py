@@ -19,6 +19,7 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, Callable
 
+from .layout import resource
 from .workflow_integrity import sign_record, verify_record
 
 
@@ -247,7 +248,7 @@ class WorkflowStore:
         object_resolver: Callable[[str], Path | None] | None = None,
     ) -> None:
         self.root = Path(root).resolve() if root else plugin_root()
-        self.definition = read_json(self.root / "workflow" / "state_machine.json")
+        self.definition = read_json(resource(self.root, "workflow") / "state_machine.json")
         self.project_id = str(project_id)
         self.experiment_id = experiment_id
         self.state_dir = Path(state_dir).resolve()

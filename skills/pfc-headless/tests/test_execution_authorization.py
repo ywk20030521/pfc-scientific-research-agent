@@ -59,7 +59,7 @@ class ExecutionAuthorizationTests(unittest.TestCase):
         }
         os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = str(self.root / "state.key")
         os.environ["PFC_EXECUTION_BOUNDARY"] = str(
-            ROOT / "policies" / "execution_boundary.json"
+            ROOT / "config" / "policies" / "execution_boundary.json"
         )
         os.environ["PFC_PROJECT_ROOTS"] = str(self.root)
         self.store = WorkflowStore(

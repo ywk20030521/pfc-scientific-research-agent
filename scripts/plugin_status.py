@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from pfc_plugin.layout import resource
 from pfc_plugin.runtime import validate_capability_registry
 from pfc_plugin.installation import discover_installation, project_roots_status
 from pfc_plugin.install_manifest import verify_install_manifest
@@ -41,7 +42,7 @@ def _read(path: Path) -> dict[str, Any]:
 
 
 def load_capabilities() -> list[dict[str, Any]]:
-    return list(_read(ROOT / "capabilities.json").get("capabilities", []))
+    return list(_read(resource(ROOT, "capabilities.json")).get("capabilities", []))
 
 
 def _capability_map() -> dict[str, dict[str, Any]]:
@@ -51,10 +52,10 @@ def _capability_map() -> dict[str, dict[str, Any]]:
 def _acceptance_summary() -> dict[str, Any]:
     candidates = [
         ROOT / "verification" / "same_source_acceptance.json",
-        ROOT / "acceptance" / "same_source_acceptance.json",
-        ROOT / "acceptance" / "gateway_live_20261129" / "acceptance_summary.json",
-        ROOT / "acceptance" / "uniaxial_20261129" / "acceptance_summary_03_live.json",
-        ROOT / "acceptance" / "uniaxial_20261129" / "acceptance_summary.json",
+        resource(ROOT, "acceptance") / "same_source_acceptance.json",
+        resource(ROOT, "acceptance") / "gateway_live_20261129" / "acceptance_summary.json",
+        resource(ROOT, "acceptance") / "uniaxial_20261129" / "acceptance_summary_03_live.json",
+        resource(ROOT, "acceptance") / "uniaxial_20261129" / "acceptance_summary.json",
     ]
     for path in candidates:
         if path.is_file():
@@ -118,7 +119,7 @@ def _deployment_boundary_status() -> dict[str, Any]:
 
 
 def _fact_source_status() -> dict[str, Any]:
-    path = ROOT / "context" / "fact_sources.json"
+    path = resource(ROOT, "context") / "fact_sources.json"
     required = {
         "pfc_language_and_api",
         "run_state",
@@ -223,7 +224,7 @@ def _second_host_status() -> dict[str, Any]:
     candidates = sorted(
         [
             ROOT / "verification" / "generic_host_smoke.json",
-            ROOT / "acceptance" / "generic_host_smoke.json",
+            resource(ROOT, "acceptance") / "generic_host_smoke.json",
         ],
         key=lambda path: path.stat().st_mtime_ns if path.is_file() else -1,
         reverse=True,
@@ -383,8 +384,8 @@ def _dependency_status() -> dict[str, Any]:
         "raw_itasca_exposed": any("itasca" in name.lower() for name in server_names),
         "binding_errors": mcp_errors,
     }
-    json_path = ROOT / "policies" / "execution_boundary.json"
-    yaml_path = ROOT / "policies" / "execution_boundary.yaml"
+    json_path = resource(ROOT, "policies") / "execution_boundary.json"
+    yaml_path = resource(ROOT, "policies") / "execution_boundary.yaml"
     if not json_path.is_file() or not yaml_path.is_file():
         checks["execution_boundary"] = {"status": "FAIL", "detail": "FILE_MISSING"}
     else:
@@ -417,12 +418,12 @@ def _dependency_status() -> dict[str, Any]:
                 }
     checks["profile"] = {
         "status": "PASS"
-        if (ROOT / "profile" / "pfc_research_expert.yaml").is_file()
+        if (resource(ROOT, "profile") / "pfc_research_expert.yaml").is_file()
         else "FAIL"
     }
     checks["workflow"] = {
         "status": "PASS"
-        if (ROOT / "workflow" / "state_machine.json").is_file()
+        if (resource(ROOT, "workflow") / "state_machine.json").is_file()
         else "FAIL",
     }
     try:
@@ -511,22 +512,22 @@ def doctor() -> dict[str, Any]:
             "required_fields_complete": not missing,
             "missing_fields": missing,
         }
-    registry_issues = validate_capability_registry(_read(ROOT / "capabilities.json"))
+    registry_issues = validate_capability_registry(_read(resource(ROOT, "capabilities.json")))
     package_checks = {
         "official_manifest": (ROOT / "plugin.json").is_file(),
         "internal_manifest": (ROOT / "manifest.yaml").is_file(),
         "portable_mcp": not mcp_config.validate(ROOT),
-        "deployment_profiles": (ROOT / "deployment_profiles.json").is_file(),
-        "version_matrix": (ROOT / "version_matrix.json").is_file(),
-        "evaluation_scenarios": (ROOT / "evaluation" / "scenarios.json").is_file(),
-        "fact_sources": (ROOT / "context" / "fact_sources.json").is_file(),
+        "deployment_profiles": (resource(ROOT, "deployment_profiles.json")).is_file(),
+        "version_matrix": (resource(ROOT, "version_matrix.json")).is_file(),
+        "evaluation_scenarios": (resource(ROOT, "evaluation") / "scenarios.json").is_file(),
+        "fact_sources": (resource(ROOT, "context") / "fact_sources.json").is_file(),
         "legacy_compatibility_manifest": (ROOT / "plugin.yaml").is_file(),
         "skill": (ROOT / "SKILL.md").is_file(),
-        "capabilities": (ROOT / "capabilities.json").is_file(),
-        "profile": (ROOT / "profile" / "pfc_research_expert.yaml").is_file(),
-        "workflow": (ROOT / "workflow" / "state_machine.json").is_file(),
-        "knowledge": (ROOT / "knowledge" / "index.yaml").is_file(),
-        "tools_contract": (ROOT / "tools" / "README.md").is_file(),
+        "capabilities": (resource(ROOT, "capabilities.json")).is_file(),
+        "profile": (resource(ROOT, "profile") / "pfc_research_expert.yaml").is_file(),
+        "workflow": (resource(ROOT, "workflow") / "state_machine.json").is_file(),
+        "knowledge": (resource(ROOT, "knowledge") / "index.yaml").is_file(),
+        "tools_contract": (resource(ROOT, "tools") / "README.md").is_file(),
         "license": (ROOT / "LICENSE").is_file(),
         "codex_adapter": (ROOT / "host_adapters" / "codex" / "adapter.json").is_file(),
         "generic_adapter": (ROOT / "host_adapters" / "generic-mcp" / "adapter.json").is_file(),

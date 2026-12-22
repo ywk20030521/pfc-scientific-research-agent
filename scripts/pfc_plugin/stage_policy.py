@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .layout import resource
+
 _HOOKS = Path(__file__).resolve().parents[2] / "hooks"
 if str(_HOOKS) not in sys.path:
     sys.path.insert(0, str(_HOOKS))
@@ -204,7 +206,7 @@ def transition_requirements(
 def _state_machine(root: str | Path | None = None) -> dict[str, Any]:
     base = Path(root) if root else Path(__file__).resolve().parents[2]
     value = json.loads(
-        (base / "workflow" / "state_machine.json").read_text(encoding="utf-8")
+        (resource(base, "workflow") / "state_machine.json").read_text(encoding="utf-8")
     )
     if not isinstance(value, dict):
         raise ValueError("STATE_MACHINE_INVALID")

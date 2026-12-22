@@ -6,10 +6,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import tempfile
 from pathlib import Path
 from typing import Any, Iterable, Mapping
+
+from pfc_plugin.layout import resource
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_NAME = "build_manifest.json"
@@ -34,6 +37,14 @@ TOP_LEVEL_FILES = {
     "CHANGELOG.md",
     "LICENSE",
     "README.md",
+    "README.zh-CN.md",
+    ".github/CONTRIBUTING.md",
+    ".github/CODE_OF_CONDUCT.md",
+    ".github/SECURITY.md",
+    "docs/guide.md",
+    "docs/guide.zh-CN.md",
+    "docs/ASK_USER_PANEL.md",
+    "docs/tools/README.md",
     "ASK_USER_PANEL.md",
     "pyproject.toml",
     "install.ps1",
@@ -283,6 +294,7 @@ def _copy_tree(source: Path, target: Path) -> None:
             "*.bak",
             ".pytest_cache",
             "acceptance",
+            "evaluation",
             "reports",
             "archive",
             "final_audit.json",
@@ -319,11 +331,17 @@ def build(output: Path) -> dict:
     output.mkdir(parents=True)
 
     for name in TOP_LEVEL_FILES:
-        source = ROOT / name
+        source = resource(ROOT, name)
         if source.is_file():
-            _copy_file(source, output / name)
+            target = output / name
+            _copy_file(source, target)
+            # These entrypoints refer to the config files flattened below.
+            if name in {"plugin.yaml", "manifest.yaml", "SKILL.md", "deployment_profiles.json"}:
+                text = target.read_text(encoding="utf-8")
+                text = re.sub(r'(?<=[ "`])config/', "", text)
+                target.write_text(text, encoding="utf-8", newline="\n")
     for name in TOP_LEVEL_DIRS:
-        _copy_tree(ROOT / name, output / name)
+        _copy_tree(resource(ROOT, name), output / name)
 
     skills_source = ROOT / "skills"
     for skill in sorted(path for path in skills_source.iterdir() if path.is_dir()):
@@ -334,9 +352,9 @@ def build(output: Path) -> dict:
             _copy_file(source, output / "skills" / relative)
 
     acceptance_candidates = [
-        ROOT / "acceptance" / "same_source_acceptance.json",
-        ROOT / "acceptance" / "gateway_live_20261129" / "acceptance_summary.json",
-        ROOT / "acceptance" / "uniaxial_20261129" / "acceptance_summary_03_live.json",
+        resource(ROOT, "acceptance") / "same_source_acceptance.json",
+        resource(ROOT, "acceptance") / "gateway_live_20261129" / "acceptance_summary.json",
+        resource(ROOT, "acceptance") / "uniaxial_20261129" / "acceptance_summary_03_live.json",
     ]
     acceptance = next(
         (path for path in acceptance_candidates if path.is_file()),
@@ -349,7 +367,7 @@ def build(output: Path) -> dict:
         "official_install_report.json",
         "it_layer_verification.json",
     ):
-        evidence = ROOT / "acceptance" / name
+        evidence = resource(ROOT, "acceptance") / name
         if evidence.is_file():
             _copy_file(evidence, output / "verification" / name)
     verification_note = output / "verification" / "README.md"

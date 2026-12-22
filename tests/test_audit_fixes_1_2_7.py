@@ -127,7 +127,7 @@ class AuditFixTests(unittest.TestCase):
         )
 
     def test_project_roots_status_is_not_pass_when_unset(self) -> None:
-        policy = ROOT / "policies" / "execution_boundary.json"
+        policy = ROOT / "config" / "policies" / "execution_boundary.json"
         original = json.loads(policy.read_text(encoding="utf-8"))
         env_name = str(original.get("project_root_env") or "PFC_PROJECT_ROOTS")
         previous = os.environ.pop(env_name, None)

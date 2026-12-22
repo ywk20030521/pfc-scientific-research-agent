@@ -17,6 +17,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from ..common import CONFIG_ROOT
+
 DEFAULT_SERVER_COMMAND = ["uvx", "itasca-mcp@0.11.8"]
 
 
@@ -36,10 +38,7 @@ def default_server_command() -> List[str]:
     return command
 
 
-FROZEN_SCHEMA_PATH = (
-    Path(__file__).resolve().parents[5]
-    / "context" / "contracts" / "mcp_tools.schema.json"
-)
+FROZEN_SCHEMA_PATH = CONFIG_ROOT / "context" / "contracts" / "mcp_tools.schema.json"
 
 CAPABILITY_BY_TOOL = {
     "itasca_execute_task": "SUBMIT",

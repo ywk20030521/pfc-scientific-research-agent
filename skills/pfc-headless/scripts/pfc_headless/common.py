@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 
 
+PLUGIN_ROOT = Path(__file__).resolve().parents[4]
+CONFIG_ROOT = PLUGIN_ROOT / "config" if (PLUGIN_ROOT / "config").is_dir() else PLUGIN_ROOT
 SCHEMA_VERSION = "1.0.0"
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 
