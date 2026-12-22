@@ -1,24 +1,16 @@
 <div align="center">
 
+<img src="assets/logo.svg" width="76" alt="PFC Scientific Research Agent">
+
 # PFC Scientific Research Agent
 
-**A human-in-the-loop research workflow for PFC2D and PFC3D.**
+Plan, calibrate and run PFC2D and PFC3D experiments. Trace each finding back to the data and decisions behind it.
 
-Plan experiments, calibrate models, run simulations, analyze results, and preserve research evidence — through one coordinated Agent workflow.
+[![CI](https://github.com/ywk20030521/pfc-scientific-research-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ywk20030521/pfc-scientific-research-agent/actions/workflows/ci.yml) · Python 3.11+ · [MIT](LICENSE)
 
-[简体中文](README.zh-CN.md) · **English**
+**English** · [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Guide](docs/guide.md)
 
 </div>
-
----
-
-## What it does
-
-PFC Scientific Research Agent is an installable Agent Plugin for Particle Flow Code (PFC) research. It brings research-stage guidance, specialized capabilities, controlled PFC operations, and evidence management into one coordinated workflow.
-
-The Agent remains responsible for research reasoning and collaboration with the researcher. The plugin supplies the workflow, Skills, tools, policies, shared contracts, and host adapters needed to carry out that work.
-
-**The goal is not simply to execute PFC commands. It is to make research work more structured, reviewable, and traceable.**
 
 ## Research workflow
 
@@ -31,89 +23,32 @@ flowchart LR
     P4 -. feedback / rerun .-> P2
 ```
 
-| Stage | Focus | Typical work |
-|---|---|---|
-| **P1 · Planning** | Define the research task | Research questions, experiment design, model scope, and decisions |
-| **P2 · Calibration & Validation** | Establish model credibility | Parameter calibration, independent validation, and comparison |
-| **P3 · Simulation** | Execute the numerical experiment | PFC Console/Bridge operations, run records, and standardized data |
-| **P4 · Analysis & Evidence** | Interpret and document results | Visualization, findings, evidence review, and research reports |
-
-The workflow is human-in-the-loop: user decisions and operation authorization are explicit. A successful tool call is not, by itself, proof of scientific validity.
+- **Plan** an experiment and record the researcher's decisions before running it.
+- **Validate** parameters against independent observations.
+- **Run** authorized operations in a separate experiment workspace.
+- **Review** figures, run records and supporting evidence. Resume from a signed record.
 
 ## Five specialized Skills
 
 | Skill | Responsibility |
 |---|---|
-| `pfc-interaction` | Research dialogue, user decisions, and workflow orchestration |
-| `pfc-headless` | PFC Console/Bridge execution and standardized experiment data |
-| `pfc-calibration-validation` | Parameter calibration and independent validation |
-| `pfc-scientific-visualization` | Result analysis, interactive Viewer, and publication figures |
-| `pfc-research-evidence` | Research evidence, findings, and traceable records |
-
-`pfc-interaction` is the orchestration layer, not a second execution engine. It selects the research stage, identifies unresolved decisions, and routes work to the appropriate capability.
-
-## How the architecture fits together
-
-```text
-Researcher
-    │
-    ▼
-AI Agent Host
-    │
-    ▼
-pfc-interaction ── workflow coordination and decision handling
-    │
-    ▼
-Controlled MCP Gateway (pfc-expert)
-    │
-    ├── pfc-headless
-    ├── pfc-calibration-validation
-    ├── pfc-scientific-visualization
-    └── pfc-research-evidence
-    │
-    ▼
-PFC runtime · experiment data · analysis · evidence
-```
-
-The gateway exposes the controlled `pfc-expert` tool surface. Raw upstream PFC execution tools are not exposed directly to the Agent. Formal operations are subject to project-boundary checks and explicit authorization.
-
-## Built around research traceability
-
-- **Explicit decisions:** researcher decisions are recorded through the decision workflow rather than inferred or silently fabricated.
-- **Controlled execution:** formal operations require a valid, short-lived authorization credential bound to the operation context.
-- **Verifiable transitions:** workflow progression depends on checking the relevant artifacts and operation receipts.
-- **Recoverable sessions:** a later Agent session can discover and resume a signed workflow record.
-- **Separated project data:** experiment projects and results belong in the experiment workspace, not inside the installed plugin directory.
-- **Honest status reporting:** installation readiness, software tests, model behavior, and scientific acceptance are reported as distinct states.
-
-These mechanisms improve process control and traceability. They do **not** automatically establish that a model, calibration, or scientific conclusion is correct.
+| [`pfc-interaction`](skills/pfc-interaction/SKILL.md) | Research dialogue, user decisions, and workflow orchestration |
+| [`pfc-headless`](skills/pfc-headless/SKILL.md) | PFC Console/Bridge execution and standardized experiment data |
+| [`pfc-calibration-validation`](skills/pfc-calibration-validation/SKILL.md) | Parameter calibration and independent validation |
+| [`pfc-scientific-visualization`](skills/pfc-scientific-visualization/SKILL.md) | Result analysis, interactive Viewer, and publication figures |
+| [`pfc-research-evidence`](skills/pfc-research-evidence/SKILL.md) | Research evidence, findings, and traceable records |
 
 ## Quick start
 
-### 1. Get the repository
+Use Python 3.11+ in an activated virtual environment. Running simulations also requires a licensed PFC Console and `itasca-mcp`.
 
 ```bash
 git clone https://github.com/ywk20030521/pfc-scientific-research-agent.git
 cd pfc-scientific-research-agent
-```
-
-### 2. Install runtime dependencies
-
-Python **3.11 or newer** is required.
-
-```bash
-uv sync
-```
-
-Or install the runtime dependencies with pip:
-
-```bash
 python -m pip install "numpy>=2.0" "psutil>=7.0" "PyYAML>=6.0"
 ```
 
-### 3. Install for your Agent host
-
-The repository provides host-aware installers. For example:
+Alternatively, run `uv sync` and activate the resulting `.venv` before installing. The examples use Codex.
 
 **Windows PowerShell**
 
@@ -124,84 +59,36 @@ The repository provides host-aware installers. For example:
 **Linux / macOS**
 
 ```bash
-./install.sh --host codex
+bash ./install.sh --host codex
 ```
 
-Replace `codex` with the host you use. The deployment tooling supports host-specific layouts; available targets and their installation requirements are documented in the installer:
-
-```bash
-python hooks/deploy_host.py --list
-```
-
-### 4. Check installation status
-
-Run the doctor command using the Python environment in which the dependencies were installed:
-
-```bash
-python scripts/plugin_status.py doctor
-```
-
-For the overall plugin status:
-
-```bash
-python scripts/plugin_status.py status
-```
-
-**Important:** `installation_ready` is not the same as scientific acceptance. Scientific acceptance may remain `NOT_VERIFIED` until the required real-runtime evidence and validation are available.
-
-## Compatibility and integration
-
-- Designed for **PFC2D and PFC3D** research workflows.
-- Integrates with multiple AI Agent hosts through host-specific adapters and deployment layouts.
-- Uses the upstream `itasca-mcp` server through the controlled gateway.
-- The tested upstream default and compatibility constraints are managed by the repository's version and contract configuration.
-
-Consult the repository's current installer output and compatibility configuration before deploying to a specific host or Itasca version.
-
-## Verification and status
-
-Useful checks include:
+Check the installation and available capabilities.
 
 ```bash
 python scripts/plugin_status.py doctor
 python scripts/plugin_status.py list
-python scripts/mcp_host_smoke.py
-python scripts/behavior_eval.py validate-suite
-python scripts/deployment_audit.py
-python hooks/deploy_host.py --verify
 ```
 
-Behavior scenario definitions can be validated without running a model. Model behavior remains `NOT_RUN` until real Agent traces are collected. Simulated traces are reported as `SIMULATED_TEST_ONLY`, not as real-world validation.
+Installation checks cover software readiness. Scientific conclusions still require independent validation.
 
-The project deliberately distinguishes:
+## Host integration
 
-| Status area | What it tells you |
+Replace `codex` with the relevant installer argument.
+
+| Integration | Installer argument |
 |---|---|
-| Installation | Whether the plugin's runtime dependencies and host setup are ready |
-| Software verification | Whether defined software and contract checks pass |
-| Agent behavior | Whether real Agent traces have been evaluated |
-| Scientific acceptance | Whether the required runtime and scientific evidence has been reviewed |
+| Plugin installation | `codex`, `claude`, `workbuddy` |
+| Prepared plugin directory | `zcode` |
+| Project hooks | `cursor`, `gemini` |
+| Project instructions (`AGENTS.md`) | `kimi`, `trae`, `deepseek-harness` |
+
+Other clients can use the [generic MCP adapter](host_adapters/generic-mcp/adapter.json) over stdio.
 
 ## Documentation
 
-- [Change log](CHANGELOG.md)
-- [Ask-user interaction and decision panel](ASK_USER_PANEL.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
-- [License](LICENSE)
+- [Architecture and verification](docs/guide.md) · [Tools](docs/tools/README.md) · [Decision panel](docs/ASK_USER_PANEL.md)
+- [Changelog](CHANGELOG.md) · [Contributing](.github/CONTRIBUTING.md) · [Security](.github/SECURITY.md) · [Code of conduct](.github/CODE_OF_CONDUCT.md)
 
-For component-level reuse, the five Skills are bundled under [`skills/`](skills/). This repository is the coordinated package; use the bundled versions together rather than mixing versions from separate component repositories.
+## License
 
-## Contributing
-
-Issues, bug reports, and contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes. For security-sensitive reports, follow [SECURITY.md](SECURITY.md).
-
----
-
-<div align="center">
-
-**Built for reproducible, reviewable PFC research workflows.**
-
-[简体中文](README.zh-CN.md) · [English](README.md)
-
-</div>
+[MIT](LICENSE)

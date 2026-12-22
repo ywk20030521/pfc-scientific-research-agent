@@ -7,6 +7,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .layout import resource
+
 
 def _parts(value: str) -> tuple[int, int, int]:
     match = re.match(r"^\s*(\d+)(?:\.(\d+))?(?:\.(\d+))?", str(value))
@@ -57,7 +59,7 @@ def validate_matrix(matrix: dict[str, Any]) -> list[str]:
 
 
 def load_matrix(root: Path) -> dict[str, Any]:
-    data = json.loads((root / "version_matrix.json").read_text(encoding="utf-8"))
+    data = json.loads((resource(root, "version_matrix.json")).read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError("version_matrix.json must contain an object")
     errors = validate_matrix(data)

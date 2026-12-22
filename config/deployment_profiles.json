@@ -16,9 +16,9 @@
         "plugin.json",
         "manifest.yaml",
         "mcp.json",
-        "capabilities.json",
-        "context/fact_sources.json",
-        "workflow/state_machine.json",
+        "config/capabilities.json",
+        "config/context/fact_sources.json",
+        "config/workflow/state_machine.json",
         "scripts/pfc_gateway.py"
       ],
       "forbidden_claims": [

@@ -87,8 +87,9 @@ def install(source_pkg: Path, output: Path, host: str, plugin_root: str) -> dict
         detail = "claude: .claude-plugin/plugin.json + absolute verified hook binding"
 
     elif host == "workbuddy":
-        manifest = load_json(output / "plugin.json")
-        write_json(output / ".workbuddy-plugin" / "plugin.json", manifest)
+        manifest_path = output / ".workbuddy-plugin" / "plugin.json"
+        if not manifest_path.is_file():
+            write_json(manifest_path, load_json(output / "plugin.json"))
         detail = "workbuddy: .workbuddy-plugin/plugin.json + absolute verified hook binding"
 
     elif host == "zcode":

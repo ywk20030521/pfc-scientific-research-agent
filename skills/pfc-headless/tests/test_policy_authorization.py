@@ -19,7 +19,7 @@ class PolicyAuthorizationTests(unittest.TestCase):
         self._old_boundary = os.environ.get("PFC_EXECUTION_BOUNDARY")
         self._old_roots = os.environ.get("PFC_PROJECT_ROOTS")
         os.environ["PFC_EXECUTION_BOUNDARY"] = str(
-            ROOT / "policies" / "execution_boundary.json"
+            ROOT / "config" / "policies" / "execution_boundary.json"
         )
 
     def tearDown(self) -> None:

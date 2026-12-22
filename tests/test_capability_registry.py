@@ -15,7 +15,7 @@ from pfc_plugin.runtime import validate_capability_registry  # noqa: E402
 class CapabilityRegistryTests(unittest.TestCase):
     def setUp(self) -> None:
         self.registry = json.loads(
-            (ROOT / "capabilities.json").read_text(encoding="utf-8")
+            (ROOT / "config" / "capabilities.json").read_text(encoding="utf-8")
         )
         self.re_capability = next(
             item
