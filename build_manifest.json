@@ -3,8 +3,8 @@
   "plugin_id": "pfc.scientific_research",
   "version": "1.5.0",
   "capability_count": 5,
-  "file_count": 594,
-  "sha256": "sha256:b1c56e004fa9919d7172d4b4116994f64a21c4febf38de8c1970c30bfcfe1519",
+  "file_count": 589,
+  "sha256": "sha256:e1f14cad360682ad313fdf5480018948822447919b7581474e5385c5326528e2",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -108,8 +108,8 @@
     },
     {
       "path": "hooks/_host.py",
-      "size_bytes": 16880,
-      "sha256": "26c963f5b756fe51aac386117be5b591ff63f6b87a7f8de0fbc88e38f8210161"
+      "size_bytes": 16848,
+      "sha256": "d06ab2897dec0deefddc1e4cbde8e99673fa5b9304758b4d5f2f1fca2ff0ed35"
     },
     {
       "path": "hooks/adapt_host.py",
@@ -153,8 +153,8 @@
     },
     {
       "path": "hooks/hook_manifest.json",
-      "size_bytes": 1894,
-      "sha256": "73c0c2566f09cf5f68c773b31ef3b6f475ecc74707487ac439c9c0559d6df67e"
+      "size_bytes": 1743,
+      "sha256": "86131edd006203eece87e84c7290e24d771740a2054bb96b8a15691afd1693ff"
     },
     {
       "path": "hooks/hook_preflight.py",
@@ -207,11 +207,6 @@
       "sha256": "acb366b6c07134bfe3d4c45cd70f170e0820b80f1bea0fa39bd42341bf096464"
     },
     {
-      "path": "hooks/variants/opencode.rules.md",
-      "size_bytes": 4706,
-      "sha256": "019c98642be7475a2fa2e7582c7539f3c9e7165b3050119c807a21934ee7c016"
-    },
-    {
       "path": "hooks/variants/trae.rules.md",
       "size_bytes": 4778,
       "sha256": "adc010c0e85e3be72adf0d3a17fe2b795d345d733bc5fd6ed98265e29cff517b"
@@ -252,16 +247,6 @@
       "sha256": "a897199672b0a908c3fc8ff06727ea5b3064a5063e2107cd83540c1c7ae44de2"
     },
     {
-      "path": "host_adapters/opencode/adapter.json",
-      "size_bytes": 2506,
-      "sha256": "ab1b40623476fef0d25ba1782faf645ee1b9ca979194d3c4f846437db98949cb"
-    },
-    {
-      "path": "host_adapters/opencode/plugin/index.js",
-      "size_bytes": 3946,
-      "sha256": "8bc56b97eae6126118bc0e6de555cee0dda79c08032cb43e8280f997e718d8b0"
-    },
-    {
       "path": "host_adapters/trae/adapter.json",
       "size_bytes": 2152,
       "sha256": "e8364ef80aea859ffeca0d615b8bb80a6dbe9b609faac27e020bd3fa6c1dbc28"
@@ -278,13 +263,13 @@
     },
     {
       "path": "install.ps1",
-      "size_bytes": 12971,
-      "sha256": "f0c16a338f8af7c31567332f1d9b855b1ff147c5cc350413e6b90e9e3da631a5"
+      "size_bytes": 12143,
+      "sha256": "602e8ef0574feffdb89e02b6b43e772897c9e033be8c75a3bc1fc9fe5002ffc7"
     },
     {
       "path": "install.sh",
-      "size_bytes": 9776,
-      "sha256": "7b2905dc5d90fb1112639884f875d3c90e38f71739e149c133d4d7e4cdc36235"
+      "size_bytes": 9152,
+      "sha256": "933ddc2d05d97dc441099ddf631f36e7d3b94cc49f7540b19f257805d314f73e"
     },
     {
       "path": "knowledge/README.md",
@@ -298,8 +283,8 @@
     },
     {
       "path": "manifest.yaml",
-      "size_bytes": 1388,
-      "sha256": "2ec3fbdc641362149f0e39e85d550977f6769beabd94930e26efe00772eb513e"
+      "size_bytes": 1375,
+      "sha256": "ec473a78129aa8aa59598d4fd81bc321be91318da778360cc2bce4f75e115534"
     },
     {
       "path": "mcp.json",
@@ -388,8 +373,8 @@
     },
     {
       "path": "scripts/host_official_install.py",
-      "size_bytes": 8286,
-      "sha256": "0b05e8a4e349634344e453693dbd5a28027b4ec45bbc802f0400223d2e6c7786"
+      "size_bytes": 6857,
+      "sha256": "d4f472fcf8ccb8f63a39827d258c413eb74bfea22ad8fa95f51119c7be025647"
     },
     {
       "path": "scripts/host_panel_probe.py",
@@ -407,11 +392,6 @@
       "sha256": "25ac29c7bcc20ff0194f3397838e5235ec665990c2f87c4083166878e3974433"
     },
     {
-      "path": "scripts/materialize_opencode.py",
-      "size_bytes": 3358,
-      "sha256": "174a3aa4c3230d38a70fb498bc4863bf9733edcf70f6b1bfb4bdafba3eef7425"
-    },
-    {
       "path": "scripts/mcp_config.py",
       "size_bytes": 3279,
       "sha256": "e72ee396daff31dce80512d59cce0e7ede6b17a3a4f375f5a3c3c295e9bc2464"
@@ -420,11 +400,6 @@
       "path": "scripts/mcp_host_smoke.py",
       "size_bytes": 6189,
       "sha256": "cfca36f1e5d04fda866334da9e09fe50f3c0eb0a09951fbc7a16593cddbc4be7"
-    },
-    {
-      "path": "scripts/opencode_config.py",
-      "size_bytes": 6244,
-      "sha256": "a893a30550bafe7b5614c03180299d633f31ee601f8a4f306fa291abfb4e539b"
     },
     {
       "path": "scripts/pfc_gateway.py",
@@ -453,8 +428,8 @@
     },
     {
       "path": "scripts/pfc_plugin/discovery.py",
-      "size_bytes": 13220,
-      "sha256": "982259ae26f5cc64e1e9683397919fd227186e441eb1669eb0f6a583a26ea4b7"
+      "size_bytes": 13192,
+      "sha256": "1ec249b0380151ffe53bc2b29f7af7c1efea093846385c6d34603ad92e996c82"
     },
     {
       "path": "scripts/pfc_plugin/execution_guard.py",
@@ -2963,8 +2938,8 @@
     },
     {
       "path": "version_matrix.json",
-      "size_bytes": 1607,
-      "sha256": "0623e570581e44e2cc007f0c19f82276bf9f9942cdc808c95cb0bf5a433782ad"
+      "size_bytes": 1557,
+      "sha256": "c5339b01e81004f56ec7e5f5751daa86d9919add8906036d55a199f1356f5387"
     },
     {
       "path": "workflow/research_workflow.yaml",

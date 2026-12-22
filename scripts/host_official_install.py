@@ -17,14 +17,11 @@ Official targets per host
                (Cursor runs project hooks from the project root; CURSOR_PROJECT_DIR)
   gemini     : project .gemini/settings.json (native lifecycle events), hook
                scripts in .gemini/hooks/, commands use $GEMINI_PROJECT_DIR
-  opencode   : project .opencode/ layout — self-contained runtime in
-               .opencode/pfc/, a zero-dependency V2 plugin in
-               .opencode/plugins/pfc-opencode/, and native opencode.json
   kimi/trae/deepseek-harness : project AGENTS.md rules layer (soft gate)
 
-Portability rule: project-scoped hosts (cursor/gemini/opencode/rules) copy the
-plugin's hooks + skills into the project so the install tree is self-contained.
-Commands never reference the source clone.
+Portability rule: project-scoped hosts (cursor/gemini/rules) copy the plugin's
+hooks + skills into the project so the install tree is self-contained. Commands
+never reference the source clone.
 """
 from __future__ import annotations
 
@@ -36,11 +33,9 @@ from pathlib import Path
 
 HOSTS = (
     "codex", "claude", "cursor", "gemini", "zcode", "workbuddy",
-    "opencode", "kimi", "trae", "deepseek-harness",
+    "kimi", "trae", "deepseek-harness",
 )
-PROJECT_SCOPED = {
-    "cursor", "gemini", "opencode", "kimi", "trae", "deepseek-harness",
-}
+PROJECT_SCOPED = {"cursor", "gemini", "kimi", "trae", "deepseek-harness"}
 
 def load_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -80,7 +75,6 @@ def install(source_pkg: Path, output: Path, host: str, plugin_root: str) -> dict
     import hook_config  # type: ignore  # noqa: PLC0415
     import hook_preflight  # type: ignore  # noqa: PLC0415
     import mcp_config  # type: ignore  # noqa: PLC0415
-    import opencode_config  # type: ignore  # noqa: PLC0415
 
     hook_binding: dict[str, str] | None = None
 
@@ -123,22 +117,6 @@ def install(source_pkg: Path, output: Path, host: str, plugin_root: str) -> dict
         hook_binding = hook_config.materialize(gemini_root, host)
         detail = "gemini: .gemini/settings.json + absolute verified hook binding"
 
-    elif host == "opencode":
-        opencode_root = output / ".opencode"
-        pfc_root = opencode_root / "pfc"
-        shutil.copytree(source_pkg, pfc_root, dirs_exist_ok=True)
-        shutil.copytree(
-            source_pkg / "host_adapters" / "opencode" / "plugin",
-            opencode_root / "plugins" / "pfc-opencode",
-            dirs_exist_ok=True,
-        )
-        shutil.copyfile(
-            source_pkg / "hooks" / "variants" / "opencode.rules.md",
-            pfc_root / "AGENTS.md",
-        )
-        hook_binding = hook_config.materialize(pfc_root, host)
-        detail = "opencode: .opencode/pfc runtime + plugin + native opencode.json"
-
     else:  # kimi / trae / deepseek-harness — rules layer
         variant_dir = source_pkg / "hooks" / "variants"
         shutil.copyfile(variant_dir / ("%s.rules.md" % host), output / "AGENTS.md")
@@ -153,19 +131,7 @@ def install(source_pkg: Path, output: Path, host: str, plugin_root: str) -> dict
         preflight = hook_preflight.preflight(preflight_root, host)
         if preflight.get("status") != "PASS":
             raise SystemExit("Hook preflight failed for %s: %s" % (host, preflight))
-
-    config_path: Path | None = None
-    if host == "opencode":
-        opencode_root = output / ".opencode"
-        pfc_root = opencode_root / "pfc"
-        mcp_path = mcp_config.materialize(pfc_root, sys.executable)
-        config_path = opencode_config.materialize(
-            opencode_root,
-            plugin_root=pfc_root,
-            python_executable=sys.executable,
-        )
-    else:
-        mcp_path = mcp_config.materialize(output, sys.executable)
+    mcp_path = mcp_config.materialize(output, sys.executable)
 
     return {
         "status": "PASS",
@@ -175,7 +141,6 @@ def install(source_pkg: Path, output: Path, host: str, plugin_root: str) -> dict
         "detail": detail,
         "hook_binding": hook_binding,
         "mcp_config": str(mcp_path),
-        "host_config": str(config_path) if config_path else None,
         "preflight": preflight,
     }
 

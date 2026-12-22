@@ -1,7 +1,7 @@
 param(
   [Alias("Host")]
   [Parameter(Mandatory=$true)]
-  [ValidateSet("codex","claude","cursor","gemini","zcode","workbuddy","opencode","kimi","trae","deepseek-harness")]
+  [ValidateSet("codex","claude","cursor","gemini","zcode","workbuddy","kimi","trae","deepseek-harness")]
   [string]$TargetHost,
   [string]$ProjectDir = (Get-Location).Path,
   [string]$WorkbuddyConfigDir = (Join-Path $HOME ".workbuddy"),
@@ -173,20 +173,6 @@ switch ($TargetHost) {
     Write-Output "  Verified hook binding -> $($finalize.layout_root)"
     $hookLayoutRoot = $finalize.layout_root
     $hookHost = "claude"
-  }
-  "opencode" {
-    $opencodeRoot = Join-Path $ProjectDir ".opencode"
-    New-Item -ItemType Directory -Path $opencodeRoot -Force | Out-Null
-    Copy-SafeItem -Source (Join-Path $stageRoot ".opencode\pfc") `
-      -Destination (Join-Path $opencodeRoot "pfc") -Recurse
-    Copy-SafeItem -Source (Join-Path $stageRoot ".opencode\plugins\pfc-opencode") `
-      -Destination (Join-Path $opencodeRoot "plugins\pfc-opencode") -Recurse
-    Write-Output "  runtime -> $opencodeRoot\pfc; plugin -> $opencodeRoot\plugins\pfc-opencode"
-    & $pythonPath (Join-Path $pluginRoot "scripts\materialize_opencode.py") `
-      --layout-root $opencodeRoot --python $pythonPath | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "OpenCode binding failed." }
-    $hookLayoutRoot = Join-Path $opencodeRoot "pfc"
-    $hookHost = "opencode"
   }
   { $_ -in @("cursor","gemini","kimi","trae","deepseek-harness") } {
     switch ($TargetHost) {

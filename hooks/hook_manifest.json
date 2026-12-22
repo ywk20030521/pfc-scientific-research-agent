@@ -48,11 +48,6 @@
       "config": "hooks/hooks.json",
       "events": ["SessionStart", "Stop", "UserPromptSubmit"]
     },
-    "opencode": {
-      "schema": "nested",
-      "config": "hooks/opencode.json",
-      "events": ["SessionStart", "Stop", "UserPromptSubmit"]
-    },
     "cursor": {
       "schema": "cursor",
       "config": "hooks.json",
