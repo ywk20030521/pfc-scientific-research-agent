@@ -4,7 +4,7 @@
   "version": "1.5.0",
   "capability_count": 5,
   "file_count": 560,
-  "sha256": "sha256:e133fcee4f85195f271b609ed3a0350f8bf397722a23f0f4e92a031b628a3ee0",
+  "sha256": "sha256:456b71b5854026bbbc7ae6ccac673261a61e7cbacb34afce5e4603e67e7455fc",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -2583,8 +2583,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/charts/static_render.py",
-      "size_bytes": 19802,
-      "sha256": "27fa48209b186332bfabb430541fa046b4e2e9ec9ad2dd1ddfa998601f284070"
+      "size_bytes": 28795,
+      "sha256": "939d5d26b2dc0c59ec45393c7d3b2e2165f5e614040e29140e39fd2a3a568ae2"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/cleanup_delivery.py",
@@ -2598,8 +2598,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/finalize_acceptance.py",
-      "size_bytes": 11170,
-      "sha256": "9fbdaa585098527605a0cf84bafc6235df67d1d7230290a1e9d3e09dbe3d62f4"
+      "size_bytes": 14304,
+      "sha256": "2ec9250e5fa04ca903c9f4fa2fccf9e42f1e04e7142c095ff3bf33f3c62c3f33"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/maintenance/__init__.py",
