@@ -35,6 +35,21 @@
         "itasca_list_tasks",
         "itasca_query_doc"
       ]
+    },
+    {
+      "upstream_package": "itasca-mcp",
+      "version": "0.11.10",
+      "schema_fingerprint": "sha256:cec1189295b4297ccb4b8dfb60a49c95996c011cb4f82632a6bbb27efee86958",
+      "tool_count": 7,
+      "tools": [
+        "itasca_browse_doc",
+        "itasca_check_task_status",
+        "itasca_execute_code",
+        "itasca_execute_task",
+        "itasca_interrupt_task",
+        "itasca_list_tasks",
+        "itasca_query_doc"
+      ]
     }
   ]
 }

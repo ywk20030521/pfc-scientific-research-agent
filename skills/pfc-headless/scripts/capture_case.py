@@ -341,6 +341,17 @@ def adjust_platens_to_ball_extents(config: dict[str, Any]) -> dict[str, Any]:
     if top <= bottom:
         raise RuntimeError("MODEL_BUILD_PLATEN_INVALID: non-positive specimen length")
 
+    loading = config.get("build_loading") or {}
+    rest = {}
+    if (config.get("build_adjust_walls") and axis == "z"
+            and loading.get("duration_s") and loading.get("target_strain")):
+        # An initial impact must not be counted as a compression measurement.
+        speed = float(loading["target_strain"]) * (top - bottom) / float(loading["duration_s"])
+        peak = float(abs(itasca.ballarray.vel()).max())
+        rest = {"max_abs_velocity_m_s": peak, "loading_speed_m_s": speed}
+        if not math.isfinite(peak) or peak > speed:
+            raise RuntimeError(f"MODEL_BUILD_UNSETTLED: particle speed {peak} exceeds loading speed {speed}")
+
     for name, target in (("bottom", bottom), ("top", top)):
         wall = itasca.wall.find(name)
         if wall is None:
@@ -350,7 +361,6 @@ def adjust_platens_to_ball_extents(config: dict[str, Any]) -> dict[str, Any]:
         position[k] = target
         wall.set_pos(position if len(original) >= 3 else position[:2])
 
-    loading = config.get("build_loading") or {}
     strain = loading.get("target_strain")
     duration = loading.get("duration_s")
     velocity = None
@@ -365,6 +375,7 @@ def adjust_platens_to_ball_extents(config: dict[str, Any]) -> dict[str, Any]:
         "bottom_position": bottom,
         "top_position": top,
         "actual_length_m": top - bottom,
+        "preload_check": rest,
         "loading_velocity_m_s": velocity,
     }
     if axis == "z":
@@ -840,6 +851,9 @@ fish define _pfc_gate_comp(v, axis)
 end
 
 fish define _pfc_physics_gate
+  global _pfc_gate_top_id
+  global _pfc_gate_bottom_id
+  global _pfc_gate_axis
   local wt = wall.find(_pfc_gate_top_id)
   local wb = wall.find(_pfc_gate_bottom_id)
   local ft = wall.force.contact(wt)
@@ -861,8 +875,8 @@ fish define _pfc_physics_gate
     endif
   endloop
   local maxpen = 0.0
-  loop foreach local c contact.list
-    local gap = contact.gap(c)
+  loop foreach local c2 contact.list
+    local gap = contact.gap(c2)
     if -gap > maxpen
       maxpen = -gap
     endif
@@ -874,6 +888,16 @@ fish define _pfc_physics_gate
       rmin = radius
     endif
   endloop
+  local bf_total = 0
+  local bf_bonded = 0
+  loop foreach local cb contact.list('ball-facet')
+    bf_total = bf_total + 1
+    if contact.isbonded(cb)
+      bf_bonded = bf_bonded + 1
+    endif
+  endloop
+  global _pfc_gate_ball_facet = bf_total
+  global _pfc_gate_boundary_bonded = bf_bonded
   global _pfc_gate_bonded = bonded
   global _pfc_gate_zero_stiffness = zerok
   global _pfc_gate_max_penetration = maxpen
@@ -917,6 +941,8 @@ def check_physics_gate(
     top_force = float(itasca.fish.get("_pfc_gate_top_force"))
     bottom_force = float(itasca.fish.get("_pfc_gate_bottom_force"))
     bonded = int(itasca.fish.get("_pfc_gate_bonded"))
+    ball_facet_contacts = int(itasca.fish.get("_pfc_gate_ball_facet"))
+    boundary_bonded = int(itasca.fish.get("_pfc_gate_boundary_bonded"))
     zero_stiffness = int(itasca.fish.get("_pfc_gate_zero_stiffness"))
     max_penetration = float(itasca.fish.get("_pfc_gate_max_penetration"))
     min_radius = float(itasca.fish.get("_pfc_gate_min_radius"))
@@ -947,6 +973,8 @@ def check_physics_gate(
         "initial_axial_stress_pa": stress,
         "force_imbalance_ratio": imbalance,
         "bonded_contacts": bonded,
+        "ball_facet_contacts": ball_facet_contacts,
+        "boundary_bonded_contacts": boundary_bonded,
         "zero_stiffness_bonds": zero_stiffness,
         "max_penetration_m": max_penetration,
         "min_ball_radius_m": None if min_radius >= 1.0e29 else min_radius,
@@ -978,8 +1006,20 @@ def check_physics_gate(
             "BOND_STIFFNESS_ZERO: %d bonded contact(s) have pb_kn <= 0"
             % zero_stiffness
         )
-    if bond_model_requested(config) and bonded == 0:
+    if _bond_model_requested(config) and bonded == 0:
         errors.append("BOND_MODEL_WITHOUT_BONDED_CONTACTS")
+    min_boundary_bonded = int(settings.get("min_boundary_bonded_contacts", 0) or 0)
+    if boundary_bonded < min_boundary_bonded:
+        errors.append(
+            "BOUNDARY_BONDED_CONTACTS_BELOW_MIN: %d < %d (platen-to-specimen bonded contacts required for load transfer)"
+            % (boundary_bonded, min_boundary_bonded)
+        )
+    min_ball_facet = int(settings.get("min_ball_facet_contacts", 0) or 0)
+    if ball_facet_contacts < min_ball_facet:
+        errors.append(
+            "BALL_FACET_CONTACTS_BELOW_MIN: %d < %d (platen-to-specimen contacts missing before loading)"
+            % (ball_facet_contacts, min_ball_facet)
+        )
     if errors:
         metrics["status"] = "FAIL"
         metrics["errors"] = errors
@@ -1192,8 +1232,7 @@ def solve_segmented(
     status or interrupt request until it returns.  This function splits the
     two forms that can be split without changing their meaning:
 
-    - ``model solve time T`` -> repeated ``model solve cycles N`` until T
-      seconds have accumulated during this solve;
+    - ``model solve time T`` -> cap each segment by remaining time and cycles;
     - ``model solve cycles N`` -> repeated ``model solve cycles n`` until N
       cycles have been taken.
 
@@ -1278,8 +1317,9 @@ def solve_segmented(
                     "Check timestep/parameter scaling."
                 )
             before = int(itasca.cycle())
+            remaining = target - float(itasca.mech_age())
             run_command(
-                f"model solve cycles {max_cycles}",
+                f"model solve time {remaining:.17g} cycles {max_cycles}",
                 label="solve_segment",
             )
             advanced = int(itasca.cycle()) - before
@@ -1301,6 +1341,8 @@ def solve_segmented(
                     max_cycles=max_cycles,
                     max_segments=max_segments,
                 )
+        result["actual_time"] = float(itasca.mech_age()) - initial
+        result["time_error"] = result["actual_time"] - target_time
     else:
         result["mode"] = "cycles"
         requested_cycles = int(cycles_match.group(1))

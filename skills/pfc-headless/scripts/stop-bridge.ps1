@@ -5,6 +5,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$WorkDir,
+    [Parameter(Mandatory = $true)][string]$AuthorizationCredential,
     [ValidateSet(2, 3)][int]$Dimension = 2,
     [ValidateRange(1024, 65535)][int]$Port = 9001,
     [string]$SaveName,
@@ -25,6 +26,7 @@ if (-not (Test-Path -LiteralPath $python)) {
 $arguments = @(
     (Join-Path $PSScriptRoot 'console_cli.py'),
     'stop',
+    '--authorization-credential', $AuthorizationCredential,
     '--workdir', $WorkDir,
     '--dimension', "$Dimension",
     '--port', "$Port",

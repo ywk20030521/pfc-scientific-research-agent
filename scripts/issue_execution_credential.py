@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 from datetime import datetime, timezone
@@ -13,13 +12,22 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 
-from pfc_plugin.runtime import WorkflowStore, file_sha256, read_json  # noqa: E402
-from pfc_plugin.execution_guard import OPERATION_ALIASES  # noqa: E402
+from pfc_plugin.runtime import (  # noqa: E402
+    WorkflowStore,
+    canonical_hash,
+    file_sha256,
+    read_json,
+)
+from pfc_plugin.execution_guard import (  # noqa: E402
+    OPERATION_ALIASES,
+    STOP_WORKFLOW_STATES,
+)
 from pfc_plugin.workflow_integrity import sign_record, verify_record  # noqa: E402
 
 
-def _sha256(path: Path) -> str:
-    return file_sha256(path)
+# Private aliases kept for callers/tests that imported the old helpers.
+_sha256 = file_sha256
+_canonical_hash = canonical_hash
 
 
 def _project_file(project_path: Path, reference: Any) -> Path:
@@ -40,17 +48,6 @@ def _same_path(left: Any, right: Any) -> bool:
         return left_path == right_path
     except OSError:
         return False
-
-
-def _canonical_hash(value: Any) -> str:
-    raw = json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    ).encode("utf-8")
-    return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
 def _request_hash(
@@ -142,10 +139,14 @@ def issue(
         experiment_id=str(auth.get("experiment_id") or ""),
     )
     workflow_record = workflow.load()
-    if workflow_record.get("state") != "SIMULATION_READY":
+    workflow_state = str(workflow_record.get("state") or "")
+    if operation in OPERATION_ALIASES["instance.stop"]:
+        allowed_states = STOP_WORKFLOW_STATES
+    else:
+        allowed_states = frozenset({"SIMULATION_READY"})
+    if workflow_state not in allowed_states:
         raise ValueError(
-            "EXECUTION_WORKFLOW_STAGE_INVALID:%s"
-            % workflow_record.get("state")
+            "EXECUTION_WORKFLOW_STAGE_INVALID:%s" % workflow_state
         )
     if str(workflow_record.get("project_id") or "") != str(auth.get("project_id") or ""):
         raise ValueError(

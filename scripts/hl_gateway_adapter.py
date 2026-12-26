@@ -20,15 +20,32 @@ ROOT = Path(__file__).resolve().parents[1]
 HEADLESS_SCRIPTS = ROOT / "skills" / "pfc-headless" / "scripts"
 sys.path.insert(0, str(HEADLESS_SCRIPTS))
 
-from pfc_headless.common import read_json  # noqa: E402
+from pfc_headless.common import HeadlessError, read_json  # noqa: E402
 from pfc_headless.mcp_evidence import EVIDENCE_SCHEMA_VERSION  # noqa: E402
 from pfc_headless.execution_authorization import execution_dispatch  # noqa: E402
 from pfc_headless.model_build import compile_spec  # noqa: E402
+from pfc_headless.script_compiler.compiler import is_program_spec  # noqa: E402
+from pfc_headless.script_compiler.planner import (  # noqa: E402
+    build_execution_plan,
+    command_patch_sha256,
+    compile_to_plan,
+    is_execution_plan,
+    load_execution_plan,
+    plan_from_compiled,
+)
+from pfc_headless.runtime_monitor import (  # noqa: E402
+    probe_and_classify_live,
+)
+from pfc_headless.runtime.bridge_http_client import (  # noqa: E402
+    bridge_client_for_instance,
+    call_execution_tool_with_fallback,
+)
 from pfc_headless.policy_authorization import policy_dispatch  # noqa: E402
 from pfc_headless.project import Project  # noqa: E402
 from pfc_headless.runtime.itasca_mcp_execution import (  # noqa: E402
     ItascaMCPClient,
     MCPStdioTransport,
+    default_server_command,
     unwrap_upstream_reply,
 )
 from pfc_headless.runtime.runtime_connection_manager import (  # noqa: E402
@@ -76,18 +93,73 @@ def _mcp_call(
 ) -> dict[str, Any]:
     if not str(instance_id or "").strip():
         raise RuntimeError(f"Run has no instance_id; cannot route {tool} to a Bridge")
-    command = command_for_instance(project, instance_id)
+    # Readiness can populate uv's cache. Keep index access out of submission.
+    command = command_for_instance(
+        project, instance_id, command=default_server_command(offline=tool == "itasca_execute_task")
+    )
     client = ItascaMCPClient(MCPStdioTransport(command=command))
     try:
         client.initialize()
         client.validate_contract()
-        reply = client.transport.request(request_id, "tools/call", {
-            "name": tool,
-            "arguments": arguments,
-        })
+        try:
+            reply = client.transport.request(request_id, "tools/call", {
+                "name": tool,
+                "arguments": arguments,
+            })
+        except (OSError, RuntimeError) as exc:
+            # The request may have reached the engine before the stream closed.
+            raise ConnectionError(str(exc)) from exc
         return unwrap_upstream_reply(reply, tool=tool)
     finally:
         client.close()
+
+
+class _McpSession:
+    """Lazily opened, single MCP stdio client shared within one adapter command.
+
+    Only spawns `uvx itasca-mcp` when bridge HTTP was unavailable or unsuitable;
+    multiple calls inside one command share the same stdio handshake.
+    """
+
+    def __init__(self, project: Path, instance_id: str) -> None:
+        self.project = project
+        self.instance_id = instance_id
+        self._client: ItascaMCPClient | None = None
+        self._next_id = 500
+
+    def __enter__(self) -> "_McpSession":
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._client is not None:
+            try:
+                self._client.close()
+            except Exception:
+                try:
+                    self._client.transport.close()
+                except Exception:
+                    pass
+            self._client = None
+
+    def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        if self._client is None:
+            command = command_for_instance(
+                self.project,
+                self.instance_id,
+                command=default_server_command(offline=False),
+            )
+            client = ItascaMCPClient(MCPStdioTransport(command=command))
+            client.initialize()
+            client.validate_contract()
+            self._client = client
+        self._next_id += 1
+        reply = self._client.transport.request(
+            self._next_id, "tools/call", {"name": tool, "arguments": arguments}
+        )
+        return unwrap_upstream_reply(reply, tool=tool)
 
 
 def _operation_args(
@@ -141,10 +213,72 @@ def prepare_run(args: argparse.Namespace) -> dict[str, Any]:
     if not isinstance(parameters, dict):
         raise ValueError("--parameters must be a JSON object")
     build_spec = None
-    if getattr(args, "build_spec", None):
-        build_spec = json.loads(args.build_spec)
+    build_file_arg = getattr(args, "build_spec_file", None)
+    if build_file_arg:
+        build_spec = json.loads(Path(build_file_arg).read_text(encoding="utf-8"))
         if not isinstance(build_spec, dict):
-            raise ValueError("--build-spec must be a JSON object")
+            raise ValueError("--build-spec-file must contain a JSON object")
+    elif getattr(args, "build_spec", None):
+        raw_spec = str(args.build_spec)
+        candidate_path = Path(raw_spec)
+        # Accept a path to a JSON file as well as inline JSON. File paths bypass
+        # the Windows ~32,767 character command-line limit for ExecutionPlan.
+        if raw_spec.lstrip()[:1] != "{" and candidate_path.is_file():
+            build_spec = json.loads(candidate_path.read_text(encoding="utf-8"))
+        else:
+            build_spec = json.loads(raw_spec)
+        if not isinstance(build_spec, dict):
+            raise ValueError("--build-spec must be a JSON object or path to a JSON file")
+
+    # Compile ONCE and check approval consistency BEFORE execution_dispatch.
+    # execution_dispatch consumes the one-time nonce; doing validation before it
+    # guarantees that a mismatched or invalid build_spec never burns a permit.
+    build_arg = build_spec
+    if build_spec is not None:
+        if is_execution_plan(build_spec):
+            plan = load_execution_plan(build_spec)
+        elif isinstance(build_spec.get("execution_plan"), dict) and is_execution_plan(
+            build_spec["execution_plan"]
+        ):
+            # Output of `compile` returned inline: unwrap and verify its plan_hash.
+            plan = load_execution_plan(build_spec["execution_plan"])
+        elif is_program_spec(build_spec):
+            # Raw program_spec is transcribed ONCE into a bound ExecutionPlan.
+            plan = build_execution_plan(
+                build_spec,
+                strict_parameters=bool(
+                    build_spec.get("strict_parameters", False)
+                    or parameters.get("strict_parameters", False)
+                ),
+            )
+        else:
+            compiled_once = compile_spec(build_spec)
+            plan = plan_from_compiled(
+                build_spec if isinstance(build_spec, dict) else None,
+                compiled_once,
+            )
+        build_arg = plan
+        compiled_plan = plan["compiled"]
+
+        allow_freeform = bool(parameters.get("allow_freeform_model", False))
+        model_manifest_arg = getattr(args, "model_manifest", None)
+        model_path = (
+            Path(model_manifest_arg).expanduser().resolve()
+            if model_manifest_arg
+            else (project_path / "artifacts" / "P3" / "model.json")
+        )
+        if model_path.is_file() and not allow_freeform:
+            approved_model = json.loads(model_path.read_text(encoding="utf-8"))
+            expected_cmd_sha = command_patch_sha256(approved_model.get("config_patch") or {})
+            actual_cmd_sha = command_patch_sha256(compiled_plan.get("config_patch") or {})
+            if expected_cmd_sha and actual_cmd_sha != expected_cmd_sha:
+                raise HeadlessError(
+                    "BUILD_SPEC_MODEL_MISMATCH: build_spec commands_sha256 (%s) does not "
+                    "match approved model manifest %s (%s). Recompile model.json from the "
+                    "same approved specification or pass the matching build_spec."
+                    % (actual_cmd_sha, model_path, expected_cmd_sha)
+                )
+
     operation = _operation_args(
         domain="run",
         command="prepare",
@@ -160,8 +294,9 @@ def prepare_run(args: argparse.Namespace) -> dict[str, Any]:
             run_id=args.run_id,
             parameters=parameters,
             instance_id=args.instance_id,
-            build_spec=build_spec,
+            build_spec=build_arg,
             allow_freeform_model=bool(parameters.get("allow_freeform_model", False)),
+            require_plan=bool(getattr(args, "require_plan", False)),
         )
 
     return execution_dispatch(args, execute)
@@ -228,7 +363,7 @@ def execute_run(args: argparse.Namespace) -> dict[str, Any]:
         )
         task_id = _find_key(reply, {"task_id", "taskId"})
         if not task_id:
-            raise RuntimeError("itasca_execute_task response has no task_id")
+            raise ConnectionError("itasca_execute_task response has no task_id")
         evidence = _evidence(
             tool="itasca_execute_task",
             run=run,
@@ -270,29 +405,61 @@ def run_status(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     def execute() -> dict[str, Any]:
+        instance_id = str(run.get("instance_id") or "")
+        try:
+            bridge = bridge_client_for_instance(project, instance_id, timeout_s=20.0)
+        except Exception:
+            bridge = None
         request = {"task_id": task_id}
-        reply = _mcp_call(
-            "itasca_check_task_status",
-            request,
-            request_id=201,
-            project=project_path,
-            instance_id=str(run.get("instance_id") or ""),
-        )
-        evidence = _evidence(
-            tool="itasca_check_task_status",
-            run=run,
-            request=request,
-            response=reply,
-            task_id=task_id,
-        )
-        evidence_path = project.run_root(args.run_id) / "metadata" / "gateway_task_status.json"
-        evidence_path.write_text(
-            json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        recorded = record_status(project, args.run_id, evidence_path=evidence_path)
-        return {"status": "PASS", **recorded}
+        with _McpSession(project_path, instance_id) as mcp:
+            reply, transport_used = call_execution_tool_with_fallback(
+                "itasca_check_task_status",
+                request,
+                bridge_client=bridge,
+                mcp_caller=mcp.call,
+                prefer_bridge=True,
+            )
+            evidence = _evidence(
+                tool="itasca_check_task_status",
+                run=run,
+                request=request,
+                response=reply,
+                task_id=task_id,
+            )
+            evidence["transport"] = transport_used
+            evidence_path = project.run_root(args.run_id) / "metadata" / "gateway_task_status.json"
+            evidence_path.write_text(
+                json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            recorded = record_status(project, args.run_id, evidence_path=evidence_path)
+            result: dict[str, Any] = {"status": "PASS", **recorded}
+            result["status_transport"] = transport_used
+            if getattr(args, "live_probe", False):
+                # Optional read-only live state probe + L0-L3 classification owned by HL.
+                # Never brakes automatically; braking stays a separate authorized call.
+                thresholds: dict[str, float] | None = None
+                raw_th = getattr(args, "probe_thresholds", None)
+                if raw_th:
+                    thresholds = json.loads(raw_th) if isinstance(raw_th, str) else dict(raw_th)
+                task_status = str((result.get("run") or {}).get("task_status") or "")
+                probe_info = probe_and_classify_live(
+                    project,
+                    args.run_id,
+                    task_status=task_status,
+                    remote_status=str(result.get("remote_status") or ""),
+                    instance_id=instance_id,
+                    thresholds=thresholds,
+                    bridge_client=bridge,
+                    mcp_caller=mcp.call,
+                )
+                result["live_probe"] = {
+                    k: v for k, v in probe_info.items() if k != "classification"
+                }
+                if probe_info.get("classification") is not None:
+                    result["runtime_classification"] = probe_info["classification"]
+        return result
 
     return policy_dispatch(operation, execute)
 
@@ -329,25 +496,39 @@ def interrupt(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def compile_model(args: argparse.Namespace) -> dict[str, Any]:
-    """Compile a ModelBuildSpec without executing or preparing a Run."""
+    """Compile a build spec once into an ExecutionPlan (also exposed under compiled keys)."""
     if args.spec_file:
         spec = json.loads(Path(args.spec_file).read_text(encoding="utf-8"))
     else:
         spec = json.loads(args.spec or "{}")
     if not isinstance(spec, dict):
         raise ValueError("--spec must be a JSON object")
-    compiled = compile_spec(spec)
+    strict_manual = bool(getattr(args, "strict_manual", False))
+    strict_parameters = bool(getattr(args, "strict_parameters", False))
+    plan = compile_to_plan(
+        spec,
+        strict_manual=strict_manual,
+        strict_parameters=strict_parameters,
+    )
+    # Keep top-level config_patch/manifest/bundle for existing callers, and expose the
+    # immutable, plan_hash-bound ExecutionPlan for hl_prepare_run(build_spec=...).
+    result: dict[str, Any] = {
+        **plan["compiled"],
+        "execution_plan": plan,
+        "plan_hash": plan["plan_hash"],
+    }
     if args.output:
         output = Path(args.output).resolve()
         output.parent.mkdir(parents=True, exist_ok=True)
+        payload = {**result, "output": str(output)}
         output.write_text(
-            json.dumps(compiled, ensure_ascii=False, indent=2, allow_nan=False)
+            json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False)
             + "\n",
             encoding="utf-8",
             newline="\n",
         )
-        compiled["output"] = str(output)
-    return compiled
+        result["output"] = str(output)
+    return result
 
 
 def main() -> int:
@@ -361,11 +542,22 @@ def main() -> int:
     prepare.add_argument("--instance-id", required=True)
     prepare.add_argument("--parameters", default="{}")
     prepare.add_argument("--build-spec")
+    prepare.add_argument("--build-spec-file")
+    prepare.add_argument("--model-manifest")
+    prepare.add_argument(
+        "--require-plan",
+        nargs="?",
+        const=True,
+        default=False,
+        type=lambda v: v if isinstance(v, bool) else str(v).strip().lower() in ("1", "true", "yes", "on"),
+    )
     prepare.add_argument("--authorization-credential", required=True)
 
     compile_parser = commands.add_parser("compile")
     compile_parser.add_argument("--spec")
     compile_parser.add_argument("--spec-file")
+    compile_parser.add_argument("--strict-manual", action="store_true")
+    compile_parser.add_argument("--strict-parameters", action="store_true")
     compile_parser.add_argument("--output")
 
     execute = commands.add_parser("execute")
@@ -376,6 +568,8 @@ def main() -> int:
     status = commands.add_parser("status")
     status.add_argument("--project", required=True)
     status.add_argument("--run-id", required=True)
+    status.add_argument("--live-probe", action="store_true")
+    status.add_argument("--probe-thresholds")
 
     done = commands.add_parser("finalize")
     done.add_argument("--project", required=True)
@@ -400,11 +594,17 @@ def main() -> int:
     try:
         result = handlers[args.command](args)
     except Exception as exc:  # noqa: BLE001 - CLI must return a machine-readable failure
-        _json({
+        payload: dict[str, Any] = {
             "status": "FAIL",
             "error_type": type(exc).__name__,
             "error": str(exc),
-        })
+        }
+        # compile and prepare never submit tasks to an external PFC solver:
+        # every failure here is deterministic with zero external side effects.
+        if args.command in ("compile", "prepare"):
+            payload["side_effects"] = "NONE"
+            payload["outcome_unknown"] = False
+        _json(payload)
         return 1
     _json(result)
     return 0

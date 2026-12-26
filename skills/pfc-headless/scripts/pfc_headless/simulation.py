@@ -23,6 +23,13 @@ from .model_build import (
     apply_compiled_build,
     compile_spec,
 )
+from .script_compiler.planner import (
+    is_execution_plan,
+    load_execution_plan,
+    plan_from_compiled,
+)
+from .script_compiler.compiler import is_program_spec
+from .script_compiler.spec import ProgramCompileError
 from .preflight import preflight_config
 from .mcp_evidence import (
     EXECUTION_TOOLS,
@@ -116,6 +123,61 @@ def _build_dimension_mismatch(
     return None
 
 
+def resolve_compiled_build(
+    build_spec: dict[str, Any] | str | Path,
+    *,
+    require_plan: bool = False,
+) -> dict[str, Any]:
+    """Resolve build_spec to one verified compiled artifact.
+
+    Returns {"compiled": ..., "plan": ..., "plan_hash": str | None}. An approved
+    ExecutionPlan is never recompiled; a raw program specification is compiled
+    ONCE via compile_spec + plan_from_compiled so plan_hash binds the prepared Run.
+    Legacy recipe dictionaries keep compile_spec behaviour when require_plan is False.
+    """
+    if is_execution_plan(build_spec):
+        plan = load_execution_plan(build_spec)
+        return {"compiled": plan["compiled"], "plan": plan, "plan_hash": plan["plan_hash"]}
+    if isinstance(build_spec, dict) and is_execution_plan(build_spec.get("execution_plan")):
+        plan = load_execution_plan(build_spec["execution_plan"])
+        return {"compiled": plan["compiled"], "plan": plan, "plan_hash": plan["plan_hash"]}
+    if isinstance(build_spec, (str, Path)):
+        path = Path(build_spec).expanduser()
+        if path.is_file():
+            try:
+                doc = read_json(path)
+            except Exception as exc:
+                raise ProgramCompileError("HL_PLAN_INVALID", f"cannot read build_spec file: {exc}") from exc
+            if is_execution_plan(doc):
+                plan = load_execution_plan(doc)
+                return {"compiled": plan["compiled"], "plan": plan, "plan_hash": plan["plan_hash"]}
+            if isinstance(doc, dict) and is_execution_plan(doc.get("execution_plan")):
+                plan = load_execution_plan(doc["execution_plan"])
+                return {"compiled": plan["compiled"], "plan": plan, "plan_hash": plan["plan_hash"]}
+            if isinstance(doc, dict) and (require_plan or not is_program_spec(doc)):
+                if require_plan:
+                    raise ProgramCompileError(
+                        "HL_EXECUTION_PLAN_REQUIRED",
+                        "build_spec file is not an ExecutionPlan and require_plan is set",
+                    )
+                return {"compiled": compile_spec(doc), "plan": None, "plan_hash": None}
+            if isinstance(doc, dict) and is_program_spec(doc):
+                plan = plan_from_compiled(doc, compile_spec(doc))
+                return {"compiled": plan["compiled"], "plan": plan, "plan_hash": plan["plan_hash"]}
+        raise ProgramCompileError("HL_PLAN_NOT_FOUND", f"build_spec path is not a readable JSON file: {build_spec}")
+    if require_plan:
+        raise ProgramCompileError(
+            "HL_EXECUTION_PLAN_REQUIRED",
+            "require_plan is set; build_spec must be an ExecutionPlan (contract=pfc.hl.execution_plan/1.0)",
+        )
+    if isinstance(build_spec, dict) and is_program_spec(build_spec):
+        plan = plan_from_compiled(build_spec, compile_spec(build_spec))
+        return {"compiled": plan["compiled"], "plan": plan, "plan_hash": plan["plan_hash"]}
+    if not isinstance(build_spec, dict):
+        raise ProgramCompileError("HL_PLAN_INVALID", "build_spec must be a dict or JSON file path")
+    return {"compiled": compile_spec(build_spec), "plan": None, "plan_hash": None}
+
+
 def prepare_project_case(
     project: Project,
     *,
@@ -126,8 +188,9 @@ def prepare_project_case(
     instance_id: str,
     collection_plan: dict[str, Any] | None = None,
     feedback_id: str | None = None,
-    build_spec: dict[str, Any] | None = None,
+    build_spec: dict[str, Any] | str | Path | None = None,
     allow_freeform_model: bool = False,
+    require_plan: bool = False,
 ) -> dict[str, Any]:
     instance = load_instance(project, instance_id)
     if instance.get("state") != "READY":
@@ -139,10 +202,13 @@ def prepare_project_case(
     _case = project.get_case(case_id)
     _cfg = _read_json(project.root / _case["config_path"])
     compiled: dict[str, Any] | None = None
+    plan_hash: str | None = None
     if build_spec is not None:
         try:
-            compiled = compile_spec(build_spec)
-        except ModelBuildError as exc:
+            resolved = resolve_compiled_build(build_spec, require_plan=require_plan)
+            compiled = resolved["compiled"]
+            plan_hash = resolved.get("plan_hash")
+        except (ModelBuildError, ProgramCompileError) as exc:
             raise HeadlessError(str(exc)) from exc
         mismatch = _build_dimension_mismatch(
             int(compiled["manifest"]["dimension"]),
@@ -152,6 +218,8 @@ def prepare_project_case(
         if mismatch is not None:
             raise HeadlessError("MODEL_RECIPE_ENGINE_MISMATCH: " + mismatch)
         _cfg = apply_compiled_build(_cfg, compiled)
+        if plan_hash:
+            _cfg["execution_plan_hash"] = plan_hash
     elif (
         not bool(_cfg.get("restore_initial", False))
         and not allow_freeform_model

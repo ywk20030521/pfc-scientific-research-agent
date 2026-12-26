@@ -1,23 +1,4 @@
-"""Deterministic ModelBuildSpec -> PFC command compiler.
-
-The operator (or Agent) supplies scientific decisions only.  This module owns
-the PFC command form, ordering and unit handling.  It never executes PFC and
-it never asks the caller to author a command.
-
-The first recipe is a PFC3D bonded specimen built with the verified
-compact-and-cure sequence:
-
-    cubic packing -> optional cylinder trim -> density/damp -> clean ->
-    matched top/bottom platens -> bond ball-ball contacts -> settle ->
-    velocity loading
-
-`bonded_specimen_2d` is the PFC2D counterpart: a rectangular specimen loaded
-along y, using the same sequence without the cylinder trim.
-
-The cubic packing is deliberately deterministic.  It is not a calibrated
-geological fabric; recipes that need a target porosity belong in a separate,
-versioned recipe.
-"""
+"""Deterministic compiler for host program specifications and legacy presets."""
 
 from __future__ import annotations
 
@@ -29,13 +10,13 @@ from typing import Any
 from .contracts import validate_document
 
 RECIPE_ID = "bonded_specimen"
-RECIPE_VERSION = "1.0.0"
+RECIPE_VERSION = "1.0.1"
 SPEC_VERSION = "1.0.0"
 ENGINE_VERSION = "9.0"
 
 RECIPES: dict[str, dict[str, Any]] = {
     "bonded_specimen": {
-        "version": "1.0.0",
+        "version": RECIPE_VERSION,
         "dimension": 3,
         "axes": ("z",),
         "description": "cylindrical/box specimen loaded along its z axis",
@@ -605,19 +586,21 @@ def _commands(
                 (
                     "wall generate name 'bottom' polygon %s %s %s %s make-planar"
                     % (
-                        vec(-x_half, -y_half, 0.0),
-                        vec(x_half, -y_half, 0.0),
-                        vec(x_half, y_half, 0.0),
-                        vec(-x_half, y_half, 0.0),
+                        # Cubic packing may place centres on the box boundary.
+                        # Keep both walls clear until capture aligns the faces.
+                        vec(-x_half, -y_half, -br),
+                        vec(x_half, -y_half, -br),
+                        vec(x_half, y_half, -br),
+                        vec(-x_half, y_half, -br),
                     )
                 ),
                 (
                     "wall generate name 'top' polygon %s %s %s %s make-planar"
                     % (
-                        vec(-x_half, -y_half, height),
-                        vec(-x_half, y_half, height),
-                        vec(x_half, y_half, height),
-                        vec(x_half, -y_half, height),
+                        vec(-x_half, -y_half, height + br),
+                        vec(-x_half, y_half, height + br),
+                        vec(x_half, y_half, height + br),
+                        vec(x_half, -y_half, height + br),
                     )
                 ),
             ]
@@ -639,8 +622,8 @@ def _commands(
     return commands
 
 
-def compile_spec(spec: dict[str, Any]) -> dict[str, Any]:
-    """Compile a ModelBuildSpec into a run-config patch and audit manifest."""
+def _compile_legacy_spec(spec: dict[str, Any]) -> dict[str, Any]:
+    """Legacy recipe-path ModelBuildSpec compiler (preserved verbatim for presets)."""
     if not isinstance(spec, dict):
         raise ModelBuildError("MODEL_SPEC_TYPE", "build_spec must be an object")
     _reject_unknown("build_spec", spec, _SPEC_KEYS)
@@ -872,3 +855,79 @@ def apply_compiled_build(
     result.update(patch)
     result["build_provenance"] = compiled["manifest"]
     return result
+
+
+# ---------------------------------------------------------------------------
+# Unified compiler entry (open program specifications + legacy recipe presets)
+# ---------------------------------------------------------------------------
+
+from .script_compiler.compiler import (  # noqa: E402
+    is_program_spec,
+    compile_program_spec,
+    write_script_bundle,
+)
+from .script_compiler.spec import (  # noqa: E402
+    PROGRAM_SPEC_SCHEMA,
+    COMPILER_VERSION,
+    ProgramCompileError,
+)
+from .script_compiler.manual import plan_manual_queries  # noqa: E402
+from .script_compiler.presets import (  # noqa: E402
+    PRESET_BUILDERS,
+    build_brazilian_spec,
+    build_direct_shear_spec,
+    build_preset,
+    build_triaxial_spec,
+    build_ucs_spec,
+)
+from .script_compiler.planner import (  # noqa: E402
+    PLAN_CONTRACT,
+    apply_execution_plan_to_config,
+    build_execution_plan,
+    is_execution_plan,
+    load_execution_plan,
+    verify_execution_plan,
+    write_execution_plan,
+)
+
+
+def compile_program(
+    program_spec: dict[str, Any],
+    *,
+    manual_docs: Any = None,
+    manual_lookup: Any = None,
+    strict_manual: bool = False,
+    strict_parameters: bool = False,
+) -> dict[str, Any]:
+    """Compile a host program specification into FISH/Python bundles and HL config.
+
+manual_docs / spec['manual_evidence'] accept JSON responses from Itasca MCP manual tools."""
+    try:
+        return compile_program_spec(
+            program_spec,
+            manual_docs=manual_docs,
+            manual_lookup=manual_lookup,
+            strict_manual=strict_manual,
+            strict_parameters=strict_parameters,
+        )
+    except ProgramCompileError as exc:
+        raise ModelBuildError(exc.code, exc.message, exc.details) from exc
+
+
+def compile_spec(
+    spec: dict[str, Any],
+    *,
+    manual_docs: Any = None,
+    manual_lookup: Any = None,
+    strict_manual: bool = False,
+) -> dict[str, Any]:
+    """Compile an open program specification or a legacy recipe preset into HL build output."""
+    if is_program_spec(spec):
+        return compile_program(
+            spec,
+            manual_docs=manual_docs,
+            manual_lookup=manual_lookup,
+            strict_manual=strict_manual,
+        )
+    return _compile_legacy_spec(spec)
+

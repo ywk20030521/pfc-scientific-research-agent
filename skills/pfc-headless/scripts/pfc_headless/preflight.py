@@ -41,6 +41,131 @@ _INVALID_ATTRIBUTE_ALIASES = {
 _SOLVE_TIME_RE = re.compile(r"^\s*model\s+solve\s+time\s+([0-9.eE+-]+)", re.I)
 _SOLVE_CYCLES_RE = re.compile(r"^\s*model\s+solve\s+cycles\s+([0-9]+)", re.I)
 
+_PIECE_CREATE_RE = re.compile(
+    r"^\s*(?:ball\s+(?:generate|distribute)|clump\s+(?:generate|distribute)|"
+    r"wall\s+(?:generate|import)|rblock)\b",
+    re.I,
+)
+_WALL_CREATE_RE = re.compile(r"^\s*wall\s+(?:generate|import)\b", re.I)
+_MODEL_CLEAN_RE = re.compile(r"^\s*model\s+clean\s*$", re.I)
+_BOND_METHOD_RE = re.compile(r"^\s*contact\s+method\s+bond\b", re.I)
+
+
+def _semantic_lint(
+    commands: list[str],
+    setup: list[Any],
+    errors: list[str],
+    warnings: list[str],
+    *,
+    allow_lazy_contact_bond: bool = False,
+) -> None:
+    """General PFC command-semantics invariants (never executed in PFC).
+
+    These rules are physics/parser invariants from the official PFC 9 manual,
+    not specific to any experiment type or recipe:
+
+    1. Non-ordered ``ball generate`` (no ``cubic``/``hexagonal`` keyword) must
+       specify a target ``number``; ``tries`` alone is rejected by PFC at parse.
+    2. ``proximity`` is a CMAT-level detection-distance keyword, never a contact
+       model property inside the ``property ...`` list. Putting it after
+       ``property`` leaves detection distance ineffective or ambiguous.
+    3. ``contact method bond`` with a positive ``gap`` relies on proximity-based
+       contact pre-detection. If pieces/walls inside the bond range were created
+       AFTER the last ``model clean``, contacts were never scanned for those
+       pieces and bonding silently installs on 0 contacts. The same applies to
+       non-overlapping random packing even at gap=0 (explicit escape hatch:
+       ``config['allow_lazy_contact_bond']=True``).
+    """
+    for index, command in enumerate(commands):
+        for line in str(command).splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith((";", "#")):
+                continue
+            low = stripped.lower()
+            head = re.split(r"\brange\b", low, maxsplit=1)[0]
+
+            # 1) ball generate number requirement
+            if re.match(r"^ball\s+generate\b", head):
+                if "cubic" not in head and "hexagonal" not in head:
+                    if not re.search(r"\bnumber\s+\S+", head):
+                        errors.append(
+                            f"BALL_GENERATE_NUMBER_MISSING: command {index} uses "
+                            "'ball generate' without 'cubic'/'hexagonal' but omits "
+                            f"target 'number' (PFC rejects it at parse time): {stripped!r}"
+                        )
+
+            # 2) proximity must not sit inside the property argument list
+            if re.match(r"^contact\s+cmat\b", low):
+                if re.match(r"^contact\s+cmat\s+(?:mechanical\s+|thermal\s+)?proximity\b", low):
+                    continue
+                prop_match = re.search(r"\bproperty\b", low)
+                if prop_match:
+                    after_prop = low[prop_match.end():]
+                    after_prop = re.split(r"\b(?:range|method)\b", after_prop, maxsplit=1)[0]
+                    if re.search(r"(?:^|\s)proximity(?:\s|$)", after_prop):
+                        errors.append(
+                            f"CMAT_PROXIMITY_MISPLACED: command {index} places 'proximity' "
+                            "inside/after the 'property' keyword list; proximity is a CMAT "
+                            "detection keyword (put it before 'property', or use a separate "
+                            "'contact cmat proximity <value>' command): "
+                            f"{stripped!r}"
+                        )
+
+    # 3) contact detection must follow piece/wall creation before bonding
+    setup_lines: list[str] = []
+    for block in setup or []:
+        for raw in str(block).splitlines():
+            s = raw.strip()
+            if s and not s.startswith((";", "#")):
+                setup_lines.append(s)
+    last_clean = -1
+    last_ball_create = -1
+    last_wall_create = -1
+    has_nonoverlap_generate = False
+    for idx, line in enumerate(setup_lines):
+        low = line.lower()
+        if _MODEL_CLEAN_RE.match(line):
+            last_clean = idx
+            continue
+        if _WALL_CREATE_RE.match(line):
+            last_wall_create = idx
+        elif _PIECE_CREATE_RE.match(line):
+            last_ball_create = idx
+            if low.startswith("ball generate"):
+                head = re.split(r"\brange\b", low, maxsplit=1)[0]
+                if "cubic" not in head and "hexagonal" not in head:
+                    has_nonoverlap_generate = True
+            continue
+        if _BOND_METHOD_RE.match(line) and not allow_lazy_contact_bond:
+            after_range = re.split(r"\brange\b", low, maxsplit=1)
+            range_text = after_range[1] if len(after_range) == 2 else ""
+            only_ball_ball = ("ball-ball" in range_text) and not any(
+                tok in range_text for tok in ("ball-facet", "facet", "wall")
+            )
+            scope_create = (
+                last_ball_create
+                if only_ball_ball
+                else max(last_ball_create, last_wall_create)
+            )
+            gap_match = re.search(r"\bgap\s+([0-9.eE+-]+)", low)
+            positive_gap = bool(gap_match and float(gap_match.group(1)) > 0)
+            needs_detection = positive_gap or has_nonoverlap_generate
+            if needs_detection and scope_create >= 0 and last_clean < scope_create:
+                errors.append(
+                    f"BOND_WITHOUT_CONTACT_DETECTION: '{line}' runs after the latest "
+                    "piece/wall creation in its bond range without a subsequent "
+                    "'model clean'. Proximity-based contact detection only runs "
+                    "lazily during cycles or immediately via model clean, so "
+                    "gap/proximity bonding here can silently bond 0 contacts. "
+                    "Create all balls and walls first, then 'model clean', then bond."
+                )
+            elif not positive_gap and scope_create >= 0 and last_clean < scope_create:
+                warnings.append(
+                    f"Bond command '{line}' runs before forced contact detection after "
+                    "latest geometry/wall creation; verify intended bonded contacts form."
+                )
+
+
 
 def preflight_config(config: dict[str, Any]) -> dict[str, Any]:
     """Return a report with ``warnings`` and raise on hard errors."""
@@ -151,6 +276,14 @@ def preflight_config(config: dict[str, Any]) -> dict[str, Any]:
                 "linear stiffness; use 'pb_deformability' or explicit "
                 "pb_kn/pb_ks."
             )
+
+    _semantic_lint(
+        commands,
+        list(config.get("setup") or []),
+        errors,
+        warnings,
+        allow_lazy_contact_bond=bool(config.get("allow_lazy_contact_bond", False)),
+    )
 
     if errors:
         raise HeadlessError("PFC command preflight failed:\n  - " + "\n  - ".join(errors))

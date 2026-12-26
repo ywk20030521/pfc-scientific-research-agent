@@ -24,7 +24,7 @@ class TestGuiRuntimeAdapter(unittest.TestCase):
     def test_bootstrap_instructions_do_not_execute_in_hl(self):
         i = gui_bootstrap_instructions(port=9002)
         self.assertIn("itasca_mcp_bridge.start(", i["snippet"])
-        self.assertIn("auto_upgrade=False", i["snippet"])
+        self.assertIn("auto_upgrade=True", i["snippet"])
         self.assertIsNone(i["mode_argument"])  # start() auto-detects GUI
         self.assertFalse(i["hl_executes"])
 

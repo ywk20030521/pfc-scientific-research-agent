@@ -94,16 +94,19 @@ def build_gate_message(
                     or t.get("research_task_id")
                     or ""
                 )
-                pending = (
-                    OperationReceiptStore(directory, project_id).pending()
+                receipt_store = (
+                    OperationReceiptStore(directory, project_id)
                     if project_id
-                    else []
+                    else None
                 )
+                pending = receipt_store.pending() if receipt_store else []
+                recent = receipt_store.history() if receipt_store else []
                 resume = stage_policy.build_resume_packet(
                     str(canonical.get("state") or ""),
                     canonical,
                     list(t.get("decisions") or []),
                     pending_operations=pending,
+                    recent_operations=recent,
                 )
                 resume_status = json.dumps(
                     {
@@ -111,8 +114,13 @@ def build_gate_message(
                         for key in (
                             "status",
                             "next_action",
+                            "next_action_detail",
                             "next_question_topics",
                             "pending_operation_receipts",
+                            "last_attempt",
+                            "last_valid_result",
+                            "failure_reason",
+                            "scientific_status",
                         )
                     },
                     ensure_ascii=True,

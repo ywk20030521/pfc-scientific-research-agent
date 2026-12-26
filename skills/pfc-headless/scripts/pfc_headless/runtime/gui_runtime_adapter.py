@@ -34,15 +34,15 @@ def gui_bootstrap_instructions(*, host: str = "127.0.0.1", port: int = DEFAULT_P
     """Return the exact snippet the USER must paste into the PFC GUI console.
 
     `start()` auto-detects the host: in a GUI it selects the Qt timer pump.
-    `auto_upgrade=False` keeps the installed bridge version deterministic.
-    HL never executes this snippet.
+    `auto_upgrade=True` follows the upstream default (best-effort upgrade; set
+    ITASCA_MCP_BRIDGE_AUTO_UPGRADE=0 to opt out). HL never executes this snippet.
     """
     snippet = (
         "import itasca_mcp_bridge\n"
         "itasca_mcp_bridge.start(\n"
         "    host=%r,\n"
         "    port=%d,\n"
-        "    auto_upgrade=False,\n"
+        "    auto_upgrade=True,\n"
         ")\n"
     ) % (str(host), int(port))
     return {

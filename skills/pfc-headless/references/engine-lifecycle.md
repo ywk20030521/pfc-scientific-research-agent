@@ -19,7 +19,7 @@ pfc*d*_console.exe --run <bootstrap.py>
 ```
 
 stdin is `DEVNULL`. The Bridge starts with `mode="console"` and
-`auto_upgrade=False`.
+`auto_upgrade=True` (set `ITASCA_MCP_BRIDGE_AUTO_UPGRADE=0` to opt out).
 
 The runtime records PID, executable hash, command line, workdir, port, probe
 result and timestamps. An existing listener is reused only if product,
