@@ -78,6 +78,14 @@ class RequestedScopeTests(unittest.TestCase):
         self.assertEqual(result["unsupported_metrics"], ["acoustic_emission_rate"])
         self.assertEqual(result["cases"][0]["items"], [])
 
+    def test_captured_zero_observation_is_zero_not_missing(self) -> None:
+        analysis = _analysis(crack=True)
+        result = compute_requested_scope(analysis, ["bond_break_statistics"])
+        item = result["cases"][0]["items"][0]
+        self.assertEqual(item["status"], "COMPUTED")
+        self.assertEqual(item["value"]["total"], 0)
+        self.assertIsNone(result["cases"][0]["items"][0].get("reason"))
+
     def test_normalize_accepts_plain_list_and_single_string(self) -> None:
         self.assertEqual(
             normalize_scope(["peak_stress"])["metrics"], ["peak_axial_stress_pa"]

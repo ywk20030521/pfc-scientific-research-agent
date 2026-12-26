@@ -1,0 +1,178 @@
+{
+  "contract_version": "0.1.0",
+  "record_id": "tmr-sim-normal-20261226",
+  "simulated": true,
+  "simulated_note": "离线模拟示例：基于 WB03 合成 UCS 算例 A（docs/trusted-modeling/evaluation/examples/ucs_a.csv）的既有离线复算结果构造；仅用于公共契约读取测试，不是真实试验、不是真实 PFC 数据、不是材料结论。",
+  "evidence_type": "SYNTHETIC_DRILL",
+  "topic_case": {
+    "status": "PROVIDED",
+    "project_id": "SYN-TM-001",
+    "experiment_id": "syn-ucs-20261226",
+    "case_id": "SYN-UCS-CYL-01",
+    "title": "合成 UCS 算例 A（单位齐全，正常）"
+  },
+  "data_role": {
+    "status": "PROVIDED",
+    "role": "SYNTHETIC_DRILL",
+    "used_for_calibration": false,
+    "used_for_tuning": false,
+    "used_for_selection": false,
+    "used_for_surrogate_training": false,
+    "leaked_in_advance": false,
+    "source": "docs/trusted-modeling/evaluation/examples/ucs_a.csv"
+  },
+  "model_version": {
+    "status": "PROVIDED",
+    "model_script_ref": "docs/trusted-modeling/evaluation/examples/ucs_a.csv",
+    "script_hash": "sha256:76a0df593ec7fa34dabdf018fd7ac435ebbfb7d0dc9a34567308e2a0f2860441",
+    "pfc_version": "NOT_APPLICABLE",
+    "dimension": "NOT_APPLICABLE",
+    "contact_model": "NOT_APPLICABLE",
+    "particle_generation": "NOT_APPLICABLE",
+    "frozen": false,
+    "note": "合成算例输入（CSV），无 PFC 模型脚本；字段名沿用 RE ModelVersion 与 CV ModelConditionSnapshot"
+  },
+  "parameter_snapshot": {
+    "status": "PROVIDED",
+    "parameters": {
+      "initial_diameter_mm": 50.0,
+      "compression_sign": "positive_is_compression",
+      "load_channel": "single_axial_load_cell",
+      "fit_interval": [0.1, 0.5]
+    },
+    "parameter_snapshot_hash": "sha256:3aaed45ce197382a7389a780535b2b8283daa66f11b61f5cde02adef8ba9c3a3",
+    "source": "ucs_a.csv 列元数据 + CC04 compute_ucs_metrics 调用参数（canonical JSON SHA-256）"
+  },
+  "condition_fingerprint": {
+    "status": "PROVIDED",
+    "value": "cf-17c62250341a",
+    "definition": "sha256(sorted-json{boundary_condition,compression_sign,contact_model,dimension,loading_mode,synthetic})[:12]",
+    "preimage": {
+      "dimension": "NOT_APPLICABLE",
+      "contact_model": "NOT_APPLICABLE",
+      "boundary_condition": "uniaxial_compression",
+      "loading_mode": "displacement_controlled",
+      "compression_sign": "positive_is_compression",
+      "synthetic": true
+    }
+  },
+  "run_and_data_source": {
+    "status": "PROVIDED",
+    "run": {
+      "run_status": "NOT_APPLICABLE",
+      "reason": "合成算例输入，未执行 PFC Run（运行前允许没有 Run）",
+      "run_id": null,
+      "task_id": null
+    },
+    "data_source": {
+      "kind": "SYNTHETIC_CSV",
+      "path": "docs/trusted-modeling/evaluation/examples/ucs_a.csv",
+      "sha256": "sha256:76a0df593ec7fa34dabdf018fd7ac435ebbfb7d0dc9a34567308e2a0f2860441",
+      "row_count": 13,
+      "synthetic_flag": "SYNTHETIC"
+    }
+  },
+  "analysis_version": {
+    "status": "PROVIDED",
+    "method": "compute_ucs_metrics",
+    "method_version": "cc04-1.1",
+    "module": "skills/pfc-scientific-visualization/scripts/analysis/rock_mechanics.py",
+    "module_sha256": "sha256:6c4753008e14609070f7f2742347756042380091691b41bd5e70db72d5745712"
+  },
+  "metrics": {
+    "status": "PROVIDED",
+    "items": [
+      {
+        "id": "peak_frame",
+        "status": "COMPUTED",
+        "value": 7,
+        "unit": "1",
+        "formula": "argmax(compression load)",
+        "inputs": ["axial_load_kN"]
+      },
+      {
+        "id": "peak_load_N",
+        "status": "COMPUTED",
+        "value": 138600.0,
+        "unit": "N",
+        "formula": "138.6 kN * 1000",
+        "inputs": ["axial_load_kN"]
+      },
+      {
+        "id": "peak_displacement_m",
+        "status": "COMPUTED",
+        "value": 3.5e-05,
+        "unit": "m",
+        "formula": "0.035 mm / 1000",
+        "inputs": ["displacement_mm"]
+      },
+      {
+        "id": "initial_area_m2",
+        "status": "COMPUTED",
+        "value": 0.001963495408493621,
+        "unit": "m^2",
+        "formula": "pi * D^2 / 4",
+        "inputs": ["initial_diameter_mm"]
+      },
+      {
+        "id": "peak_nominal_stress_pa",
+        "status": "COMPUTED",
+        "value": 70588400.36011742,
+        "unit": "Pa",
+        "formula": "peak_load_N / initial_area_m2",
+        "inputs": ["peak_load_N", "initial_area_m2"]
+      },
+      {
+        "id": "peak_strain",
+        "status": "NOT_COMPUTED",
+        "value": null,
+        "unit": "1",
+        "reason": "MISSING_INITIAL_HEIGHT",
+        "inputs": ["displacement_mm"]
+      },
+      {
+        "id": "modulus_pa",
+        "status": "NOT_COMPUTED",
+        "value": null,
+        "unit": "Pa",
+        "reason": "MISSING_INITIAL_HEIGHT",
+        "inputs": ["peak_nominal_stress_pa", "peak_strain"]
+      }
+    ]
+  },
+  "criterion": {
+    "status": "PROVIDED",
+    "criterion_id": "CRIT-SIM-UCS-001",
+    "rule": "峰值名义应力 peak_nominal_stress_pa 须落在预注册区间 [60, 80] MPa（示例判据，非真实标准）",
+    "threshold": {
+      "lower_pa": 60000000.0,
+      "upper_pa": 80000000.0,
+      "source": "simulated_preregistered_range_v1（仅示例）"
+    },
+    "observed": {
+      "metric": "peak_nominal_stress_pa",
+      "value": 70588400.36011742,
+      "unit": "Pa"
+    },
+    "verdict": "MET",
+    "reason": "OBSERVED_WITHIN_RANGE"
+  },
+  "anomalies": {
+    "status": "NOT_APPLICABLE",
+    "reason": "本示例仅用于契约读取测试；未运行 CC05 诊断，不登记异常",
+    "items": []
+  },
+  "recommendations": {
+    "status": "NOT_APPLICABLE",
+    "reason": "合成契约示例，无修订建议",
+    "items": []
+  },
+  "parent_version": {
+    "status": "NOT_APPLICABLE",
+    "reason": "首个示例版本，无父版本",
+    "parent_record_id": null,
+    "parent_version": null
+  },
+  "verification_status": "PASS",
+  "scientific_validation": "NOT_VERIFIED"
+}

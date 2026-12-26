@@ -5,7 +5,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 
@@ -13,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "hooks"))
 
-from pfc_plugin.runtime import WorkflowStore  # noqa: E402
+from pfc_plugin.runtime import WorkflowStore, file_sha256  # noqa: E402
 from pfc_plugin.decision_ledger import DecisionLedgerError, DecisionLedgerStore  # noqa: E402
 from pfc_plugin.workflow_integrity import sign_record  # noqa: E402
 import _host  # noqa: E402
@@ -34,6 +36,25 @@ class DecisionLedgerTests(unittest.TestCase):
     def tearDown(self) -> None:
         os.environ.pop("PFC_WORKFLOW_INTEGRITY_KEY_FILE", None)
         os.environ.pop("PFC_WORKFLOW_DIR", None)
+
+    def test_concurrent_proposals_and_answers_preserve_both_decisions(self) -> None:
+        barrier = threading.Barrier(2, timeout=10)
+
+        def write(i):
+            store = DecisionLedgerStore(self.state_dir, "p1")
+            barrier.wait()
+            store.propose(topic=i, question="选择方案", interaction_id=i)
+            barrier.wait()
+            store.answer(interaction_id=i, response=i)
+
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(write, ("first", "second")))
+        decisions = self.store.load()["research_task"]["decisions"]
+        self.assertCountEqual(
+            [d["user_response"]["content"] for d in decisions], ["first", "second"]
+        )
+        bound = self.store.workflow.status()["objects"]["decision_ledger"]
+        self.assertEqual(bound["content_hash"], file_sha256(self.store.path))
 
     def test_signed_answer_is_loaded_by_hook_and_bound_to_workflow(self) -> None:
         proposed = self.store.propose(

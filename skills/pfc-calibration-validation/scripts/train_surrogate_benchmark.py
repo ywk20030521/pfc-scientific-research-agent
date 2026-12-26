@@ -22,7 +22,6 @@ calibration, not inverse identifiability and not independent validation.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import os
@@ -40,7 +39,7 @@ import train_surrogate_v2 as v2  # noqa: E402
 from pfc_calibration import sensitivity as sens  # noqa: E402
 from pfc_calibration.model_registry import (  # noqa: E402
     ModelCard, ModelRegistry, feature_ranges_from_samples,
-    fit_numerical_surrogate, group_split_hash, training_data_hash,
+    fit_numerical_surrogate, group_split_hash,
 )
 from pfc_calibration.s4_contracts import ModelCondition  # noqa: E402
 
@@ -55,9 +54,7 @@ CONFORMAL_TARGET = 0.90
 LOW_SAMPLE_CALIBRATION_THRESHOLD = 30
 
 
-def _sha256(path: str) -> str:
-    with open(path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
+_sha256 = t._sha256
 
 
 def _condition_fingerprint() -> Tuple[str, Dict[str, Any]]:

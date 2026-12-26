@@ -12,6 +12,7 @@ SKILL = ROOT / "skills" / "pfc-calibration-validation"
 sys.path.insert(0, str(SKILL / "scripts"))
 
 import run_pr6_readiness as rpr  # noqa: E402
+from pfc_calibration import ucs_bts_protocol as ubt  # noqa: E402
 
 
 class ReadinessGateTests(unittest.TestCase):
@@ -134,6 +135,21 @@ class ReadinessGateTests(unittest.TestCase):
             self.assertTrue(auth["invalid_artifacts"])
             self.assertEqual(proto["status"], "DRAFT_ONLY")
             self.assertTrue(proto["invalid_artifacts"])
+
+    def test_pr6_ready_is_not_rock_ucs_bts_acceptance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report = rpr.run(out_path=os.path.join(tmp, "pr6.json"))
+        self.assertEqual(report["real_pfc_e2e"]["status"], "NOT_RUN")
+        self.assertEqual(report["evidence_status"]["scientifically_validated"],
+                         "NOT_VERIFIED")
+        self.assertFalse(report["honesty"]["is_independent_validation"])
+        self.assertFalse(report["honesty"]["is_calibration_result"])
+        # the rock UCS/BTS protocol draft stays an unlocked incomplete draft
+        draft = ubt.build_draft()
+        self.assertFalse(draft["locked"])
+        self.assertFalse(draft["readiness"]["ready_to_lock"])
+        self.assertNotEqual(report["readiness_status"],
+                            "SCIENTIFICALLY_VALIDATED")
 
 
 if __name__ == "__main__":

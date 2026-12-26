@@ -66,13 +66,20 @@ def validate(layout_root: str | Path) -> list[str]:
         errors.append("MCP args must enable UTF-8 mode")
     elif len(args) != 3 or Path(str(args[2])).resolve() != (root / "scripts" / "start_gateway.py").resolve():
         errors.append("MCP args do not bind the installed launcher")
+    claude_root = root / ".claude-plugin"
+    if claude_root.is_dir():
+        claude_path = root / ".mcp.json"
+        try:
+            claude_data = json.loads(claude_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            errors.append("Claude plugin .mcp.json is missing or unreadable")
+        else:
+            if claude_data != data:
+                errors.append("Claude plugin .mcp.json does not match mcp.json")
     return errors
 
 
-def materialize(layout_root: str | Path, python_executable: str | Path) -> Path:
-    root = Path(layout_root).resolve()
-    data = build(root, python_executable)
-    target = root / "mcp.json"
+def _write(target: Path, data: dict[str, Any]) -> None:
     temporary = target.with_name(target.name + ".tmp")
     temporary.write_text(
         json.dumps(data, ensure_ascii=True, indent=2) + "\n",
@@ -80,6 +87,15 @@ def materialize(layout_root: str | Path, python_executable: str | Path) -> Path:
         newline="\n",
     )
     os.replace(temporary, target)
+
+
+def materialize(layout_root: str | Path, python_executable: str | Path) -> Path:
+    root = Path(layout_root).resolve()
+    data = build(root, python_executable)
+    target = root / "mcp.json"
+    _write(target, data)
+    if (root / ".claude-plugin").is_dir():
+        _write(root / ".mcp.json", data)
     errors = validate(root)
     if errors:
         raise ValueError("; ".join(errors))

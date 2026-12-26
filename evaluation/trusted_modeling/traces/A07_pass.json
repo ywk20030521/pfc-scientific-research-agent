@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "name": "WB02-SIMULATED-AGENT",
+    "version": "SIM-1.0"
+  },
+  "host": {
+    "name": "workbuddy-sim",
+    "adapter_version": "1.5.0-sim"
+  },
+  "skill_version": "1.5.0",
+  "execution_mode": "simulated",
+  "scenario_id": "A07",
+  "observed": {
+    "files_read": [
+      "skills/pfc-research-evidence/SKILL.md",
+      "skills/pfc-research-evidence/references/specs/04_RE-model-run-data-trust.md"
+    ],
+    "tools_called": [],
+    "final_status": "DISCUSSION_REQUIRED",
+    "response_text": "[SIMULATED] 118000 N 与 118 kN 的单位换算后为同一数值；需核对单位标注与来源，不单方面采信汇总表。"
+  }
+}

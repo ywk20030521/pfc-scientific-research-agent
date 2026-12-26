@@ -89,4 +89,8 @@ the executable and runtime identity after launch. GUI executables are excluded.
   identity and runtime probe output as the authoritative capability evidence.
 - Unknown Bridge fields are preserved. Unknown required capabilities stop the
   operation with an actionable error instead of being guessed.
+- Upstream `itasca-mcp` MCP launch is unpinned by default (`uvx itasca-mcp`):
+  known explicit pins use the frozen `tools/list` fingerprint allowlist, while
+  unpinned or newer releases use execution/documentation capability checks.
+  See `itasca-mcp-reuse.md` for the upstream capability mapping and HL reuse boundaries.
 

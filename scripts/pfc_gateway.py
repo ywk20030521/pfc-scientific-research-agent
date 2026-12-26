@@ -37,23 +37,23 @@ from pfc_plugin.execution_guard import (
     workflow_snapshot_reasons,
 )
 from pfc_plugin import stage_policy
-from pfc_plugin.transition_validators import (
-    failed as failed_transition_validators,
-    run_validators as run_transition_validators,
-)
+from pfc_plugin.operation_service import complete_operation
+from pfc_plugin.process_runner import run_script as _run_script
+from pfc_plugin.tool_registry import TOOLS, validate_tool_arguments
+from pfc_plugin.transition_service import advance, reconciliation_required
 from pfc_plugin.verification_service import (
-    TECHNICAL_STATES,
     VerificationError,
     VerificationService,
 )
 from pfc_plugin.runtime import (
     OperationReceiptStore,
+    PendingOperationError,
     TRUSTED_ASSERTIONS,
     WorkflowStore,
-    file_sha256,
     invocation_envelope,
     plugin_root,
     read_json,
+    receipt_input_objects,
     utc_now,
     validate_capability_registry,
 )
@@ -233,752 +233,6 @@ def _parse_chart_ids(content: str) -> list[str] | None:
     if not isinstance(payload, list):
         return None
     return [str(item) for item in payload]
-
-
-def _object_schema(
-    properties: dict[str, Any] | None = None,
-    required: list[str] | None = None,
-) -> dict[str, Any]:
-    return {
-        "type": "object",
-        "properties": {
-            "task_id": {"type": "string"},
-            **(properties or {}),
-        },
-        "required": [*(required or [])],
-        "additionalProperties": False,
-    }
-
-
-_TYPE_MAP: dict[str, Any] = {
-    "string": str,
-    "integer": int,
-    "number": (int, float),
-    "boolean": bool,
-    "object": dict,
-    "array": list,
-    "null": type(None),
-}
-
-
-def _type_ok(value: Any, spec: dict[str, Any]) -> bool:
-    expected = spec.get("type")
-    if isinstance(expected, list):
-        return any(_type_ok(value, {"type": item}) for item in expected)
-    if expected not in _TYPE_MAP:
-        return True
-    wanted = _TYPE_MAP[expected]
-    if expected == "boolean":
-        return isinstance(value, bool)
-    if expected in {"integer", "number"} and isinstance(value, bool):
-        return False
-    return isinstance(value, wanted)
-
-
-def validate_tool_arguments(name: str, args: dict[str, Any]) -> str | None:
-    """Return a stable error code, or None when the call matches its schema."""
-    tool = next((item for item in TOOLS if item.get("name") == name), None)
-    if tool is None:
-        return "UNKNOWN_TOOL:%s" % name
-    schema = tool.get("inputSchema") or {}
-    properties = schema.get("properties") or {}
-    missing = [key for key in schema.get("required") or [] if key not in args]
-    if missing:
-        return "MISSING_REQUIRED_ARGUMENT:%s" % ",".join(sorted(missing))
-    if name == "bridge_session":
-        action = str(args.get("action") or "")
-        conditional_required = {
-            "connect": ("evidence", "output"),
-            "status": ("run_id",),
-            "watch": ("run_id", "evidence", "output"),
-        }.get(action, ())
-        conditional_missing = [
-            key for key in conditional_required if key not in args
-        ]
-        if conditional_missing:
-            return "MISSING_REQUIRED_ARGUMENT:%s" % ",".join(
-                sorted(conditional_missing)
-            )
-    if name == "ask_user":
-        sources = [
-            bool(args.get("questions")),
-            bool(args.get("cards")),
-            bool(args.get("factory")),
-        ]
-        if sum(sources) != 1:
-            return "ASK_USER_ONE_SOURCE_REQUIRED"
-        if args.get("factory") and not isinstance(
-            args.get("factory_args", {}),
-            dict,
-        ):
-            return "INVALID_ARGUMENT_TYPE:factory_args"
-        fallback = str(args.get("fallback") or "auto").strip().lower()
-        if fallback not in {"auto", "agent", "fail"}:
-            return "ASK_USER_FALLBACK_INVALID"
-    if name == "workflow_decide":
-        action = str(args.get("action") or "")
-        conditional_required = {
-            "propose": ("topic", "question"),
-            "answer": ("interaction_id", "response"),
-            "authorize": (
-                "interaction_id",
-                "operation",
-                "target",
-                "scope",
-                "project_path",
-                "experiment_id",
-                "model_ref",
-                "model_hash",
-                "parameter_set_ref",
-                "parameter_set_hash",
-                "run_config_hash",
-            ),
-        }.get(action, ())
-        conditional_missing = [
-            key for key in conditional_required if key not in args
-        ]
-        if conditional_missing:
-            return "MISSING_REQUIRED_ARGUMENT:%s" % ",".join(
-                sorted(conditional_missing)
-            )
-    if name == "workflow_verify":
-        kind = str(args.get("kind") or "")
-        conditional_required = {
-            "run_data": ("project", "run_id", "package"),
-            "analysis": ("package", "analysis"),
-            "evidence": (
-                "package",
-                "analysis",
-                "cv_result",
-                "re_ledger",
-                "re_summary",
-            ),
-            "report_scope": ("re_summary", "decision_id"),
-        }.get(kind, ())
-        conditional_missing = [
-            key for key in conditional_required if key not in args
-        ]
-        if conditional_missing:
-            return "MISSING_REQUIRED_ARGUMENT:%s" % ",".join(
-                sorted(conditional_missing)
-            )
-    unknown = [key for key in args if key not in properties]
-    if unknown:
-        return "UNKNOWN_ARGUMENT:%s" % ",".join(sorted(unknown))
-    invalid = [
-        key for key, value in args.items()
-        if not _type_ok(value, properties.get(key) or {})
-    ]
-    if invalid:
-        return "INVALID_ARGUMENT_TYPE:%s" % ",".join(sorted(invalid))
-    return None
-
-
-TOOLS: list[dict[str, Any]] = [
-    {
-        "name": "common_list_capabilities",
-        "description": "List the five installed PFC capabilities with implementation and verification states.",
-        "inputSchema": _object_schema(),
-    },
-    {
-        "name": "common_get_capability",
-        "description": "Get one PFC capability record.",
-        "inputSchema": _object_schema(
-            {"capability_id": {"type": "string"}},
-            ["capability_id"],
-        ),
-    },
-    {
-        "name": "common_check_compatibility",
-        "description": "Check host, Skill and dependency versions against the declared compatibility matrix.",
-        "inputSchema": _object_schema(
-            {
-                "host_adapter": {"type": "string"},
-                "host_adapter_version": {"type": ["string", "null"]},
-                "skill_versions": {"type": "object"},
-                "dependency_versions": {"type": "object"},
-            },
-            ["host_adapter"],
-        ),
-    },
-    {
-        "name": "common_installation_status",
-        "description": "Report official Codex plugin installation state when available.",
-        "inputSchema": _object_schema(),
-    },
-    {
-        "name": "common_dependency_status",
-        "description": "Run executable dependency and package-structure diagnostics.",
-        "inputSchema": _object_schema(),
-    },
-    {
-        "name": "research_route",
-        "description": "Ask the IT expert profile to expose the current scientific stage, responsible capability, decision gate, and prohibited shortcuts. It returns routing policy and does not invent the user's decision.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "candidate_capability": {"type": ["string", "null"]},
-                "host_adapter": {"type": ["string", "null"]},
-                "host_adapter_version": {"type": ["string", "null"]},
-                "dependency_versions": {"type": "object"},
-            },
-            ["state_dir", "project_id"],
-        ),
-    },
-    {
-        "name": "ask_user",
-        "description": "Ask up to three related questions through the host's native MCP elicitation panel. If elicitation is unavailable, return a ready-to-call host Agent structured-question payload instead of inventing an answer. Supply project_id and topic to open the pending decision that workflow_decide answer completes.",
-        "inputSchema": _object_schema(
-            {
-                "questions": {"type": "array", "items": {"type": "object"}},
-                "cards": {"type": "array", "items": {"type": "object"}},
-                "factory": {"type": "string"},
-                "factory_args": {"type": "object"},
-                "interaction_id": {"type": "string"},
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "topic": {"type": "string"},
-                "decision_question": {"type": "string"},
-                "decision_kind": {"type": "string"},
-                "decision": {"type": "object"},
-                "timeout_seconds": {"type": "integer"},
-                "fallback": {
-                    "type": "string",
-                    "enum": ["auto", "agent", "fail"],
-                    "default": "auto",
-                },
-            },
-            [],
-        ),
-    },
-    {
-        "name": "workflow_resume",
-        "description": "Discover the active signed workflow from the workspace (or an explicit state directory) and return its resume packet. Call this first in a new session when state_dir and project_id are unknown. It never invents a decision or grants a permit.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "workspace_dir": {"type": "string"},
-                "experiment_id": {"type": ["string", "null"]},
-            },
-        ),
-    },
-    {
-        "name": "workflow_create",
-        "description": "Create the validated research workflow for a project and write a workspace pointer so later sessions can discover it. If the workflow already exists with an unset experiment_id, supplying one adopts it once; an existing non-null value is immutable.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "experiment_id": {"type": ["string", "null"]},
-                "workspace_dir": {"type": "string"},
-            },
-            ["state_dir", "project_id"],
-        ),
-    },
-    {
-        "name": "workflow_status",
-        "description": "Read workflow state and bound objects. view=compact (default) omits full history and receipt decision lists; view=full returns the signed record projection.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "experiment_id": {"type": ["string", "null"]},
-                "view": {
-                    "type": "string",
-                    "enum": ["compact", "full"],
-                    "default": "compact",
-                },
-            },
-            ["state_dir", "project_id"],
-        ),
-    },
-    {
-        "name": "workflow_bind",
-        "description": "Bind an object reference to the workflow before a transition.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "experiment_id": {"type": ["string", "null"]},
-                "object_type": {"type": "string"},
-                "object_ref": {"type": "string"},
-                "version": {"type": ["string", "integer", "null"]},
-                "content_hash": {"type": ["string", "null"]},
-                "status": {"type": ["string", "null"]},
-                "project_path": {"type": ["string", "null"]},
-            },
-            ["state_dir", "project_id", "object_type", "object_ref"],
-        ),
-    },
-    {
-        "name": "workflow_assert",
-        "description": "Record an assertion. Trusted claims require a verification report and object binding.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "experiment_id": {"type": ["string", "null"]},
-                "name": {"type": "string"},
-                "value": {"type": "string"},
-            },
-            ["state_dir", "project_id", "name", "value"],
-        ),
-    },
-    {
-        "name": "workflow_advance",
-        "description": "Advance the validated workflow to a target stage.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "experiment_id": {"type": ["string", "null"]},
-                "target_state": {"type": "string"},
-                "view": {
-                    "type": "string",
-                    "enum": ["compact", "full"],
-                    "default": "compact",
-                },
-            },
-            ["state_dir", "project_id", "target_state"],
-        ),
-    },
-    {
-        "name": "workflow_decide",
-        "description": "Create, answer, inspect or migrate the signed IT decision ledger. Real user answers must use action=answer with source USER_INPUT.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "experiment_id": {"type": ["string", "null"]},
-                "action": {
-                    "type": "string",
-                    "enum": ["propose", "answer", "authorize", "status", "migrate"],
-                },
-                "interaction_id": {"type": "string"},
-                "topic": {"type": "string"},
-                "question": {"type": "string"},
-                "options": {"type": "array", "items": {"type": "string"}},
-                "recommendation": {"type": ["string", "null"]},
-                "decision_kind": {
-                    "type": "string",
-                    "enum": [
-                        "STAGE_CONTINUATION",
-                        "SCIENTIFIC_APPROVAL",
-                        "AUTHORIZATION_INTENT",
-                        "OPERATION_PERMIT",
-                        "RECOVERY_CONDITION",
-                        "RECOVERY_PERMIT",
-                        "LEGACY_UNCLASSIFIED",
-                    ],
-                },
-                "supersedes": {"type": ["string", "null"]},
-                "response": {"type": "string"},
-                "decision_status": {
-                    "type": "string",
-                    "enum": ["CONFIRMED", "REJECTED", "DEFERRED"],
-                },
-                "channel": {"type": "string"},
-                "operation": {"type": "string"},
-                "target": {"type": "string"},
-                "scope": {"type": "string"},
-                "project_path": {"type": "string"},
-                "experiment_id": {"type": "string"},
-                "model_ref": {"type": "string"},
-                "model_hash": {"type": "string"},
-                "parameter_set_ref": {"type": "string"},
-                "parameter_set_hash": {"type": "string"},
-                "run_config_hash": {"type": "string"},
-                "model_version": {"type": "string"},
-                "parameter_version": {"type": "string"},
-                "matrix_version": {"type": "string"},
-                "assumption_version": {"type": "string"},
-                "context_version": {"type": "string"},
-                "expires_in_seconds": {
-                    "type": "integer",
-                    "minimum": 60,
-                    "maximum": 3600,
-                },
-            },
-            ["state_dir", "project_id", "action"],
-        ),
-    },
-    {
-        "name": "workflow_verify",
-        "description": "Verify actual Run, standardized data, analysis, or RE artifacts and atomically advance the matching technical workflow state. Callers supply artifact paths, never PASS evidence.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "experiment_id": {"type": ["string", "null"]},
-                "kind": {
-                    "type": "string",
-                    "enum": ["run_data", "analysis", "evidence", "report_scope"],
-                },
-                "project": {"type": "string"},
-                "run_id": {"type": "string"},
-                "package": {"type": "string"},
-                "analysis": {"type": "string"},
-                "cv_result": {"type": "string"},
-                "re_ledger": {"type": "string"},
-                "re_summary": {"type": "string"},
-                "decision_id": {"type": "string"},
-                "delivery_manifest": {
-                    "type": ["string", "null"],
-                    "description": (
-                        "final_delivery/delivery_manifest.json produced by "
-                        "hl_finalize_delivery; required at REPORT_READY."
-                    ),
-                },
-                "trigger_receipts": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                },
-            },
-            ["state_dir", "project_id", "kind"],
-        ),
-    },
-    {
-        "name": "workflow_reconcile",
-        "description": "Inspect interrupted formal-operation receipts and close one with an explicit ABANDON or MARK_FAILED disposition. Reconciliation never converts an unknown outcome into success.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "workspace_dir": {"type": "string"},
-                "experiment_id": {"type": ["string", "null"]},
-                "action": {
-                    "type": "string",
-                    "enum": ["inspect", "record"],
-                    "default": "inspect",
-                },
-                "receipt_id": {"type": "string"},
-                "disposition": {
-                    "type": "string",
-                    "enum": ["ABANDON", "MARK_FAILED"],
-                },
-                "note": {"type": "string"},
-                "evidence": {
-                    "type": ["string", "array"],
-                    "items": {"type": "string"},
-                },
-            },
-        ),
-    },
-    {
-        "name": "execution_credential_issue",
-        "description": "Issue a short-lived signed execution credential from one confirmed IT operation permit.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "ledger": {"type": "string"},
-                "authorization_id": {"type": "string"},
-                "operation": {"type": "string"},
-                "project": {"type": "string"},
-                "run_config": {"type": "object"},
-                "output": {"type": "string"},
-            },
-            [
-                "state_dir", "ledger", "authorization_id", "operation",
-                "project", "output",
-            ],
-        ),
-    },
-    {
-        "name": "hl_compile_model",
-        "description": "Compile a ModelBuildSpec into deterministic PFC commands without executing PFC.",
-        "inputSchema": _object_schema(
-            {
-                "spec": {"type": "object"},
-                "output": {"type": "string"},
-            },
-            ["spec"],
-        ),
-    },
-    {
-        "name": "hl_prepare_run",
-        "description": "Prepare an immutable PFC Run inside the confirmed project boundary.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "project": {"type": "string"},
-                "case_id": {"type": "integer"},
-                "run_id": {"type": "string"},
-                "instance_id": {"type": "string"},
-                "parameters": {"type": "object"},
-                "build_spec": {"type": "object"},
-                "authorization_credential": {"type": "string"},
-            },
-            [
-                "state_dir", "project_id",
-                "project", "case_id", "run_id", "instance_id",
-                "authorization_credential",
-            ],
-        ),
-    },
-    {
-        "name": "hl_execute_run",
-        "description": "Submit a prepared Run through the internal itasca-mcp broker.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "project": {"type": "string"},
-                "run_id": {"type": "string"},
-                "authorization_credential": {"type": "string"},
-            },
-            [
-                "state_dir", "project_id",
-                "project", "run_id", "authorization_credential",
-            ],
-        ),
-    },
-    {
-        "name": "hl_run_status",
-        "description": "Query and persist status for an owned itasca-mcp task.",
-        "inputSchema": _object_schema(
-            {"project": {"type": "string"}, "run_id": {"type": "string"}},
-            ["project", "run_id"],
-        ),
-    },
-    {
-        "name": "hl_finalize_run",
-        "description": "Verify capture and build the immutable standardized delivery.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "project": {"type": "string"},
-                "run_id": {"type": "string"},
-                "authorization_credential": {"type": "string"},
-            },
-            [
-                "state_dir", "project_id", "project", "run_id",
-                "authorization_credential",
-            ],
-        ),
-    },
-    {
-        "name": "hl_interrupt_run",
-        "description": "Request interruption of an owned PFC task.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "project": {"type": "string"},
-                "run_id": {"type": "string"},
-                "authorization_credential": {"type": "string"},
-            },
-            [
-                "state_dir", "project_id",
-                "project", "run_id", "authorization_credential",
-            ],
-        ),
-    },
-    {
-        "name": "hl_verify_data",
-        "description": "Verify a standardized PFC delivery and all manifest hashes.",
-        "inputSchema": _object_schema(
-            {
-                "package": {"type": "string"},
-                "json_out": {"type": "string"},
-            },
-            ["package", "json_out"],
-        ),
-    },
-    {
-        "name": "hl_finalize_delivery",
-        "description": (
-            "Build final_delivery/delivery_manifest.json (index of the HL "
-            "delivery root, SV analysis root and P4 artifacts) before "
-            "REPORT_READY. Missing items are recorded as NOT_CAPTURED. With "
-            "cleanup=true, validated Runs lose raw capture and stopped "
-            "instances lose runtime residue after the index is written."
-        ),
-        "inputSchema": _object_schema(
-            {
-                "workflow_dir": {"type": "string"},
-                "project_dir": {"type": ["string", "null"]},
-                "hl_delivery_root": {"type": "string"},
-                "sv_analysis_root": {"type": "string"},
-                "task_id": {"type": "string"},
-                "cleanup": {"type": "boolean"},
-                "drop_model_save": {"type": "boolean"},
-                "retire_unfinalized": {"type": "boolean"},
-            },
-            ["workflow_dir", "hl_delivery_root", "sv_analysis_root"],
-        ),
-    },
-    {
-        "name": "sv_analyze",
-        "description": (
-            "Run scientific visualization against a verified immutable delivery. "
-            "plan_only=true returns the data-supported chart recommendations and the "
-            "user-decision cards without rendering; chart_selection renders only the "
-            "charts the user confirmed. analysis_scope reports every P4-approved "
-            "analysis item as COMPUTED, NOT_CAPTURED or UNSUPPORTED."
-        ),
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "input": {"type": "string"},
-                "output": {"type": "string"},
-                "max_frames": {"type": "integer"},
-                "plan_only": {"type": "boolean"},
-                "chart_selection": {
-                    "type": "object",
-                    "description": (
-                        "{\"decision_id\": <CONFIRMED workflow decision>, "
-                        "\"chart_ids\": [...]}. The gateway rejects chart IDs that the "
-                        "recorded user answer does not contain."
-                    ),
-                },
-                "analysis_scope": {
-                    "type": ["object", "array", "string", "null"],
-                    "description": (
-                        "P4-approved analysis scope: metric ids such as "
-                        "peak_axial_stress, peak_axial_strain, "
-                        "initial_axial_stiffness, bond_break_statistics, plus "
-                        "an optional plot_authorization. Each requested item is "
-                        "reported COMPUTED, NOT_CAPTURED or UNSUPPORTED."
-                    ),
-                },
-            },
-            ["state_dir", "project_id", "input", "output"],
-        ),
-    },
-    {
-        "name": "cv_inspect",
-        "description": "Create a provenance-linked CV inspection record from one real delivery.",
-        "inputSchema": _object_schema(
-            {
-                "delivery": {"type": "string"},
-                "analysis": {"type": "string"},
-                "mcp_task_id": {"type": "string"},
-                "output": {"type": "string"},
-                "project_id": {"type": ["string", "null"]},
-            },
-            ["delivery", "analysis", "mcp_task_id", "output"],
-        ),
-    },
-    {
-        "name": "cv_surrogate_ab",
-        "description": "Run group-clean forward-surrogate A/B comparison on PFC300 for calibration efficiency.",
-        "inputSchema": _object_schema({}, []),
-    },
-    {
-        "name": "cv_calibrate",
-        "description": "Run the real CV calibration/inversion engine and report parameter identifiability.",
-        "inputSchema": _object_schema(
-            {"mode": {"type": "string"}, "output": {"type": "string"}},
-            ["output"],
-        ),
-    },
-    {
-        "name": "bridge_session",
-        "description": "Idempotent Bridge connect, status query, foreground watch, or detached watch start/status/stop.",
-        "inputSchema": _object_schema(
-            {
-                "action": {
-                    "type": "string",
-                    "enum": [
-                        "connect",
-                        "status",
-                        "watch",
-                        "watch_start",
-                        "watch_status",
-                        "watch_stop",
-                    ],
-                },
-                "project": {"type": "string"},
-                "run_id": {"type": "string"},
-                "instance_id": {"type": "string"},
-                "evidence": {"type": "string"},
-                "output": {"type": "string"},
-                "task_id": {"type": "string"},
-                "ensure": {"type": "boolean"},
-                "timeout_s": {"type": "number"},
-                "interval_s": {"type": "number"},
-                "max_interval_s": {"type": "number"},
-            },
-            ["action", "project"],
-        ),
-    },
-    {
-        "name": "re_register",
-        "description": "Register the same-source chain in the authoritative RE ledger.",
-        "inputSchema": _object_schema(
-            {
-                "state_dir": {"type": "string"},
-                "project_id": {"type": "string"},
-                "delivery": {"type": "string"},
-                "analysis": {"type": "string"},
-                "cv_result": {"type": "string"},
-                "mcp_task_id": {"type": "string"},
-                "ledger": {"type": "string"},
-                "summary": {"type": "string"},
-                "project_id": {"type": ["string", "null"]},
-            },
-            [
-                "delivery",
-                "analysis",
-                "cv_result",
-                "mcp_task_id",
-                "ledger",
-                "summary",
-                "state_dir",
-                "project_id",
-            ],
-        ),
-    },
-]
-
-
-def _run_script(
-    script: Path,
-    arguments: list[str],
-    *,
-    timeout: float = 3600,
-) -> dict[str, Any]:
-    env = os.environ.copy()
-    env["PFC_EXPERT_PLUGIN_ROOT"] = str(ROOT)
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["PYTHONUTF8"] = "1"
-    python = os.environ.get("PFC_GATEWAY_PYTHON") or sys.executable
-    process = subprocess.run(
-        [python, "-X", "utf8", str(script), *arguments],
-        cwd=str(ROOT),
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=timeout,
-    )
-    stdout = process.stdout.strip()
-    parsed: dict[str, Any] | None = None
-    if stdout:
-        try:
-            candidate = json.loads(stdout)
-            if isinstance(candidate, dict):
-                parsed = candidate
-        except json.JSONDecodeError:
-            parsed = None
-    if parsed is None:
-        parsed = {
-            "status": "PASS" if process.returncode == 0 else "FAIL",
-            "stdout": stdout,
-        }
-    else:
-        parsed.setdefault("status", "UNKNOWN")
-    if process.returncode != 0:
-        parsed.setdefault("status", "FAIL")
-        parsed.setdefault("returncode", process.returncode)
-        parsed.setdefault("stderr", process.stderr.strip())
-    return parsed
 
 
 def _trim_workflow_history(value: Any, *, depth: int = 0) -> Any:
@@ -1211,27 +465,6 @@ class Gateway:
             return {"status": "FAIL", "error": str(exc)}
         return None
 
-    @staticmethod
-    def _operation_refs(result: dict[str, Any]) -> list[str]:
-        refs: list[str] = []
-        for key in (
-            "delivery",
-            "package",
-            "analysis",
-            "output",
-            "ledger",
-            "summary",
-            "report_scope",
-        ):
-            value = result.get(key)
-            if value:
-                refs.append(str(value))
-        for key in ("artifact_refs", "result_refs"):
-            values = result.get(key)
-            if isinstance(values, list):
-                refs.extend(str(item) for item in values)
-        return list(dict.fromkeys(refs))
-
     def _credential_precheck(
         self,
         args: dict[str, Any],
@@ -1257,6 +490,7 @@ class Gateway:
         snapshot_reasons, _ = workflow_snapshot_reasons(
             credential,
             expected_project_id=str(args.get("project_id") or ""),
+            operation=operation,
         )
         operation_reasons = credential_operation_reasons(
             credential,
@@ -1324,46 +558,36 @@ class Gateway:
         required_objects: tuple[str, ...] = (),
         required_topics: tuple[str, ...] = (),
         credential_required: bool = True,
+        recovery_base_state: str | None = None,
     ) -> dict[str, Any]:
         try:
             workflow = self._store(args).status()
         except (OSError, ValueError, KeyError) as exc:
             return {"status": "FAIL", "error": str(exc)}
-        if workflow.get("state") not in expected_states:
+        allowed_states = set(expected_states)
+        recovery_states = {
+            "RECOVERY_REQUIRED", "BLOCKED", "FAILED", "INTERRUPTED",
+        }
+        if (
+            recovery_base_state
+            and str(workflow.get("state")) in recovery_states
+            and stage_policy.trusted_postprocessing_stage(workflow)
+            == recovery_base_state
+        ):
+            # Verified data already exists. Post-processing operations may
+            # continue from the highest trusted stage without returning to
+            # solving, instead of being blocked by the interrupted state.
+            allowed_states.add(str(workflow.get("state")))
+        if workflow.get("state") not in allowed_states:
             state = str(workflow.get("state"))
             return _gate_denial(
                 "WORKFLOW_STAGE_INVALID:%s" % state,
                 "%s 被工作流闸门拒绝，本次没有执行，也没有产生任何数据。" % operation,
                 reason="当前工作流状态是 %s，该操作只允许在 %s 执行。"
-                % (state, " / ".join(sorted(expected_states))),
+                % (state, " / ".join(sorted(allowed_states))),
                 next_action="先完成到达 %s 所需的前置步骤，再重试 %s。"
-                % (" / ".join(sorted(expected_states)), operation),
-                expected_states=sorted(expected_states),
-                workflow=workflow,
-            )
-        pending = self._pending_receipts(
-            args["state_dir"],
-            str(args["project_id"]),
-        )
-        if pending and operation != "run.interrupt":
-            return _gate_denial(
-                "WORKFLOW_RECONCILIATION_REQUIRED",
-                "%s 被拒绝：存在未关闭的操作回执，本次没有执行。" % operation,
-                reason="上一次正式操作没有确认结束，未对账前禁止发起新的正式操作。",
-                next_action="先用 workflow_reconcile 查清并关闭该回执，再重试。",
-                next_tool_calls=["workflow_reconcile"],
-                pending_receipts=[
-                    {
-                        "receipt_id": str(
-                            item.get("receipt_id")
-                            or item.get("record_path")
-                            or ""
-                        ),
-                        "operation": str(item.get("operation") or ""),
-                        "status": str(item.get("status") or ""),
-                    }
-                    for item in pending
-                ],
+                % (" / ".join(sorted(allowed_states)), operation),
+                expected_states=sorted(allowed_states),
                 workflow=workflow,
             )
         objects = workflow.get("objects") or {}
@@ -1422,27 +646,39 @@ class Gateway:
                     "user_notice": _credential_notice(operation, denied),
                     "workflow": workflow,
                 }
-        input_objects = [
-            {
-                "type": object_type,
-                **{
-                    key: (objects.get(object_type) or {}).get(key)
-                    for key in ("object_ref", "version", "content_hash")
-                },
-            }
-            for object_type in required_objects
-            if object_type in objects
-        ]
-        receipt = OperationReceiptStore(
-            args["state_dir"],
-            str(args["project_id"]),
-        ).begin(
-            operation=operation,
-            workflow_state=str(workflow["state"]),
-            input_objects=input_objects,
-            workflow_record_sha256=self._store(args).record_sha256(),
-            arguments=self._safe_operation_arguments(args),
-        )
+        input_objects = receipt_input_objects(objects, required_objects)
+        try:
+            receipt = OperationReceiptStore(
+                args["state_dir"],
+                str(args["project_id"]),
+            ).begin(
+                operation=operation,
+                workflow_state=str(workflow["state"]),
+                input_objects=input_objects,
+                workflow_record_sha256=self._store(args).record_sha256(),
+                arguments=self._safe_operation_arguments(args),
+            )
+        except PendingOperationError as exc:
+            return _gate_denial(
+                "WORKFLOW_RECONCILIATION_REQUIRED",
+                "%s 被拒绝：存在未关闭的操作回执，本次没有执行。" % operation,
+                reason="上一次正式操作没有确认结束，未对账前禁止发起新的正式操作。",
+                next_action="先用 workflow_reconcile 查清并关闭该回执，再重试。",
+                next_tool_calls=["workflow_reconcile"],
+                pending_receipts=[
+                    {
+                        "receipt_id": str(
+                            item.get("receipt_id")
+                            or item.get("record_path")
+                            or ""
+                        ),
+                        "operation": str(item.get("operation") or ""),
+                        "status": str(item.get("status") or ""),
+                    }
+                    for item in exc.pending
+                ],
+                workflow=workflow,
+            )
         return {
             "status": "PASS",
             "workflow": workflow,
@@ -1463,6 +699,7 @@ class Gateway:
         verifier: Callable[
             [dict[str, Any], list[str]], dict[str, Any]
         ] | None = None,
+        recovery_base_state: str | None = None,
     ) -> dict[str, Any]:
         guard = self._guarded_formal_operation(
             args,
@@ -1471,6 +708,7 @@ class Gateway:
             required_objects=required_objects,
             required_topics=required_topics,
             credential_required=credential_required,
+            recovery_base_state=recovery_base_state,
         )
         if guard.get("status") != "PASS":
             return guard
@@ -1480,88 +718,11 @@ class Gateway:
             args["state_dir"],
             str(args["project_id"]),
         )
-        success_statuses = success_statuses or {"PASS"}
-        try:
-            result = action()
-        except Exception as exc:  # noqa: BLE001 - every formal failure is recorded
-            failed = receipt_store.finish(
-                receipt_id,
-                status="FAIL",
-                verification_status="FAILED",
-                error="%s: %s" % (type(exc).__name__, exc),
-            )
-            return {
-                "status": "FAIL",
-                "error": "FORMAL_OPERATION_FAILED:%s" % exc,
-                "operation_receipt": failed,
-            }
-        if not isinstance(result, dict):
-            result = {
-                "status": "FAIL",
-                "error": "FORMAL_OPERATION_RESULT_INVALID",
-            }
-        if result.get("status") not in success_statuses:
-            failed = receipt_store.finish(
-                receipt_id,
-                status="FAIL",
-                output_refs=self._operation_refs(result),
-                verification_status="FAILED",
-                error=str(result.get("error") or result.get("status") or "FAIL"),
-            )
-            return {**result, "operation_receipt": failed}
-
-        verification_status = "NOT_REQUIRED"
-        if verifier is not None:
-            try:
-                verification = verifier(result, [receipt_id])
-            except (OSError, VerificationError, ValueError) as exc:
-                partial = receipt_store.finish(
-                    receipt_id,
-                    status="PARTIAL",
-                    output_refs=self._operation_refs(result),
-                    verification_status="FAILED",
-                    error="POST_ACTION_VERIFICATION_FAILED:%s" % exc,
-                )
-                result.update({
-                    "status": "FAIL",
-                    "error": "POST_ACTION_VERIFICATION_FAILED:%s" % exc,
-                    "operation_receipt": partial,
-                    "executed_unrecorded": True,
-                })
-                return result
-            result["workflow_verification"] = verification
-            verification_status = str(verification.get("status") or "UNKNOWN")
-            if verification_status != "PASS":
-                partial = receipt_store.finish(
-                    receipt_id,
-                    status="PARTIAL",
-                    output_refs=self._operation_refs(result),
-                    verification_status=verification_status,
-                    error=str(verification.get("error") or "VERIFICATION_NOT_PASS"),
-                )
-                result.update({
-                    "status": "FAIL",
-                    "error": str(
-                        verification.get("error")
-                        or "POST_ACTION_VERIFICATION_FAILED"
-                    ),
-                    "operation_receipt": partial,
-                    "executed_unrecorded": True,
-                })
-                return result
-            result["status"] = "PASS"
-
-        completed = receipt_store.finish(
-            receipt_id,
-            status=(
-                "PASS"
-                if str(result.get("status") or "") in {"PASS", "SUCCEEDED"}
-                else "PARTIAL"
-            ),
-            output_refs=self._operation_refs(result),
-            verification_status=verification_status,
+        result = complete_operation(
+            receipt_store, receipt_id, action, success_statuses or {"PASS"}, verifier,
         )
-        result["operation_receipt"] = completed
+        if result.get("status") == "FAIL":
+            return result
         handoff = self._stage_handoff(args)
         if handoff is not None:
             result["stage_handoff"] = handoff
@@ -1598,17 +759,47 @@ class Gateway:
             args["state_dir"],
             str(args["project_id"]),
         ).load()
-        pending = OperationReceiptStore(
+        receipt_store = OperationReceiptStore(
             args["state_dir"],
             str(args["project_id"]),
-        ).pending()
-        return stage_policy.build_resume_packet(
+        )
+        pending = [
+            self._reconcile_item(item)
+            for item in receipt_store.pending()
+        ]
+        packet = stage_policy.build_resume_packet(
             str(workflow.get("state") or ""),
             workflow,
             list(ledger["research_task"].get("decisions") or []),
             pending_operations=pending,
+            recent_operations=receipt_store.history(),
             root=ROOT,
         )
+        if str(workflow.get("state") or "") == "REPORT_READY":
+            try:
+                VerificationService(
+                    args["state_dir"],
+                    str(args["project_id"]),
+                ).verify_bound_report_delivery()
+            except (VerificationError, OSError, ValueError) as exc:
+                details = dict(getattr(exc, "details", None) or {})
+                packet["status"] = "DELIVERY_INCOMPLETE"
+                packet["next_action"] = "workflow_verify"
+                packet["next_tool_calls"] = [
+                    "hl_finalize_delivery",
+                    "workflow_verify",
+                ]
+                packet["delivery_issues"] = list(
+                    details.get("issues") or [str(exc)]
+                )
+                packet["next_action_detail"] = (
+                    "报告范围已获准但技术交付产物缺失、改动或无效；"
+                    "需在本实验内原地补齐后重新核验，科研状态仍为 NOT_VERIFIED。"
+                )
+                packet["must_not"] = list(packet.get("must_not") or []) + [
+                    "report_success_with_incomplete_delivery",
+                ]
+        return packet
 
     @staticmethod
     def _handoff_from_packet(
@@ -1681,7 +872,54 @@ class Gateway:
         return OperationReceiptStore(state_dir, project_id).pending()
 
     @staticmethod
-    def _reconcile_item(receipt: dict[str, Any]) -> dict[str, Any]:
+    def _run_evidence(arguments: dict[str, Any]) -> dict[str, Any] | None:
+        """Read the bound Run record (read-only) for reconciliation."""
+        project = str(arguments.get("project") or "")
+        run_id = str(arguments.get("run_id") or "")
+        if not project or not run_id:
+            return None
+        run_dir = Path(project).expanduser() / "runs" / run_id
+        path = run_dir / "metadata" / "run.json"
+        try:
+            record = read_json(path)
+        except (OSError, ValueError):
+            return None
+        return {
+            "run_id": str(record.get("run_id") or run_id),
+            "task_status": str(record.get("task_status") or "").upper(),
+            "task_id": str(record.get("mcp_task_id") or ""),
+            "instance_id": str(record.get("instance_id") or ""),
+            "error": record.get("error"),
+            "finalization": record.get("finalization"),
+            "source": str(path),
+            "run_dir": str(run_dir),
+        }
+
+    @staticmethod
+    def _trusted_restart_point(evidence: dict[str, Any]) -> dict[str, Any] | None:
+        """Only a save recorded for THIS Run counts as a restart candidate."""
+        run_dir = Path(str(evidence.get("run_dir") or ""))
+        if not run_dir.is_dir():
+            return None
+        try:
+            record = read_json(run_dir / "metadata" / "run.json")
+        except (OSError, ValueError):
+            record = {}
+        for key in ("saved_model", "checkpoint", "restart_point"):
+            value = record.get(key)
+            if isinstance(value, str) and value.strip():
+                path = Path(value)
+                if not path.is_absolute():
+                    path = run_dir / path
+                if path.is_file():
+                    return {"path": str(path), "source": "run_record:%s" % key}
+        for candidate in sorted(run_dir.rglob("*.sav")):
+            if candidate.is_file() and candidate.stat().st_size > 0:
+                return {"path": str(candidate), "source": "run_directory"}
+        return None
+
+    @classmethod
+    def _reconcile_item(cls, receipt: dict[str, Any]) -> dict[str, Any]:
         receipt_id = str(
             receipt.get("receipt_id") or receipt.get("record_path") or ""
         )
@@ -1700,18 +938,94 @@ class Gateway:
                     present_refs.append(item)
             except OSError:
                 continue
+        must_not: list[str] = []
+        run_evidence: dict[str, Any] | None = None
+        restart_point: dict[str, Any] | None = None
+        guidance = ""
         if status == "UNTRUSTED":
             classification = "UNTRUSTED_RECEIPT"
             dispositions = []
             next_calls = ["workflow_reconcile"]
+            guidance = "回执签名不可信，不能推断任务状态；需人工核对后记录处置。"
         elif operation in {"run.execute", "run.finalize"}:
-            if arguments.get("run_id") and arguments.get("project"):
+            dispositions = ["ABANDON", "MARK_FAILED"]
+            run_evidence = cls._run_evidence(arguments)
+            task_status = str((run_evidence or {}).get("task_status") or "")
+            if run_evidence is None:
                 classification = "RUN_STATUS_QUERY_REQUIRED"
                 next_calls = ["hl_run_status", "workflow_reconcile"]
+                must_not = ["resubmit_an_unreconciled_operation"]
+                guidance = (
+                    "未找到本 Run 的记录；先只读查询任务状态并核对实例身份，"
+                    "对账关闭回执前不得重新提交。"
+                )
+            elif task_status == "COMPLETED":
+                classification = "ORIGINAL_TASK_COMPLETED"
+                next_calls = [
+                    "hl_run_status", "hl_finalize_run", "workflow_reconcile",
+                ]
+                must_not = [
+                    "submit_a_duplicate_operation",
+                    "resubmit_run_after_completion",
+                ]
+                guidance = (
+                    "原任务已完成：先取回并核验结果（hl_finalize_run / workflow_verify），"
+                    "再对账关闭回执；不得重新求解。"
+                )
+            elif task_status in {
+                "SUBMITTED", "RUNNING", "INTERRUPT_REQUESTED",
+            }:
+                classification = "ORIGINAL_TASK_RUNNING"
+                next_calls = ["hl_run_status", "bridge_session", "workflow_reconcile"]
+                must_not = [
+                    "submit_a_duplicate_operation",
+                    "start_a_second_run",
+                ]
+                guidance = (
+                    "原任务仍在运行：接回监控（bridge_session / hl_run_status），"
+                    "不得启动第二份求解。"
+                )
+            elif task_status in {
+                "FAILED", "INTERRUPTED", "TIMEOUT_UNKNOWN", "CANCELLED", "INVALID",
+            }:
+                restart_point = cls._trusted_restart_point(run_evidence)
+                if restart_point is not None:
+                    classification = "SOLVER_INTERRUPTED_WITH_SAVE_CANDIDATE"
+                    next_calls = ["workflow_reconcile", "workflow_decide"]
+                    must_not = [
+                        "call_recompute_resume",
+                        "resume_without_recovery_permit",
+                    ]
+                    guidance = (
+                        "求解器已中断但发现本 Run 的存档候选；须由用户确认恢复条件并"
+                        "取得新的恢复许可后，确认存档可信且配置相容才能续算。"
+                    )
+                else:
+                    classification = "SOLVER_INTERRUPTED_NO_TRUSTED_SAVE"
+                    next_calls = ["workflow_reconcile", "workflow_decide"]
+                    must_not = [
+                        "call_recompute_resume",
+                        "report_recompute_as_resume",
+                    ]
+                    guidance = (
+                        "求解器已中断且没有可信存档：明确报告未完成进度损失，"
+                        "由用户决定是否新建 Run；不得把重算称为续算。"
+                    )
+            elif task_status == "PREPARED":
+                classification = "SUBMISSION_NOT_RECORDED"
+                next_calls = ["hl_run_status", "workflow_reconcile"]
+                must_not = ["submit_duplicate_before_reconcile"]
+                guidance = (
+                    "Run 记录仍为 PREPARED，尚无提交证据；先查询任务并核对实例，"
+                    "对账后再决定是否重新取得许可。"
+                )
             else:
-                classification = "RUN_REFERENCE_MISSING"
-                next_calls = ["workflow_reconcile"]
-            dispositions = ["ABANDON", "MARK_FAILED"]
+                classification = "RUN_STATUS_UNKNOWN"
+                next_calls = ["hl_run_status", "workflow_reconcile"]
+                must_not = ["submit_a_duplicate_operation"]
+                guidance = (
+                    "Run 状态未知：先查询原任务与实例身份，对账前不得重新提交。"
+                )
         elif operation == "analysis.run":
             if output_refs and len(present_refs) == len(output_refs):
                 classification = "OUTPUT_PRESENT_NEEDS_VERIFICATION"
@@ -1748,6 +1062,10 @@ class Gateway:
             "classification": classification,
             "available_dispositions": dispositions,
             "recommended_tool_calls": next_calls,
+            "must_not": must_not,
+            "run_evidence": run_evidence,
+            "restart_point": restart_point,
+            "guidance": guidance,
         }
 
     @staticmethod
@@ -2175,132 +1493,13 @@ class Gateway:
 
     def workflow_advance(self, args: dict[str, Any]) -> dict[str, Any]:
         target = str(args["target_state"])
-        if target in TECHNICAL_STATES and target != "SIMULATION_READY":
-            return {
-                "status": "FAIL",
-                "error": "WORKFLOW_ADVANCE_REQUIRES_VERIFICATION_SERVICE",
-            }
-        store = self._store(args)
-        workflow = store.status()
-        try:
-            ledger = DecisionLedgerStore(
-                args["state_dir"],
-                str(args["project_id"]),
-            ).load()
-            decisions = list(ledger["research_task"].get("decisions") or [])
-            pending = self._pending_receipts(
-                args["state_dir"],
-                str(args["project_id"]),
-            )
-            if pending and target not in {
-                "CANCELLED",
-                "SAFETY_STOPPED",
-                "RECOVERY_REQUIRED",
-            }:
-                return {
-                    "status": "FAIL",
-                    "error": "WORKFLOW_RECONCILIATION_REQUIRED",
-                    "pending_receipts": [
-                        str(
-                            item.get("receipt_id")
-                            or item.get("record_path")
-                            or ""
-                        )
-                        for item in pending
-                    ],
-                    "next_tool_calls": ["workflow_reconcile"],
-                }
-            if (
-                str(workflow["state"]) == "RECOVERY_REQUIRED"
-                and target == "SIMULATION_READY"
-            ):
-                recovery_confirmed = any(
-                    item.get("status") == "CONFIRMED"
-                    and (item.get("user_response") or {}).get("confirmed")
-                    is True
-                    and (item.get("user_response") or {}).get("source")
-                    == "USER_INPUT"
-                    and str(item.get("decision_kind") or "")
-                    in {"RECOVERY_PERMIT", "RECOVERY_CONDITION"}
-                    for item in decisions
-                )
-                if not recovery_confirmed:
-                    return {
-                        "status": "FAIL",
-                        "error": "WORKFLOW_RECOVERY_PERMIT_REQUIRED",
-                        "required_decision_kinds": [
-                            "RECOVERY_PERMIT",
-                            "RECOVERY_CONDITION",
-                        ],
-                        "next_tool_calls": ["workflow_decide"],
-                    }
-            plan = stage_policy.build_stage_entry_plan(
-                str(workflow["state"]),
-                target,
-                workflow,
-                decisions,
-                root=ROOT,
-            )
-        except (DecisionLedgerError, OSError, ValueError) as exc:
-            return {"status": "FAIL", "error": str(exc)}
-        if plan["status"] == "BLOCKED":
-            return {
-                "status": "FAIL",
-                "error": "WORKFLOW_ENTRY_PRECHECK_REQUIRED",
-                "stage_entry_plan": plan,
-                "missing_objects": plan["missing_objects"],
-            }
-        if plan["status"] == "NEEDS_USER":
-            return {
-                "status": "FAIL",
-                "error": "WORKFLOW_DECISIONS_INCOMPLETE:"
-                + ",".join(plan["required_user_decisions"]),
-                "stage_entry_plan": plan,
-                "missing_topics": plan["required_user_decisions"],
-            }
-        decision_refs = [
-            str(item.get("decision_id") or item.get("interaction_id") or "")
-            for item in decisions
-            if item.get("status") == "CONFIRMED"
-        ]
-        validator_specs = list(
-            (
-                (store.definition.get("transitions") or {})
-                .get(str(workflow["state"]), {})
-                .get(target, {})
-                .get("validators")
-                or []
-            )
-        )
-        validator_results = run_transition_validators(
-            validator_specs,
-            record=store.load(),
-            state_dir=args["state_dir"],
-        )
-        failed = failed_transition_validators(validator_results)
-        if failed:
-            return {
-                "status": "FAIL",
-                "error": "WORKFLOW_VALIDATOR_FAILED:%s" % failed[0]["id"],
-                "validator_results": validator_results,
-                "stage_entry_plan": plan,
-            }
-        result = store.commit_transition(
-            target,
-            expected_version=int(workflow.get("record_version") or 0),
-            decision_refs=decision_refs,
-            idempotency_key=plan["idempotency_key"],
-            validators=validator_results,
-        )
+        transition = advance(self._store(args), target)
+        if transition["status"] != "PASS":
+            return transition
+        if str(args.get("view") or "compact") != "full":
+            transition["workflow"] = _compact_workflow(transition["workflow"])
         return {
-            "status": "PASS",
-            "workflow": (
-                result
-                if str(args.get("view") or "compact") == "full"
-                else _compact_workflow(result)
-            ),
-            "validator_results": validator_results,
-            "stage_entry_plan": plan,
+            **transition,
             "state_semantics": _state_semantics(target),
             "stage_handoff": self._stage_handoff(args),
         }
@@ -2371,33 +1570,31 @@ class Gateway:
 
     def workflow_verify(self, args: dict[str, Any]) -> dict[str, Any]:
         try:
-            pending = self._pending_receipts(
-                args["state_dir"],
-                str(args["project_id"]),
-            )
-        except (OSError, ValueError) as exc:
-            return {"status": "FAIL", "error": str(exc)}
-        if pending:
-            return {
-                "status": "FAIL",
-                "error": "WORKFLOW_RECONCILIATION_REQUIRED",
-                "pending_receipts": [
-                    str(
-                        item.get("receipt_id")
-                        or item.get("record_path")
-                        or ""
-                    )
-                    for item in pending
-                ],
-                "next_tool_calls": ["workflow_reconcile"],
-            }
-        try:
+            blocked = reconciliation_required(self._store(args))
+            if blocked:
+                return blocked
             service = VerificationService(
                 args["state_dir"],
                 str(args["project_id"]),
             )
             result = service.verify(str(args["kind"]), args)
-        except (OSError, VerificationError, ValueError) as exc:
+        except VerificationError as exc:
+            response: dict[str, Any] = {"status": "FAIL", "error": str(exc)}
+            details = dict(getattr(exc, "details", None) or {})
+            if details:
+                response["details"] = details
+                if details.get("missing") or details.get("issues"):
+                    response["next_action"] = (
+                        "在当前实验内原地补齐缺失或失效的交付产物，"
+                        "重新调用 hl_finalize_delivery 后再次 workflow_verify；"
+                        "不要重新求解。"
+                    )
+                    response["next_tool_calls"] = [
+                        "hl_finalize_delivery",
+                        "workflow_verify",
+                    ]
+            return response
+        except (OSError, ValueError) as exc:
             return {"status": "FAIL", "error": str(exc)}
         if result.get("status") == "PASS":
             handoff = self._stage_handoff(args)
@@ -2443,6 +1640,10 @@ class Gateway:
         ]
         if args.get("output"):
             cli.extend(["--output", str(args["output"])])
+        if args.get("strict_manual"):
+            cli.append("--strict-manual")
+        if args.get("strict_parameters"):
+            cli.append("--strict-parameters")
         return _run_script(
             SCRIPTS / "hl_gateway_adapter.py",
             cli,
@@ -2467,6 +1668,8 @@ class Gateway:
                 "instance_id": "--instance-id",
                 "parameters": "--parameters",
                 "build_spec": "--build-spec",
+                "build_spec_file": "--build-spec-file",
+                "require_plan": "--require-plan",
                 "authorization_credential": "--authorization-credential",
             }),
         )
@@ -2486,10 +1689,19 @@ class Gateway:
         )
 
     def hl_run_status(self, args: dict[str, Any]) -> dict[str, Any]:
-        return self._hl("status", args, {
-            "project": "--project",
-            "run_id": "--run-id",
-        })
+        cli = [
+            "status",
+            "--project", str(args["project"]),
+            "--run-id", str(args["run_id"]),
+        ]
+        if args.get("live_probe"):
+            cli.append("--live-probe")
+        if args.get("probe_thresholds"):
+            cli.extend([
+                "--probe-thresholds",
+                json.dumps(args["probe_thresholds"], ensure_ascii=False, sort_keys=True),
+            ])
+        return _run_script(SCRIPTS / "hl_gateway_adapter.py", cli)
 
     def hl_finalize_run(self, args: dict[str, Any]) -> dict[str, Any]:
         def verify(result: dict[str, Any], triggers: list[str]) -> dict[str, Any]:
@@ -2643,6 +1855,10 @@ class Gateway:
             command.append("--drop-model-save")
         if args.get("retire_unfinalized"):
             command.append("--retire-unfinalized")
+        if args.get("resource_disposition"):
+            command.extend([
+                "--resource-disposition", str(args["resource_disposition"]),
+            ])
         return _run_script(SCRIPTS / "finalize_delivery.py", command)
 
     def sv_analyze(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -2678,6 +1894,18 @@ class Gateway:
                 "--analysis-scope",
                 json.dumps(scope, ensure_ascii=False, sort_keys=True),
             ])
+        output_dir = Path(str(args["output"]))
+        resume_existing = bool(args.get("resume_existing")) or (
+            not plan_only
+            and not selection
+            and scope is None
+            and (output_dir / "03_analysis" / "analysis.json").is_file()
+            and (output_dir / "03_analysis" / "chart_specs.json").is_file()
+        )
+        if resume_existing:
+            command.append("--resume-existing")
+            if args.get("rerender_figures"):
+                command.append("--rerender-figures")
         def verify(result: dict[str, Any], triggers: list[str]) -> dict[str, Any]:
             return VerificationService(
                 args["state_dir"],
@@ -2695,11 +1923,10 @@ class Gateway:
             required_objects=("dataset",),
             required_topics=tuple(stage_policy.state_topics("DATA_READY")),
             credential_required=False,
-            success_statuses={
-                "GENERATED",
-                "READY_FOR_USER_SELECTION",
-                "NO_SUPPORTED_CHART",
-            },
+            success_statuses=(
+                {"READY_FOR_USER_SELECTION", "NO_SUPPORTED_CHART"}
+                if plan_only else {"GENERATED"}
+            ),
             action=lambda: _run_script(
                 ROOT
                 / "skills"
@@ -2709,6 +1936,7 @@ class Gateway:
                 command,
             ),
             verifier=None if plan_only else verify,
+            recovery_base_state="DATA_READY",
         )
 
     def cv_inspect(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -2840,6 +2068,7 @@ class Gateway:
             credential_required=False,
             action=lambda: _run_script(SCRIPTS / "re_register.py", command),
             verifier=verify,
+            recovery_base_state="ANALYSIS_READY",
         )
 
     def call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:

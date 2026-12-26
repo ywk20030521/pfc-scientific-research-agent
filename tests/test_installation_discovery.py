@@ -56,7 +56,62 @@ def make_workbuddy(home: Path) -> Path:
     return target
 
 
+def make_claude(home: Path, *, enabled: bool = True) -> Path:
+    target = (
+        home
+        / ".claude"
+        / "plugins"
+        / "cache"
+        / "pfc-local"
+        / "pfc-scientific-research-agent"
+        / "1.5.0"
+    )
+    (target / ".claude-plugin").mkdir(parents=True)
+    (target / ".claude-plugin" / "plugin.json").write_text(
+        json.dumps({
+            "name": "pfc-scientific-research-agent",
+            "version": "1.5.0",
+        }),
+        encoding="utf-8",
+    )
+    registry = {
+        "version": 2,
+        "plugins": {
+            "pfc-scientific-research-agent@pfc-local": [{
+                "scope": "user",
+                "installPath": str(target),
+                "version": "1.5.0",
+            }]
+        },
+    }
+    path = home / ".claude" / "plugins" / "installed_plugins.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(registry), encoding="utf-8")
+    (home / ".claude" / "settings.json").write_text(
+        json.dumps({
+            "enabledPlugins": {
+                "pfc-scientific-research-agent@pfc-local": enabled
+            }
+        }),
+        encoding="utf-8",
+    )
+    return target
+
+
 class InstallationDiscoveryTests(unittest.TestCase):
+    def test_discovers_claude_registry(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            target = make_claude(home)
+            result = discover_installation(host="claude", home=home)
+            self.assertEqual(result["status"], "PASS")
+            self.assertEqual(result["mode"], "claude_plugin")
+            self.assertEqual(result["matches"][0]["manifest_version"], "1.5.0")
+            self.assertEqual(
+                Path(matching_record(result, target)["installPath"]).resolve(),
+                target.resolve(),
+            )
+
     def test_discovers_workbuddy_without_codex_cli(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp)

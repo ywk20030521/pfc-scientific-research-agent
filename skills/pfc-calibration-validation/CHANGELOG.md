@@ -9,10 +9,10 @@
   - `run_pareto_benchmark.py`（新增）→ `assets/reports/pareto_2026-12-17.json` + `explainability_2026-12-17.json`：PFC300 分组 70/30（seeds 42/49/61，18 cases）；预注册归一化为逐通道相对误差（s_E=Y*_E、s_ν=0.5 物理上界、s_强度=Y*_σ），预注册参考点 [1.0,1.0,1.0] 与硬约束 E≤0.5（相对误差）；前沿 5–13 个非支配候选、超体积 0.257–0.946、全部单调不降；每 case 输出可行候选数与可行性诊断（不可满足时如实报告，不放宽阈值）；PDP 与直接模型平均一致、置换重要性可复现（E 通道首要特征 PB_E_GPa）；SHAP 显式降级；真实 PFC 验证 `NOT_RUN`。
   - `closure.py`（新增）：真实 PFC 闭环契约/状态机骨架（离线协议层，不调用 HL、不伪造证据）——三级证据状态 `SURROGATE_PREDICTED → PFC_VERIFIED → SCIENTIFICALLY_VALIDATED` 迁移守卫（无真实回执/tool_task_id+data_ref+指标哈希不得离开起点级；mock/合成引用被 spec_contracts 证据守卫拒绝）；两级授权（批准参数≠批准运行，`OPERATION_PERMIT` 单独签发并校验参数快照/条件指纹哈希）；五类运行质量分类（正常收敛/指标提取失败/数值崩溃/配置不一致/破坏模式异常）与回流策略（仅审核通过的正常收敛允许回流；不确定默认不回流；旧版本快照保留）；预注册独立验证协议（登记并锁定内容哈希后方可升级；登记晚于运行判 `PREREGISTRATION_VIOLATION`；修订新建版本不追溯改判历史；未满足全部条款如实 `VALIDATION_FAILED` 并禁止重复用验证集调参直至通过）；目标隔离在协议创建时经 `assert_target_isolation` 强制；报告字段完整性（缺失项标 NOT_RUN/UNKNOWN 不补造）。
 - **CV-PR6 最后阶段：真实闭环就绪门禁与执行准备（2026-12-17）**：  - `run_pr6_readiness.py`（新增）→ `assets/reports/pr6_readiness_2026-12-17.json`：按 R2 风险表 R6/R9 的四项前置条件建立就绪门禁——E1 授权环境与用户 `OPERATION_PERMIT`（`assets/permits/OPERATION_PERMIT_*.json`，按 `closure.OperationPermit` 契约校验）、E2 多工况独立目标数据（`training/multicondition_targets/`）、E3 土尺度 PFC 扫描（`training/soil_scale_pfc_scans/`，闭合 PFC300 域缺口）、E4 预注册协议锁定（`assets/protocols/PREREGISTERED_PROTOCOL_*.json`）。当前四项均缺失，状态 `NOT_READY`，真实 PFC E2E `NOT_RUN`；门禁仅核对清单，绝不以清单存在暗示真实运行已发生，离线结果不得替代。
-  - `references/CV-PR6预注册独立验证协议模板_土尺度.md`（新增，草案未锁定）：工况/通道容限/破坏模式判据/重复性/适用范围九段式模板与锁定登记操作顺序（registered_at 必须早于 executed_at）。
+  - `references/CV-PR6-preregistered-validation-protocol-soil-scale.md`（新增，草案未锁定）：工况/通道容限/破坏模式判据/重复性/适用范围九段式模板与锁定登记操作顺序（registered_at 必须早于 executed_at）。
   - 报告内置授权会话执行手册（execution_runbook）：create_trial_request → approve_parameters → issue_operation_permit → 真实执行回执 record_run → 质量分类/回流审核 → 预注册协议登记锁定 → record_validation_result → promote；冻结由用户最终决定（CV-07 §7 责任链）。
   - 新增测试 `tests/test_pr6_readiness.py`（5 项：默认 NOT_READY/模板草案未锁定/手册步骤顺序守卫/有效工件使门禁翻转但 E2E 仍 NOT_RUN/无效许可与未锁定协议不通过门禁）。
-- **PR5–PR6 实现全面复核（2026-12-17，用户授权复核）**：新增 `references/CV-PR5-PR6实现全面复核报告.md`——五维度（权限校验/状态流转/关键数据/异常处理/结果记录）符合性矩阵 + 21 项动态探针。发现并修复 3 处守卫缺口：F1 溯源不完整回执不得升级 `PFC_VERIFIED`；F2a 无 `registered_at` 的锁定协议不得升 `SCIENTIFICALLY_VALIDATED`；F2b 预注册协议通道未全部测量保持 `NOT_VERIFIED`（禁止部分通过，超出协议的通道仅作附加诊断）；F3 基准 `infeasible_never_in_front` 断言对域外排除记录的脆弱性修正（新增 `domain_excluded_records` 计数）。新增回归测试 3 项，全量 424/424 通过；数值结果无回归（超体积 0.2572–0.9464 不变）。用户授权已记录，但真实 PFC E2E 保持 `NOT_RUN`（E2 多工况数据/E3 土尺度扫描/E4 锁定协议仍缺失）。
+- **PR5–PR6 实现全面复核（2026-12-17，用户授权复核）**：新增 `references/CV-PR5-PR6-implementation-review.md`——五维度（权限校验/状态流转/关键数据/异常处理/结果记录）符合性矩阵 + 21 项动态探针。发现并修复 3 处守卫缺口：F1 溯源不完整回执不得升级 `PFC_VERIFIED`；F2a 无 `registered_at` 的锁定协议不得升 `SCIENTIFICALLY_VALIDATED`；F2b 预注册协议通道未全部测量保持 `NOT_VERIFIED`（禁止部分通过，超出协议的通道仅作附加诊断）；F3 基准 `infeasible_never_in_front` 断言对域外排除记录的脆弱性修正（新增 `domain_excluded_records` 计数）。新增回归测试 3 项，全量 424/424 通过；数值结果无回归（超体积 0.2572–0.9464 不变）。用户授权已记录，但真实 PFC E2E 保持 `NOT_RUN`（E2 多工况数据/E3 土尺度扫描/E4 锁定协议仍缺失）。
   - 新增测试 `tests/test_pareto.py`、`tests/test_explain.py`、`tests/test_calibration_closure.py`（支配/超体积精确复算/档案保留/硬约束分离/参考点固定/可辨识性分量/诚实标签；PDP 一致性/置换可复现/域外排除/SHAP 降级/非因果声明；状态机/授权缺失拒绝/质量五分类/回流策略/协议预注册守卫/验证失败与禁止重试/协议修订/报告完整性）；全量测试通过。
   - 更新 CV-06 状态表、`SKILL.md`、`assets/README.md`；`algorithm_sources.md` 不涉及新增文献。
 
@@ -37,15 +37,15 @@
 - 诚实边界不变：契约层为 `TESTED`（协议层）；真实 PFC 多轮标定 + 独立工况验证仍 `NOT_VERIFIED`；非线性代理/贝叶斯优化/主动学习/多保真/Pareto 为 PLANNED。
 - **第二次训练（真实 PFC300）**：`training/PFC300.csv`（300 条，Zenodo 21868039、`REAL_PFC` / `NUMERICAL_PFC_SCAN`）+ `training/split_membership_5runs.csv` + `training/README.md` 使 Skill 自包含；脚本 `scripts/train_pfc300_surrogate.py` 做 5 折 CV + 官方 180/60/60 留出。E R²=0.9992，ν=0.4655，强度=0.5759；报告直接覆盖旧版。
 - **PR0 深度审查 + 门控重训**（按评审建议，版本仍锁 6.0.0）：新增 `scripts/pfc_calibration/pr0_audit.py`（数据画像/相关性/残差与误差分布/Jacobian+SVD 可辨识性/EI 数学核验/泄漏门禁）与 `tests/test_pr0_audit.py` 20 项。关键结论：core5 有 2 个近零奇异方向（条件数 7.5e12）、full10 有 8 个，9/10 参数弱可辨识；官方划分存在跨 split 近重复组（core5 的 s23 落入 train/test 两侧），已加分组清洁留出；EI 闭式 vs 蒙特卡洛相对差 0.12%，且 Top1 误差明确为运行前预测量；core5/full10 为先验集，嵌套特征选择 5/5 折选 core5，无留出集调参泄漏；补种子 5 折（seed=42）。
-- 测试 102 → **122/122 通过**；`references/PFC-CV代理模型训练结果检验报告.md` 覆盖为 PR0 门控重训报告；两目录 quick_validate valid。仍非参数反演、非真实材料标定，主动学习效率 η 为 `PLANNED`（需真实 PFC oracle）。
+- 测试 102 → **122/122 通过**；`references/PFC-CV-surrogate-training-report.md` 覆盖为 PR0 门控重训报告；两目录 quick_validate valid。仍非参数反演、非真实材料标定，主动学习效率 η 为 `PLANNED`（需真实 PFC oracle）。
 - **Level 2 参数反演**（版本仍锁 6.0.0）：新增 `scripts/pfc_calibration/inverse.py`——解析梯度（与数值差分最大差 1.1e-7）、多起点投影 Gauss-Newton/Levenberg-Marquardt、域内投影、等效解检测、解集实用可辨识性（STABLE/MODERATE/NOT_CONSTRAINED）、PR0 一致性交叉核验、单通道消融、结构性自由度分析；新增 `scripts/run_level2_inversion.py` 伪 oracle 基准（`assets/reports/level2_inversion.json`）。所有输出标 `inverted_candidate` / `is_calibration_result=false`。
 - Level 2 结论：12 个分组清洁留出目标响应命中率 100%，生成参数以平均 85% 落在解集范围内（包含判定）；但 12/12 存在等效解、5/5 参数在三通道下非 STABLE、结构自由度 n−m=2、PR0 局部 SVD 与解集散布一致率仅 0.133。消融显示加 ν/强度观测使 PB_E_GPa 相对散布 0.539→0.345→0.269，但其余 4 参数基本不变。**判定：可反演到候选参数集合，参数不可唯一识别；非标定、非验证。**
-- 新增 `references/PFC-CV参数反演能力检验报告.md`（**新文件，不覆盖 PR0 训练报告**）；SKILL/README 能力基线、不可降级规则（反演命中≠唯一真参数）、已知限制已更新。
+- 新增 `references/PFC-CV-inversion-capability-report.md`（**新文件，不覆盖 PR0 训练报告**）；SKILL/README 能力基线、不可降级规则（反演命中≠唯一真参数）、已知限制已更新。
 - 测试 122 → **137/137 通过**（新增 `tests/test_inverse.py` 15 项：梯度 2 / 反演 5 / 等效解与可辨识性 4 / 消融与结构 4）。
 
 ## 2.4.0 — 2026-11-28
 
-- **建立 CV 强制技术规范体系 V1.0**：新增 `references/specs/`，含 9 份专项强制规范（01 架构工作流 / 02 数据契约 / 03 关系知识 / 04 可辨识性 / 05 协商试算 / 06 数值标定与代理 / 07 独立验证冻结 / 08 沉淀验收 / 09 训练数据与智能标定模型生命周期）、`00_PFC-CV强制技术规范总索引.md` 与正式边界文件 `CV_BOUNDARIES.md`。
+- **建立 CV 强制技术规范体系 V1.0**：新增 `references/specs/`，含 9 份专项强制规范（01 架构工作流 / 02 数据契约 / 03 关系知识 / 04 可辨识性 / 05 协商试算 / 06 数值标定与代理 / 07 独立验证冻结 / 08 沉淀验收 / 09 训练数据与智能标定模型生命周期）、`00_PFC-CV-spec-index.md` 与正式边界文件 `CV_BOUNDARIES.md`。
 - 规范升级要点：CV 定位为参数识别/标定/独立验证唯一计算引擎（非参数优化器）；标定完成与独立验证通过分离；纳入物理知识+数据驱动+主动学习+多保真体系；明确「CV-06 使用模型、CV-09 训练模型」边界；新增双向模型架构、五种分组防泄漏、可信边界与持续学习闭环；写死合成数据 R² 与代理预测不得冒充真实标定的现实约束。
 - `CV_BOUNDARIES.md` 升级取代 `skill_boundaries.md` 为权威边界裁定；`s4_calibration_spec.md` 标为历史基线（拆分迁移至 specs/01–09）。
 - 更新 `SKILL.md`（新增 Mandatory specifications 章节、Operating procedure 与 references 索引）、`README.md`。代码、测试与诚实边界不变（78/78；真实标定 `NOT_VERIFIED`）；本版本为规范/文档变更。

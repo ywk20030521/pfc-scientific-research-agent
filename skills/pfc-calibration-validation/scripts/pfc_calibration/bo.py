@@ -252,6 +252,7 @@ def run_bo(model: Any,
     history: List[Dict[str, Any]] = []
     calls = 0
     best: Optional[Dict[str, Any]] = None
+    best_raw: Optional[float] = None
     current_incumbent: Optional[float] = (abs(float(incumbent_error))
                                           if incumbent_error is not None else None)
     incumbent_initial_source = ("caller" if incumbent_error is not None
@@ -264,7 +265,7 @@ def run_bo(model: Any,
         if not remaining:
             stop_reason = "no_candidates"
             break
-        if tolerance is not None and best is not None and best["true_error"] <= tolerance:
+        if tolerance is not None and best_raw is not None and best_raw <= tolerance:
             stop_reason = "target_reached"
             break
         scored = score_candidates(
@@ -304,6 +305,7 @@ def run_bo(model: Any,
                 "domain_status": item.get("domain_status"),
                 "oracle_response": true_resp,
                 "true_error": round(true_error, 8),
+                "true_error_raw": true_error,
                 "data_status": oracle_label,
                 "is_pfc_verified": bool(oracle_is_pfc_verified),
                 "verification_status": "NOT_RUN",
@@ -315,26 +317,28 @@ def run_bo(model: Any,
             }
             history.append(trial)
             calls += 1
-            if best is None or true_error < best["true_error"]:
+            if best_raw is None or true_error < best_raw:
+                best_raw = true_error
                 best = {"step": trial["step"], "features": feat,
                         "oracle_response": true_resp,
                         "true_error": round(true_error, 8),
+                        "true_error_raw": true_error,
                         "data_status": oracle_label,
                         "verification_status": "NOT_RUN",
                         "is_calibration_result": False,
                         "is_independent_validation": False}
-            current_incumbent = (best["true_error"] if best is not None
+            current_incumbent = (best_raw if best_raw is not None
                                  else current_incumbent)
-            if tolerance is not None and best["true_error"] <= tolerance:
+            if tolerance is not None and best_raw <= tolerance:
                 stop_reason = "target_reached"
                 break
     if stop_reason is None:
         stop_reason = "budget_exhausted"
-    reached = (best is not None and tolerance is not None
-               and best["true_error"] <= tolerance)
+    reached = (best_raw is not None and tolerance is not None
+               and best_raw <= tolerance)
     return {
         "method": "budgeted BO loop with acquisition applicability guard and injected oracle",
-        "method_version": "bo-2.0.0",
+        "method_version": "bo-2.0.1",
         "acquisition": str(acquisition).lower(),
         "kappa": float(kappa),
         "seed": int(seed),
@@ -343,7 +347,8 @@ def run_bo(model: Any,
         "calls_used": calls,
         "history": history,
         "best": best,
-        "best_error": best["true_error"] if best else None,
+        "best_error": round(best_raw, 8) if best_raw is not None else None,
+        "best_error_raw": best_raw,
         "tolerance": tolerance,
         "target_reached": bool(reached),
         "calls_to_reach_tolerance": (best["step"] + 1 if reached else None),

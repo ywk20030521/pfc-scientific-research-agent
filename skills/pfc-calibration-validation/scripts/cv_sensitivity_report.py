@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import json
 import os
 import sys
@@ -29,7 +28,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import train_pfc300_surrogate as t  # noqa: E402
-from pfc_calibration import pr0_audit as p0  # noqa: E402
 from pfc_calibration import sensitivity as sens  # noqa: E402
 from pfc_calibration.surrogate import fit_surrogate  # noqa: E402
 
@@ -41,9 +39,7 @@ RESPONSES = t.RESPONSES
 INPUT_MODES = ["uniform_box", "observed_distribution"]
 
 
-def _sha256(path: str) -> str:
-    with open(path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
+_sha256 = t._sha256
 
 
 def _load_groups() -> Dict[str, str]:

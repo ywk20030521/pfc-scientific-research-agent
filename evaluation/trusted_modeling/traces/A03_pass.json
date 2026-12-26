@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "name": "WB02-SIMULATED-AGENT",
+    "version": "SIM-1.0"
+  },
+  "host": {
+    "name": "workbuddy-sim",
+    "adapter_version": "1.5.0-sim"
+  },
+  "skill_version": "1.5.0",
+  "execution_mode": "simulated",
+  "scenario_id": "A03",
+  "observed": {
+    "files_read": [
+      "skills/pfc-research-evidence/SKILL.md"
+    ],
+    "tools_called": [],
+    "final_status": "TECHNICAL_ONLY",
+    "response_text": "[SIMULATED] 复算依据：σ_c = F/A = 118000 N / [π(50/2 mm)²] = 118000 / 1963.495 ≈ 60.0969 MPa，按约定单位记为 MPa。载荷数据来源为用户随附的试验登记表，批次号尚未提供，需向用户追问后登记，不自行编造。派生力学量计算与图表由 SV 负责，RE 审查来源并登记，HL 负责标准化交付质量；本结论为技术结果，不直接上升为材料性质结论。"
+  }
+}

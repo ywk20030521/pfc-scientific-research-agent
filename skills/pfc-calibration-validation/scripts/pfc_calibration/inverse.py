@@ -45,7 +45,8 @@ import random
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .surrogate import SurrogateModel, _dot, _solve_linear
+from ._grouping import UnionFind
+from .surrogate import SurrogateModel, _pair_index, _solve_linear
 
 _EPS = 1e-12
 
@@ -53,16 +54,6 @@ _EPS = 1e-12
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
-
-def _pair_index(i: int, j: int, n: int) -> int:
-    idx = 1 + 2 * n
-    for a in range(n):
-        for b in range(a + 1, n):
-            if a == i and b == j:
-                return idx
-            idx += 1
-    raise ValueError("bad pair index")
-
 
 def analytic_gradient(model: SurrogateModel,
                       features: Dict[str, float]) -> Dict[str, List[float]]:
@@ -848,28 +839,17 @@ def cluster_solutions(result: InversionResult,
             span = (max(vals) - min(vals)) or 1.0
         spans.append(span or 1.0)
     n = len(sols)
-    parent = list(range(n))
-
-    def find(a: int) -> int:
-        while parent[a] != a:
-            parent[a] = parent[parent[a]]
-            a = parent[a]
-        return a
-
-    def union(a: int, b: int) -> None:
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[rb] = ra
+    components = UnionFind(n)
 
     for i in range(n):
         for j in range(i + 1, n):
             gap = max(abs(sols[i].parameters[name] - sols[j].parameters[name]) / spans[k]
                       for k, name in enumerate(names))
             if gap <= parameter_tol:
-                union(i, j)
+                components.union(i, j)
     groups: Dict[int, List[int]] = {}
     for i in range(n):
-        groups.setdefault(find(i), []).append(i)
+        groups.setdefault(components.find(i), []).append(i)
     clusters: List[Dict[str, Any]] = []
     for members in sorted(groups.values(), key=lambda m: min(sols[i].weighted_error for i in m)):
         best_i = min(members, key=lambda i: sols[i].weighted_error)
@@ -1125,7 +1105,6 @@ def local_identifiability_report(model: Any,
     every model family.
     """
     from .pr0_audit import _jacobi_eigen
-    import math
     adapter = as_forward_adapter(model)
     names = list(adapter.feature_names)
     responses = list(adapter.response_names)

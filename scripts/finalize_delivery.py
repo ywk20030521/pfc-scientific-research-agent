@@ -27,12 +27,32 @@ def main() -> int:
     parser.add_argument("--hl-delivery-root")
     parser.add_argument("--sv-analysis-root")
     parser.add_argument("--task-id", default="")
+    parser.add_argument(
+        "--resource-disposition",
+        help=(
+            "JSON record describing the disposal of this experiment's "
+            "instances/bindings (STOPPED/RELEASED/RETAINED/...); indexed into "
+            "the final delivery manifest."
+        ),
+    )
     parser.add_argument("--cleanup", action="store_true",
                         help="After indexing, remove raw capture and runtime residue "
                              "for validated Runs")
     parser.add_argument("--drop-model-save", action="store_true")
     parser.add_argument("--retire-unfinalized", action="store_true")
     args = parser.parse_args()
+    resource_disposition = None
+    resource_record = None
+    if args.resource_disposition:
+        record_path = Path(args.resource_disposition).expanduser().resolve()
+        payload = json.loads(record_path.read_text(encoding="utf-8-sig"))
+        if not isinstance(payload, dict):
+            raise SystemExit("RESOURCE_DISPOSITION_INVALID")
+        if isinstance(payload.get("resource_disposition"), dict):
+            resource_disposition = payload["resource_disposition"]
+        else:
+            resource_disposition = payload
+        resource_record = str(record_path)
     manifest = build_final_delivery(
         workflow_dir=Path(args.workflow_dir),
         project_dir=Path(args.project_dir) if args.project_dir else None,
@@ -43,6 +63,8 @@ def main() -> int:
             Path(args.sv_analysis_root) if args.sv_analysis_root else None
         ),
         task_id=args.task_id,
+        resource_disposition=resource_disposition,
+        resource_record=resource_record,
     )
     result = {"manifest": manifest}
     if args.cleanup:

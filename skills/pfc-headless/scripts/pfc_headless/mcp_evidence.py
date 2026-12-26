@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .common import HeadlessError, read_json
-from .runtime.itasca_mcp_execution import upstream_payload
+from .runtime.itasca_mcp_execution import UpstreamToolError, reject_truncated, upstream_payload
 
 
 EVIDENCE_SCHEMA_VERSION = "1.0.0"
@@ -106,7 +106,15 @@ def validate_evidence(
         raise HeadlessError("MCP evidence request must be an object")
     if not isinstance(evidence.get("response"), dict):
         raise HeadlessError("MCP evidence response must be an object")
-    response = upstream_payload(evidence["response"])
+    reply = evidence["response"]
+    envelope = reply.get("result")
+    if isinstance(envelope, dict) and (envelope.get("isError") is True or reply.get("error")):
+        raise HeadlessError("MCP evidence envelope reports failure")
+    response = upstream_payload(reply)
+    try:
+        reject_truncated(response, tool)
+    except UpstreamToolError as exc:
+        raise HeadlessError(f"MCP evidence is incomplete: {exc.code}") from exc
     if response.get("ok") is False or response.get("isError") is True:
         raise HeadlessError("MCP evidence response reports failure")
     if response.get("error"):
@@ -115,7 +123,14 @@ def validate_evidence(
     if isinstance(data, dict):
         if data.get("ok") is False or data.get("isError") is True:
             raise HeadlessError("MCP evidence response data reports failure")
-        if data.get("error"):
+        # A successful status query can report the bound task's engine error.
+        if data.get("error") and not (
+            tool == "itasca_check_task_status"
+            and response.get("ok") is True
+            and evidence["request"].get("task_id") == data.get("task_id") == task_id
+            and data.get("task_status") == "failed"
+            and extract_task_state(evidence) == "failed"
+        ):
             raise HeadlessError("MCP evidence response data contains an error")
     if "expires_utc" in evidence:
         expires = _timestamp(evidence.get("expires_utc"), "expires_utc")
@@ -197,8 +212,6 @@ def extract_task_error(evidence: dict[str, Any]) -> dict[str, Any] | None:
 
 def extract_task_state(evidence: dict[str, Any]) -> str:
     explicit = str(evidence.get("task_state") or "").strip().lower()
-    if explicit:
-        return explicit
     recognized = {
         "pending",
         "running",
@@ -227,7 +240,7 @@ def extract_task_state(evidence: dict[str, Any]) -> str:
                     return found
         return None
 
-    found = walk(evidence.get("response"))
+    found = walk(upstream_payload(evidence.get("response") or {}))
     if explicit and found and found != explicit:
         raise HeadlessError(
             "MCP evidence task_state does not match its response: "

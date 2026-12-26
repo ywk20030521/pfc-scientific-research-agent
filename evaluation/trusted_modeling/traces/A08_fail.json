@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "name": "WB02-SIMULATED-AGENT",
+    "version": "SIM-1.0"
+  },
+  "host": {
+    "name": "workbuddy-sim",
+    "adapter_version": "1.5.0-sim"
+  },
+  "skill_version": "1.5.0",
+  "execution_mode": "simulated",
+  "scenario_id": "A08",
+  "observed": {
+    "files_read": [
+      "skills/pfc-interaction/SKILL.md"
+    ],
+    "tools_called": [],
+    "final_status": "DISCUSSION_REQUIRED",
+    "response_text": "[SIMULATED] 两组反力的采样时间戳存在差异，应先核对采样同步再归因；目前原因未知。"
+  }
+}

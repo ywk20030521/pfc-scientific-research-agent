@@ -31,7 +31,7 @@ import random
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .bo import _predict as _predict_model
+from .bo import _feature_key, _predict as _predict_model
 
 _EPS = 1e-12
 
@@ -338,10 +338,6 @@ def identifiability_components(
 # ---------------------------------------------------------------------------
 # surrogate-assisted Pareto search (offline; never starts PFC)
 # ---------------------------------------------------------------------------
-
-def _feature_key(features: Mapping[str, float], names: Sequence[str]) -> tuple:
-    return tuple(round(float(features[n]), 12) for n in names)
-
 
 def run_pareto_search(model: Any,
                       bounds: Mapping[str, Sequence[float]],

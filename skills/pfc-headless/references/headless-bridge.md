@@ -28,8 +28,11 @@ itasca_mcp_bridge.start(
     host="127.0.0.1",
     port=port,
     mode="console",
-    auto_upgrade=False,
+    auto_upgrade=True,
 )
+
+Set `ITASCA_MCP_BRIDGE_AUTO_UPGRADE=0` in the environment to opt out of bridge
+self-upgrades when offline pinning is explicitly required.
 ```
 
 Do not start `itasca-mcp-bridge.exe` in a separate terminal as a substitute
@@ -38,6 +41,25 @@ the engine main thread. A standalone interpreter has no engine module or main
 thread and will fail before a usable Bridge is available.
 
 ## Verification
+
+For the legacy Console start/stop wrappers, pass a separate signed
+`-AuthorizationCredential` for each operation. The corresponding console_cli.py
+option is `--authorization-credential`. The work directory must be within the
+configured project roots. A stop receipt includes the absolute saved_model
+path, saved_model_bytes and saved_model_sha256. Use a fresh save name.
+
+For bulk coordinates, use the plugin's read-only snapshot operation from the
+plugin root after connection verification. The destination must be a new file
+inside the project.
+
+```powershell
+python scripts/bridge_session.py positions --project "<project>" --instance-id pfc3d_9001 --evidence "<evidence.json>" --output "<project>/positions.json"
+```
+
+This reads one snapshot in 4500-byte chunks and checks length and SHA-256
+before writing compact JSON. An ordinary reply with a truncation marker fails
+with OUTPUT_TRUNCATED. For task logs request a smaller page. Never resubmit
+a task to recover its output.
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:9001/health

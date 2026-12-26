@@ -285,6 +285,37 @@ class HookInstallBindingTests(unittest.TestCase):
                     (output / nested).resolve(),
                 )
 
+    def test_claude_stage_is_a_self_hosted_marketplace(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = make_fixture(root / "source")
+            output = root / "host-claude"
+            process = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "host_official_install.py"),
+                    "--host", "claude",
+                    "--source", str(source),
+                    "--output", str(output),
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=30,
+            )
+            self.assertEqual(process.returncode, 0, process.stderr + process.stdout)
+            marketplace = json.loads(
+                (output / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(marketplace["name"], "pfc-local")
+            self.assertEqual(marketplace["plugins"][0]["name"], "pfc-scientific-research-agent")
+            self.assertEqual(marketplace["plugins"][0]["source"], "./")
+            self.assertTrue((output / ".claude-plugin" / "plugin.json").is_file())
+            self.assertEqual(
+                json.loads((output / ".mcp.json").read_text(encoding="utf-8")),
+                json.loads((output / "mcp.json").read_text(encoding="utf-8")),
+            )
+
     def test_every_host_materializes_agent_question_handoff(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -84,7 +84,23 @@ def install(source_pkg: Path, output: Path, host: str, plugin_root: str) -> dict
     elif host == "claude":
         manifest = load_json(output / "plugin.json")
         write_json(output / ".claude-plugin" / "plugin.json", manifest)
-        detail = "claude: .claude-plugin/plugin.json + absolute verified hook binding"
+        write_json(output / ".claude-plugin" / "marketplace.json", {
+            "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+            "name": "pfc-local",
+            "description": "Local PFC scientific research plugin",
+            "owner": {
+                "name": (manifest.get("author") or {}).get("name")
+                or "PFC Scientific Research Agent",
+            },
+            "plugins": [{
+                "name": manifest["name"],
+                "source": "./",
+                "category": "science",
+                "description": manifest.get("description", ""),
+            }],
+        })
+        detail = ("claude: .claude-plugin/plugin.json + self-hosted marketplace "
+                  "+ absolute verified hook binding")
 
     elif host == "workbuddy":
         manifest = load_json(output / "plugin.json")

@@ -33,13 +33,11 @@ SURROGATE_PREDICTED / verification_status=NOT_RUN.
 from __future__ import annotations
 
 import argparse
-import csv
-import hashlib
 import json
 import math
 import os
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -52,7 +50,7 @@ from pfc_calibration.inverse import local_identifiability_report  # noqa: E402
 from pfc_calibration.surrogate import fit_surrogate  # noqa: E402
 
 OUTDIR = os.path.join(t.ROOT, "assets", "reports")
-META = os.path.join(t.ROOT, "training", "PFC300_metadata_v1_0.csv")
+META = v2.META
 DEFAULT_DATE = "2026-12-17"
 DEFAULT_SEEDS = [42, 49, 61]
 FEATURES = list(t.FEATURE_SETS["core5"])
@@ -68,14 +66,9 @@ NU_SCALE = 0.5  # physical upper bound of Poisson ratio (preregistered)
 REF_DIGEST = pt.reference_point_digest(REF_POINT, RESPONSES, HARD_CHANNEL_CAPS)
 
 
-def _sha256(path: str) -> str:
-    with open(path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
-
-
-def _load_groups() -> Dict[str, str]:
-    with open(META, "r", encoding="utf-8-sig", newline="") as fh:
-        return {r["sample_id"]: r["group_id"] for r in csv.DictReader(fh)}
+# Shared helpers owned by train_surrogate_v2 (single implementation).
+_sha256 = v2._sha256
+_load_groups = v2.load_groups
 
 
 def _relative_scales(target_resp: Dict[str, float]) -> Dict[str, float]:
@@ -93,12 +86,7 @@ def _feature_key(features: Dict[str, float]) -> tuple:
 
 
 def _target_list(test_samples: Sequence[Any]) -> List[Any]:
-    ordered = sorted(test_samples, key=lambda s: int(s.sample_id[1:]))
-    if len(ordered) <= MAX_TARGETS:
-        return list(ordered)
-    step = len(ordered) / MAX_TARGETS
-    return [ordered[min(len(ordered) - 1, int(i * step))]
-            for i in range(MAX_TARGETS)]
+    return v2.benchmark_targets(test_samples, MAX_TARGETS)
 
 
 def _math_checks() -> Dict[str, Any]:

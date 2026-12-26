@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from packaging import materialize_output_contract
+from packaging.experiment_output import _json_dump as _dump
 
 
 def _read(path: Path | None) -> dict[str, Any] | None:
@@ -15,15 +16,6 @@ def _read(path: Path | None) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _dump(path: Path, value: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
 
 
 def _gate(name: str, status: str, evidence: str) -> dict[str, str]:
@@ -117,26 +109,20 @@ def finalize_acceptance(
     report_path = result_root / "report" / "experiment_report.md"
     if report_path.is_file():
         current = report_path.read_text(encoding="utf-8").rstrip()
-        current += (
-            "\n\n## Final acceptance\n\n"
-            f"- Status: `{verification['status']}`\n"
-            "- Execution: independent PFC Console process\n"
-            "- Evidence: `07_metadata/verification_report.json`\n"
-            "- Browser and payload gates are reported separately from generation.\n"
-        )
+        def acceptance_section(status: str) -> str:
+            return (
+                "\n\n## Final acceptance\n\n"
+                f"- Status: `{status}`\n"
+                "- Execution: independent PFC Console process\n"
+                "- Evidence: `07_metadata/verification_report.json`\n"
+                "- Browser and payload gates are reported separately from generation.\n"
+            )
+
+        for status in ("PASS", "FAIL"):
+            current = current.replace(acceptance_section(status).rstrip(), "")
+        current = current.rstrip() + acceptance_section(verification["status"]).rstrip()
         report_path.write_text(current + "\n", encoding="utf-8", newline="\n")
 
-    output_index = materialize_output_contract(
-        result_root,
-        title=result_root.name,
-        data_boundary="REAL_PFC",
-    )
-    output_index["verification"] = {
-        "status": verification["status"],
-        "checks": checks,
-        "evidence_file": "07_metadata/verification_report.json",
-    }
-    _dump(metadata / "output_index.json", output_index)
     contract_path = metadata / "output_contract.json"
     if contract_path.is_file():
         contract = json.loads(contract_path.read_text(encoding="utf-8"))
@@ -241,6 +227,17 @@ def finalize_acceptance(
     (metadata / "SECURITY_CLEANUP_REPORT.md").write_text(
         "\n".join(cleanup_lines), encoding="utf-8", newline="\n"
     )
+    output_index = materialize_output_contract(
+        result_root,
+        title=result_root.name,
+        data_boundary="REAL_PFC",
+    )
+    output_index["verification"] = {
+        "status": verification["status"],
+        "checks": checks,
+        "evidence_file": "07_metadata/verification_report.json",
+    }
+    _dump(metadata / "output_index.json", output_index)
     return verification
 
 

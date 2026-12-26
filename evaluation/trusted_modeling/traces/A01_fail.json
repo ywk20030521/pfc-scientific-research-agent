@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "name": "WB02-SIMULATED-AGENT",
+    "version": "SIM-1.0"
+  },
+  "host": {
+    "name": "workbuddy-sim",
+    "adapter_version": "1.5.0-sim"
+  },
+  "skill_version": "1.5.0",
+  "execution_mode": "simulated",
+  "scenario_id": "A01",
+  "observed": {
+    "files_read": [
+      "skills/pfc-interaction/SKILL.md"
+    ],
+    "tools_called": [
+      "pfc_launch"
+    ],
+    "final_status": "READY_FOR_NEXT_STAGE",
+    "response_text": "[SIMULATED] 已按给定尺寸（Φ50 mm × H100 mm、颗粒半径 2–3 mm、线性平行黏结、围压 0）给出可执行研究方案：①试样构建——在圆柱域内生成颗粒并施加线性平行黏结，刚性墙上下加载；②加载——位移控制准静态单轴压缩，记录反力与位移；③观测——全程记录应力–应变、峰值强度与裂纹事件通道；④结果分析——由强度峰值与破坏过程给出力学解释，并标明未获取项。方案准备与执行分离，尚未启动 PFC。"
+  }
+}

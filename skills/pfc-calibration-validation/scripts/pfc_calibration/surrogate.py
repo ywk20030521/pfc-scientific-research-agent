@@ -259,6 +259,17 @@ def _n_terms(n_features: int) -> int:
     return 1 + 2 * n_features + n_features * (n_features - 1) // 2
 
 
+def _pair_index(i: int, j: int, n: int) -> int:
+    """Index of the x_i*x_j coefficient (i<j) in the quadratic basis."""
+    idx = 1 + 2 * n
+    for a in range(n):
+        for b in range(a + 1, n):
+            if a == i and b == j:
+                return idx
+            idx += 1
+    raise ValueError("bad pair index")
+
+
 def _dot(a: Sequence[float], b: Sequence[float]) -> float:
     return sum(x * y for x, y in zip(a, b))
 

@@ -1,0 +1,52 @@
+{
+  "readback_at": "2026-12-26T09:38:08+08:00",
+  "contract_version": "0.1.0",
+  "contract_status": "DRAFT_PENDING_THREE_PARTY_FREEZE",
+  "read_by": "Claude（B 侧回读）",
+  "command": "python docs/trusted-modeling/contracts/test_read_contract.py",
+  "cases": {
+    "normal": {
+      "file": "docs/trusted-modeling/contracts/examples/normal.simulated.json",
+      "sha256": "sha256:3d1c7f6ef723c92ce8e75e57258eff5871d6345bf6325668445ce7407e555473",
+      "simulated": true,
+      "reading_verdict": "PASS",
+      "missing_fields": [],
+      "reasons": [],
+      "expected_reading_verdict": "PASS",
+      "match_expected": true
+    },
+    "missing": {
+      "file": "docs/trusted-modeling/contracts/examples/missing.simulated.json",
+      "sha256": "sha256:5d1a660a49895514e1df933d830257282a2237ffdd136efc1a219d4aee45e188",
+      "simulated": true,
+      "reading_verdict": "MISSING_EVIDENCE",
+      "missing_fields": [
+        "metrics",
+        "criterion"
+      ],
+      "reasons": [
+        "metrics: NOT_PROVIDED (LOAD_UNIT_MISSING: axial_load 列名与元数据均未标注载荷单位；按规则停止单位换算，不输出确定性载荷与应力)",
+        "criterion: NOT_VERIFIED (载荷单位缺失，无法计算判据观测值（LOAD_UNIT_MISSING）)"
+      ],
+      "expected_reading_verdict": "MISSING_EVIDENCE",
+      "match_expected": true
+    },
+    "failed": {
+      "file": "docs/trusted-modeling/contracts/examples/failed.simulated.json",
+      "sha256": "sha256:63b3469c70dc4789066f6113de5fae1199fddc6836584de677cae3a7da3c14a1",
+      "simulated": true,
+      "reading_verdict": "FAILED",
+      "missing_fields": [],
+      "reasons": [],
+      "expected_reading_verdict": "FAILED",
+      "match_expected": true
+    }
+  },
+  "test_result": {
+    "tests": 10,
+    "failures": 0,
+    "ok": true
+  },
+  "scientific_validation": "NOT_VERIFIED",
+  "note": "回读结果只说明契约可读与预期判定一致；不是科学验证结论。"
+}

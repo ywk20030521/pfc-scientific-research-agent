@@ -57,7 +57,12 @@ uv sync                      # recommended: creates .venv from pyproject.toml
 python -m pip install "numpy>=2.0" "psutil>=7.0" "PyYAML>=6.0"
 ```
 
-The upstream MCP server defaults to the tested `uvx itasca-mcp@0.11.8`.
+Readiness starts unpinned `uvx itasca-mcp` by default (latest upstream release).
+Formal task submission uses `uvx --offline itasca-mcp` so that index availability cannot
+interrupt startup. Keep the same uv cache between readiness and submission.
+If startup reports `stderr=CACHE_MISS`, restore the cache with a readiness
+check before authorizing a new submission. No tool call is retried.
+The offline flag is never added to operator overrides.
 To run against another upstream version or an explicit executable, set
 `PFC_ITASCA_MCP_COMMAND` (shell-like, quoted arguments allowed), for example:
 
@@ -222,20 +227,17 @@ exits after identity verification.
 
 ## Version namespaces
 
-This repository intentionally carries two version namespaces:
-
-- **Agent Plugin package version** — `plugin.json` and
-  `.workbuddy-plugin/plugin.json` (`1.4.1`). This is the version shown by the
-  host plugin manager.
-- **Portable tooling / build-schema version** — `pyproject.toml`,
-  `manifest.yaml` and `build_manifest.json` (`1.0.0`). These fields describe
-  the V1.0 portable package layer, not a competing plugin release.
-  `CHANGELOG.md` records the plugin release history; its newest entry matches
-  the version in `plugin.json`.
+The package release version and the portable tooling / build-schema version are
+synchronized at `1.5.0`: `plugin.json`, `.workbuddy-plugin/plugin.json`,
+`pyproject.toml`, `plugin.yaml`, `manifest.yaml`, `uv.lock`,
+`version_matrix.json` (`release_version`) and `build_manifest.json` all carry
+the same version. This is the version shown by the host plugin manager.
+`CHANGELOG.md` records the plugin release history; its newest release entry
+matches the version in `plugin.json`.
 
 Do not hand-edit a single version field: `build_manifest.json` pins file
-hashes, so version changes must be regenerated as a set. When reporting a
-plugin version, state which namespace you mean.
+hashes, so version changes must be regenerated as a set. Skill, host-adapter,
+and contract versions remain declared separately in `version_matrix.json`.
 
 `version_matrix.json` is the machine-readable bridge between those namespaces.
 It declares the exact Skill versions, host-adapter versions, contract versions,
@@ -307,7 +309,7 @@ python scripts/mcp_host_smoke.py
 python scripts/behavior_eval.py validate-suite
 python scripts/deployment_audit.py
 python scripts/plugin_status.py check hl.execution \
-  --dependency-version itasca-mcp=0.11.8
+  --dependency-version itasca-mcp=0.12.0
 python scripts/final_audit.py --installed <installed-plugin-root>
 
 # hook protocol: all host bindings execute through the trusted launcher
@@ -526,6 +528,8 @@ mechanism. All such statuses are preserved explicitly, never upgraded.
 
 ## Community and security
 
+- [Documentation index](docs/README.md)
+- [Change log](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [Code of conduct](CODE_OF_CONDUCT.md)

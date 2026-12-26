@@ -49,7 +49,7 @@ PROTOCOLS_DIR = os.path.join(SKILL_ROOT, "assets", "protocols")
 SOIL_SCALE_DIR = os.path.join(TRAINING_DIR, "soil_scale_pfc_scans")
 MULTI_CONDITION_DIR = os.path.join(TRAINING_DIR, "multicondition_targets")
 TEMPLATE_PATH = os.path.join(
-    SKILL_ROOT, "references", "CV-PR6预注册独立验证协议模板_土尺度.md")
+    SKILL_ROOT, "references", "CV-PR6-preregistered-validation-protocol-soil-scale.md")
 DEFAULT_DATE = "2026-12-17"
 
 KNOWN_FIDELITY = {

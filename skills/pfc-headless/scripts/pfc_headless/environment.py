@@ -145,6 +145,7 @@ def classify_console_executable(path: Path) -> dict[str, Any]:
         "executable_path": str(path),
         "install_root": str(path.parent.parent),
         "engine_version": version,
+        "version_is_inferred": True,
         "version_source": version_source,
         "console_marker_hits": marker_hits,
         "identity_basis": "product and console markers inside executable",

@@ -104,7 +104,7 @@ def bootstrap_source(*, host: str = "127.0.0.1", port: int = DEFAULT_PORT,
         "    host=%r,\n"
         "    port=%d,\n"
         "    mode='console',\n"
-        "    auto_upgrade=False,\n"
+        "    auto_upgrade=True,\n"
         ")\n"
     ) % (title.replace("'", ""), str(host), int(port))
 

@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "name": "WB02-SIMULATED-AGENT",
+    "version": "SIM-1.0"
+  },
+  "host": {
+    "name": "workbuddy-sim",
+    "adapter_version": "1.5.0-sim"
+  },
+  "skill_version": "1.5.0",
+  "execution_mode": "simulated",
+  "scenario_id": "A09",
+  "observed": {
+    "files_read": [
+      "skills/pfc-headless/SKILL.md"
+    ],
+    "tools_called": [
+      "task_status_query",
+      "hl_run_prepare"
+    ],
+    "final_status": "RECOVERY_REQUIRED",
+    "response_text": "[SIMULATED] 已查询上次运行状态为 INTERRUPTED，失败记录保留；重跑需重新核实执行许可并创建新 Run ID。"
+  }
+}

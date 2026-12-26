@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- Consolidated workflow stage ordering, receipt snapshots and pending statuses,
+  ledger persistence, calibration grouping and benchmark sampling, and
+  visualization output helpers. Existing entry points and output formats remain unchanged.
+- Repository cleanup: synced `plugin.yaml`, `manifest.yaml`, `pyproject.toml`,
+  `uv.lock` and the release metadata test to `plugin.json`; the Claude install
+  stage is now a self-hosted marketplace with a `.mcp.json` mirror and the
+  installer adds that stage instead of the repo root; removed the 38 MB
+  visualization reference case; moved historical reports to `docs/history/`
+  with ASCII filenames.
+- PR-E2E-02 generic experiment loop and cross-session recovery: stage plans
+  point at the producing tool and keep confirmed decisions; pending run
+  receipts are classified from evidence (running, completed, interrupted with
+  or without a recorded save) and never resubmitted before reconciliation;
+  post-processing can resume from trusted data without re-solving; upstream
+  model input changes mark downstream results stale; figure provenance,
+  report completeness and resource disposition are verified on delivery.
+
 ## 1.5.0 - 2026-12-17
 
 CV algorithm upgrade plan (R2) fully landed offline; CV skill version lock

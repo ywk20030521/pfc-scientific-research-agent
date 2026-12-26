@@ -59,23 +59,23 @@ when changing architecture or resolving a conflict.
 
 | Current task | Read |
 |---|---|
-| Lifecycle, C1–C8 or module boundaries | [01_CV总体架构与标定验证工作流强制规范.md](references/specs/01_CV总体架构与标定验证工作流强制规范.md) |
-| Data classes, parameter classes or condition fingerprints | [02_CV标定数据与模型条件契约强制规范.md](references/specs/02_CV标定数据与模型条件契约强制规范.md) |
-| Macro–micro relations or contact-model knowledge | [03_CV宏观细观关系与机制知识强制规范.md](references/specs/03_CV宏观细观关系与机制知识强制规范.md) |
-| Sensitivity, coupling or identifiability | [04_CV参数敏感性可辨识性与耦合分析强制规范.md](references/specs/04_CV参数敏感性可辨识性与耦合分析强制规范.md) |
-| Parameter negotiation or next-best experiment | [05_CV参数协商与最优试算强制规范.md](references/specs/05_CV参数协商与最优试算强制规范.md) |
-| Calibration search or surrogate-model use | [06_CV数值标定与代理模型强制规范.md](references/specs/06_CV数值标定与代理模型强制规范.md) |
-| Independent validation or freeze recommendation | [07_CV独立工况验证与参数冻结强制规范.md](references/specs/07_CV独立工况验证与参数冻结强制规范.md) |
-| Traceability, failed trials or acceptance | [08_CV参数知识沉淀与质量验收强制规范.md](references/specs/08_CV参数知识沉淀与质量验收强制规范.md) |
-| Training data, grouped splits or model lifecycle | [09_CV训练数据与智能标定模型生命周期强制规范.md](references/specs/09_CV训练数据与智能标定模型生命周期强制规范.md) |
-| Responsibility boundary or full hierarchy | [CV_BOUNDARIES.md](references/specs/CV_BOUNDARIES.md) or [00_PFC-CV强制技术规范总索引.md](references/specs/00_PFC-CV强制技术规范总索引.md) |
+| Lifecycle, C1–C8 or module boundaries | [01_CV-architecture-calibration-workflow.md](references/specs/01_CV-architecture-calibration-workflow.md) |
+| Data classes, parameter classes or condition fingerprints | [02_CV-data-model-condition-contract.md](references/specs/02_CV-data-model-condition-contract.md) |
+| Macro–micro relations or contact-model knowledge | [03_CV-macro-micro-knowledge.md](references/specs/03_CV-macro-micro-knowledge.md) |
+| Sensitivity, coupling or identifiability | [04_CV-sensitivity-identifiability-coupling.md](references/specs/04_CV-sensitivity-identifiability-coupling.md) |
+| Parameter negotiation or next-best experiment | [05_CV-parameter-negotiation-trial.md](references/specs/05_CV-parameter-negotiation-trial.md) |
+| Calibration search or surrogate-model use | [06_CV-numerical-calibration-surrogate.md](references/specs/06_CV-numerical-calibration-surrogate.md) |
+| Independent validation or freeze recommendation | [07_CV-independent-validation-freeze.md](references/specs/07_CV-independent-validation-freeze.md) |
+| Traceability, failed trials or acceptance | [08_CV-knowledge-acceptance.md](references/specs/08_CV-knowledge-acceptance.md) |
+| Training data, grouped splits or model lifecycle | [09_CV-training-data-model-lifecycle.md](references/specs/09_CV-training-data-model-lifecycle.md) |
+| Responsibility boundary or full hierarchy | [CV_BOUNDARIES.md](references/specs/CV_BOUNDARIES.md) or [00_PFC-CV-spec-index.md](references/specs/00_PFC-CV-spec-index.md) |
 
 For a large spec, grep for the relevant section instead of loading it whole. `references/s4_calibration_spec.md` (S4 V2.0) and `references/skill_boundaries.md` are **historical baselines** — their content migrated into the 6.0 spec system; if they conflict, the 6.0 specs win. Never claim a designed capability is implemented without evidence (see status table below).
 
 ## Working procedure
 
 1. Read the direct specialist route for the current task; use
-   `references/specs/00_PFC-CV强制技术规范总索引.md` only for architecture
+   `references/specs/00_PFC-CV-spec-index.md` only for architecture
    changes or conflict resolution. Obey the seven最高原则: 科学关系先于调参；每参数独立论证但不孤立确定（B 方案）；真实 PFC 结果为计算依据；独立验证为标定成功必要条件；参数冻结由科研判断决定；训练-物理-试算-验证闭环；模型输出带可信边界。
 2. Read `references/specs/CV_BOUNDARIES.md` to classify each action. This skill does not execute PFC, orchestrate skills, or keep a research ledger.
 3. Create the engine with the unified facade: `ParameterCalibrationEngine(project)`; all six modules share one project and workflow state.
@@ -119,7 +119,7 @@ For a large spec, grep for the relevant section instead of loading it whole. `re
 | `scripts/pfc_calibration/closure.py` | PR6 offline closed-loop contract skeleton: `SURROGATE_PREDICTED → PFC_VERIFIED → SCIENTIFICALLY_VALIDATED` guarded state machine, two-step authorization (params approval ≠ `OPERATION_PERMIT`), run receipts, five-class run-quality classification + backflow policy, preregistered immutable validation protocols (locked hash, no retroactive re-judgement); never starts PFC, never fabricates evidence |
 | `scripts/run_pareto_benchmark.py` | PR5 offline Pareto + explainability benchmark on PFC300 (preregistered ref point [1.0,1.0,1.0] + hard E cap 0.5; relative-error normalization) → `assets/reports/pareto_2026-12-17.json` and `explainability_2026-12-17.json`; real PFC status `NOT_RUN` |
 | `scripts/run_pr6_readiness.py` | PR6 final-stage readiness gate: inventories data assets, validates OPERATION_PERMIT / locked preregistered-protocol artifacts against `closure` contracts, emits gap report + authorized-session runbook → `assets/reports/pr6_readiness_2026-12-17.json`; gates E1-E4, real E2E `NOT_RUN` until the authorized session |
-| `references/CV-PR6预注册独立验证协议模板_土尺度.md` | PR6 preregistered independent-validation protocol TEMPLATE (DRAFT, not locked): conditions, channel tolerances, failure-mode criteria, repeatability, applicability scope, lock/registration order |
+| `references/CV-PR6-preregistered-validation-protocol-soil-scale.md` | PR6 preregistered independent-validation protocol TEMPLATE (DRAFT, not locked): conditions, channel tolerances, failure-mode criteria, repeatability, applicability scope, lock/registration order |
 | `training/PFC300.csv` | 300 real PFC meso→macro records (`REAL_PFC` / `NUMERICAL_PFC_SCAN`); see `training/README.md` |
 | `references/specs/` | Nine mandatory specs 00–09 + `CV_BOUNDARIES.md` |
 | `assets/reports/` | Machine-readable verification output (not loaded into context) |

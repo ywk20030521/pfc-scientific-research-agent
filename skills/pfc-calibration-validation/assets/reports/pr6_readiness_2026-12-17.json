@@ -60,7 +60,7 @@
   "preregistered_protocol": {
     "status": "DRAFT_ONLY",
     "artifact_dir": "assets\\protocols",
-    "template": "references\\CV-PR6预注册独立验证协议模板_土尺度.md",
+    "template": "references\\CV-PR6-preregistered-validation-protocol-soil-scale.md",
     "template_locked": false,
     "locked_protocols": [],
     "invalid_artifacts": [],

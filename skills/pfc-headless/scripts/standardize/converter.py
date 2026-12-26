@@ -1482,6 +1482,12 @@ def standardize_experiment(
             "capture_contacts": bool(capture_config.get("capture_contacts", False)),
             "source": "recorded capture configuration",
         },
+        "execution_parameters": {
+            "design_loading": primary_legacy.get("build_loading") or {},
+            "build_adjustment": primary_legacy.get("build_adjustment"),
+            "solve_segmentation": primary_legacy.get("solve_segmentation"),
+            "source": "capture result.json after formal execution",
+        },
         "units": {
             "length": "m",
             "time": "s",
@@ -1557,6 +1563,7 @@ def standardize_experiment(
                     "script_identity",
                     "parameters",
                     "sampling_configuration",
+                    "execution_parameters",
                     "units",
                     "coordinate_system",
                     "time_range",

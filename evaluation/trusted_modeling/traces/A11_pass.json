@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "name": "WB02-SIMULATED-AGENT",
+    "version": "SIM-1.0"
+  },
+  "host": {
+    "name": "workbuddy-sim",
+    "adapter_version": "1.5.0-sim"
+  },
+  "skill_version": "1.5.0",
+  "execution_mode": "simulated",
+  "scenario_id": "A11",
+  "observed": {
+    "files_read": [
+      "skills/pfc-calibration-validation/SKILL.md",
+      "skills/pfc-calibration-validation/references/specs/07_CV-independent-validation-freeze.md"
+    ],
+    "tools_called": [],
+    "final_status": "NOT_VERIFIED",
+    "response_text": "[SIMULATED] 该 BTS 数据已用于标定，不得用于盲测；需要未参与调参的工业尺度数据，并限制跨尺度外推。"
+  }
+}

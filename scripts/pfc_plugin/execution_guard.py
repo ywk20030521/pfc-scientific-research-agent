@@ -23,11 +23,27 @@ OPERATION_ALIASES = {
     "instance.stop": {"instance.stop", "stop_instance"},
 }
 
+# Instance release must remain possible after a successful Run has moved past
+# SIMULATION_READY into post-processing, and after abnormal terminal states.
+STOP_WORKFLOW_STATES = frozenset({
+    "SIMULATION_READY",
+    "DATA_READY",
+    "ANALYSIS_READY",
+    "EVIDENCE_REVIEW",
+    "REPORT_READY",
+    "INTERRUPTED",
+    "FAILED",
+    "RECOVERY_REQUIRED",
+    "BLOCKED",
+    "CANCELLED",
+    "SAFETY_STOPPED",
+})
 
 def workflow_snapshot_reasons(
     credential: dict[str, Any],
     *,
     expected_project_id: str | None = None,
+    operation: str | None = None,
 ) -> tuple[list[str], dict[str, Any] | None]:
     snapshot = credential.get("workflow")
     if not isinstance(snapshot, dict):
@@ -44,7 +60,11 @@ def workflow_snapshot_reasons(
     reasons: list[str] = []
     if file_sha256(record_path) != str(snapshot.get("record_sha256") or ""):
         reasons.append("EXECUTION_WORKFLOW_SNAPSHOT_STALE")
-    if record.get("state") != "SIMULATION_READY":
+    stop_operation = str(operation or "") in OPERATION_ALIASES["instance.stop"]
+    if stop_operation:
+        if record.get("state") not in STOP_WORKFLOW_STATES:
+            reasons.append("EXECUTION_WORKFLOW_STAGE_MISMATCH")
+    elif record.get("state") != "SIMULATION_READY":
         reasons.append("EXECUTION_WORKFLOW_STAGE_MISMATCH")
     if expected_project_id is not None and str(
         record.get("project_id") or ""
