@@ -367,5 +367,91 @@ class RnaAdapterCliTests(unittest.TestCase):
             self.assertIn("experiment_driver.py", saved["bundle"]["scripts"])
 
 
+class RnaCompilerModuleCliTests(unittest.TestCase):
+    """Public `python -m pfc_headless.script_compiler` entry over spec files."""
+
+    PRESETS = (
+        "uniaxial_compression",
+        "brazilian_tensile_splitting",
+        "triaxial_compression",
+        "direct_shear",
+    )
+
+    def _run(self, *args: str):
+        import os
+        import subprocess
+
+        env = dict(os.environ)
+        headless_scripts = ROOT / "skills" / "pfc-headless" / "scripts"
+        env["PYTHONPATH"] = str(headless_scripts) + os.pathsep + env.get("PYTHONPATH", "")
+        return subprocess.run(
+            [sys.executable, "-m", "pfc_headless.script_compiler", *args],
+            capture_output=True, text=True, encoding="utf-8", env=env, timeout=120,
+        )
+
+    def _write_spec(self, path: Path, spec: dict) -> Path:
+        path.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        return path
+
+    def test_plan_spec_file_roundtrip_for_all_four_presets(self) -> None:
+        for name in self.PRESETS:
+            with self.subTest(preset=name), tempfile.TemporaryDirectory() as tmp:
+                spec_file = self._write_spec(Path(tmp) / "spec.json", build_preset(name))
+                out_dir = Path(tmp) / "out"
+                proc = self._run("plan", "--spec-file", str(spec_file), "--out-dir", str(out_dir))
+                self.assertEqual(proc.returncode, 0, proc.stderr[-600:])
+                info = json.loads(proc.stdout)
+                self.assertEqual(info["status"], "PASS")
+                self.assertEqual(info["preflight"], "PASS")
+                self.assertTrue(Path(info["files"]["plan_json"]).is_file())
+
+                verify = self._run("verify-plan", "--plan", info["files"]["plan_json"])
+                self.assertEqual(verify.returncode, 0, verify.stderr[-600:])
+                vinfo = json.loads(verify.stdout)
+                self.assertFalse(vinfo["recompiled"])
+                self.assertEqual(vinfo["plan_hash"], info["plan_hash"])
+
+    def test_plan_alias_matches_spec_file_and_bad_inputs_fail_without_residue(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            spec_file = self._write_spec(
+                Path(tmp) / "spec.json", build_preset("uniaxial_compression")
+            )
+            out_spec = Path(tmp) / "out_spec"
+            out_alias = Path(tmp) / "out_alias"
+            p_spec = self._run("plan", "--spec-file", str(spec_file), "--out-dir", str(out_spec))
+            p_alias = self._run(
+                "plan", "--program_spec-file", str(spec_file), "--out-dir", str(out_alias)
+            )
+            self.assertEqual(p_spec.returncode, 0, p_spec.stderr[-600:])
+            self.assertEqual(p_alias.returncode, 0, p_alias.stderr[-600:])
+            self.assertEqual(
+                json.loads(p_spec.stdout)["plan_hash"], json.loads(p_alias.stdout)["plan_hash"]
+            )
+
+            out_missing = Path(tmp) / "out_missing"
+            p_missing = self._run("plan", "--out-dir", str(out_missing))
+            self.assertNotEqual(p_missing.returncode, 0)
+            self.assertFalse(out_missing.exists())
+
+            other_file = self._write_spec(
+                Path(tmp) / "other.json", build_preset("direct_shear")
+            )
+            out_conflict = Path(tmp) / "out_conflict"
+            p_conflict = self._run(
+                "plan", "--spec-file", str(spec_file), "--program_spec-file", str(other_file),
+                "--out-dir", str(out_conflict),
+            )
+            self.assertNotEqual(p_conflict.returncode, 0)
+            self.assertFalse(out_conflict.exists())
+
+            bad_file = Path(tmp) / "bad.json"
+            bad_file.write_text("{not json", encoding="utf-8")
+            out_bad = Path(tmp) / "out_bad"
+            p_bad = self._run("plan", "--spec-file", str(bad_file), "--out-dir", str(out_bad))
+            self.assertNotEqual(p_bad.returncode, 0)
+            self.assertNotIn("PASS", p_bad.stdout)
+            self.assertFalse(out_bad.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
