@@ -226,7 +226,11 @@ class ExperimentResumeTests(unittest.TestCase):
             env=env,
             capture_output=True,
             text=True,
-            check=True,
+        )
+        self.assertEqual(
+            completed.returncode,
+            0,
+            msg=f"workflow_status subprocess failed:\n{completed.stderr}",
         )
         reopened = json.loads(completed.stdout.strip().splitlines()[-1])
         self.assertEqual(
@@ -322,7 +326,11 @@ class ExperimentResumeTests(unittest.TestCase):
             env=env,
             capture_output=True,
             text=True,
-            check=True,
+        )
+        self.assertEqual(
+            completed.returncode,
+            0,
+            msg=f"workflow_status subprocess failed:\n{completed.stderr}",
         )
         status = json.loads(completed.stdout.strip().splitlines()[-1])
         self.assertEqual(status["workflow"]["state"], "RECOVERY_REQUIRED")
