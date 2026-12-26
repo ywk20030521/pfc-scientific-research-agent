@@ -14,7 +14,7 @@
 | `k2-round-06` / `general-disc-06` | `0c1a3c` | 84.492 | 104 / 3,674 / 52,181 | 9,653.005 | 10,248→10,248 | `NO_BOND_BREAKS` | `REPORT_READY` / `COMPLETE` |
 | `b06-positive-01` / `general-disc-b06` | `bdbbeb` | 89.968 | 104 / 3,674 / 52,181 | 8,571.649 | 10,248→9,226 | `CONSISTENT`（1,022/1,022/1,022） | `EVIDENCE_REVIEW` / 清单 `COMPLETE` 但报告范围 FAIL |
 
-K2 三轮共同观测：行程 4.800021e-5 m；双零仅加载前循环 1,000，`both_zero_after_loading=[]`；五字段 520/520 帧对照一致；`analysis.json` 190 文件无错误、终验两次各 195 文件无错误、验收段各 1 处；浏览器验收 9 图通过、页面错误 0、外部请求 0；payload 104/104 帧 PASS；保存模型 SHA 分别为 `c6cab7aa…`、`eb4431c8…`、`d531e756…`，释放后端口释放、无残留；每次释放后下一项目均正常启动（K5 后续任务检查证据）。
+K2 三轮共同观测：行程 4.800021e-5 m；双零仅加载前循环 1,000，`both_zero_after_loading=[]`；五字段 520/520 帧对照一致；`analysis.json` 190 文件无错误、终验两次各 195 文件无错误、验收段各 1 处；浏览器验收 9 图通过、页面错误 0、外部请求 0；payload 104/104 帧 PASS；保存模型 SHA 分别为 `c6cab7aa…`、`eb4431c8…`、`d531e756…`，释放后端口释放、无残留；每次释放后下一项目均正常启动（K5 后续任务检查证据）。记录说明：`general-disc-04` 的 `run.json` 结束时间被轮询延迟到 11:07:53（任务实际引擎墙钟 93.657 s，起止 10:57:41→10:59:15 UTC，仍在 1,200 s 内）；这是监控轮询未读取嵌套状态造成的记录时刻偏差，未重跑、未改记录。
 
 B06 正例观测：104 帧、3,674 球、循环 1,000→52,181；`bond_callback_events=1022`、`event_file_rows=1022`、`lost_bonded_contacts=1022`，事件通道 `CONSISTENT`；`fracture_events.csv` 1,022 行；峰值 8,571.649 N（顶）/8,571.404 N（底），行程 4.800021e-5 m，`both_zero_after_loading=[]`；保存模型 `a7757796…`，受控停止、端口释放。B06 接受标准四项全部满足（见 `output/strategy-r5/runs/general-disc-b06/outcome.json`）。
 
