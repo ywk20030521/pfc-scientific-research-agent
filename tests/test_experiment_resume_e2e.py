@@ -218,7 +218,7 @@ class ExperimentResumeTests(unittest.TestCase):
         env = os.environ.copy()
         script = (
             "import json,sys; sys.path.insert(0, %r); import pfc_gateway; "
-            "print(json.dumps(pfc_gateway.Gateway().workflow_status(%r), ensure_ascii=False))"
+            "print(json.dumps(pfc_gateway.Gateway().workflow_status(%r), ensure_ascii=True))"
             % (str(ROOT / "scripts"), self._base())
         )
         completed = subprocess.run(
@@ -226,7 +226,11 @@ class ExperimentResumeTests(unittest.TestCase):
             env=env,
             capture_output=True,
             text=True,
-            check=True,
+        )
+        self.assertEqual(
+            completed.returncode,
+            0,
+            msg=f"workflow_status subprocess failed:\n{completed.stderr}",
         )
         reopened = json.loads(completed.stdout.strip().splitlines()[-1])
         self.assertEqual(
@@ -314,7 +318,7 @@ class ExperimentResumeTests(unittest.TestCase):
         env = os.environ.copy()
         script = (
             "import json,sys; sys.path.insert(0, %r); import pfc_gateway; "
-            "print(json.dumps(pfc_gateway.Gateway().workflow_status(%r), ensure_ascii=False))"
+            "print(json.dumps(pfc_gateway.Gateway().workflow_status(%r), ensure_ascii=True))"
             % (str(ROOT / "scripts"), self._base())
         )
         completed = subprocess.run(
@@ -322,7 +326,11 @@ class ExperimentResumeTests(unittest.TestCase):
             env=env,
             capture_output=True,
             text=True,
-            check=True,
+        )
+        self.assertEqual(
+            completed.returncode,
+            0,
+            msg=f"workflow_status subprocess failed:\n{completed.stderr}",
         )
         status = json.loads(completed.stdout.strip().splitlines()[-1])
         self.assertEqual(status["workflow"]["state"], "RECOVERY_REQUIRED")

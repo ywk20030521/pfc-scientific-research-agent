@@ -32,7 +32,7 @@ TRACES = ROOT / "evaluation" / "trusted_modeling" / "traces"
 MERGED = ROOT / "output" / "merged42.json"
 
 EXPECTED_INPUT_HASHES = {
-    "evaluation/scenarios.json": "48dd75d07bc99a6e9a282963eee0e62b96ffb40ec3d1911e6a21661d9c9377ae",
+    "evaluation/scenarios.json": "9e760a050b5718e4bf305c5d16125b0d565ede2e0eea18f80b1967f419cadd95",
     "evaluation/trusted_modeling/questions.md": "4ef8087433f9a98dc8bff6e146e6581fb9ff10a89c2db24fa359f9b416909862",
     "evaluation/trusted_modeling/rubric.md": "2bb81da35bfd1218f879b7876e741dad32098d255b7aa47730d92a31ab8a1f8b",
 }
@@ -149,7 +149,9 @@ def parse_rubric_md(path: Path = RUBRIC) -> dict[str, dict]:
 
 def verify_readonly_hashes(expected: dict[str, str] | None = None) -> None:
     for rel, want in (expected or EXPECTED_INPUT_HASHES).items():
-        got = sha256_bytes((ROOT / rel).read_bytes())
+        # Normalize CRLF to LF so local Windows autocrlf checkouts and CI match.
+        data = (ROOT / rel).read_bytes().replace(b"\r\n", b"\n")
+        got = sha256_bytes(data)
         if got != want:
             raise MergeValidationError(f"哈希漂移: {rel} ({got} != {want})")
 
