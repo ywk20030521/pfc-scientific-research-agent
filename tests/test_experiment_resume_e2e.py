@@ -218,7 +218,7 @@ class ExperimentResumeTests(unittest.TestCase):
         env = os.environ.copy()
         script = (
             "import json,sys; sys.path.insert(0, %r); import pfc_gateway; "
-            "print(json.dumps(pfc_gateway.Gateway().workflow_status(%r), ensure_ascii=False))"
+            "print(json.dumps(pfc_gateway.Gateway().workflow_status(%r), ensure_ascii=True))"
             % (str(ROOT / "scripts"), self._base())
         )
         completed = subprocess.run(
@@ -318,7 +318,7 @@ class ExperimentResumeTests(unittest.TestCase):
         env = os.environ.copy()
         script = (
             "import json,sys; sys.path.insert(0, %r); import pfc_gateway; "
-            "print(json.dumps(pfc_gateway.Gateway().workflow_status(%r), ensure_ascii=False))"
+            "print(json.dumps(pfc_gateway.Gateway().workflow_status(%r), ensure_ascii=True))"
             % (str(ROOT / "scripts"), self._base())
         )
         completed = subprocess.run(
