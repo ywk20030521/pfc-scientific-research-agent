@@ -23,12 +23,19 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import behavior_eval  # noqa: E402
+from pfc_plugin.layout import resource  # noqa: E402
 
-ORIGINAL = ROOT / "evaluation" / "scenarios.json"
-NEW = ROOT / "evaluation" / "trusted_modeling" / "scenarios.json"
-QUESTIONS = ROOT / "evaluation" / "trusted_modeling" / "questions.md"
-RUBRIC = ROOT / "evaluation" / "trusted_modeling" / "rubric.md"
-TRACES = ROOT / "evaluation" / "trusted_modeling" / "traces"
+
+def _repo_path(rel: str) -> Path:
+    top, *rest = rel.split("/")
+    return resource(ROOT, top).joinpath(*rest)
+
+
+ORIGINAL = _repo_path("evaluation/scenarios.json")
+NEW = _repo_path("evaluation/trusted_modeling/scenarios.json")
+QUESTIONS = _repo_path("evaluation/trusted_modeling/questions.md")
+RUBRIC = _repo_path("evaluation/trusted_modeling/rubric.md")
+TRACES = _repo_path("evaluation/trusted_modeling/traces")
 MERGED = ROOT / "output" / "merged42.json"
 
 EXPECTED_INPUT_HASHES = {
@@ -150,7 +157,7 @@ def parse_rubric_md(path: Path = RUBRIC) -> dict[str, dict]:
 def verify_readonly_hashes(expected: dict[str, str] | None = None) -> None:
     for rel, want in (expected or EXPECTED_INPUT_HASHES).items():
         # Normalize CRLF to LF so local Windows autocrlf checkouts and CI match.
-        data = (ROOT / rel).read_bytes().replace(b"\r\n", b"\n")
+        data = _repo_path(rel).read_bytes().replace(b"\r\n", b"\n")
         got = sha256_bytes(data)
         if got != want:
             raise MergeValidationError(f"哈希漂移: {rel} ({got} != {want})")
@@ -419,7 +426,7 @@ class TrustedScenarioTests(unittest.TestCase):
             req = scenario["requirements"]
             for key in ("required_files_any", "required_files_all"):
                 for rel in req.get(key, []):
-                    self.assertTrue((ROOT / rel).is_file(), f"{scenario['id']}: {rel}")
+                    self.assertTrue(_repo_path(rel).is_file(), f"{scenario['id']}: {rel}")
 
     # ---------- 24 trace judgments ----------
 
