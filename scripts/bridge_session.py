@@ -482,11 +482,14 @@ def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
                     request_id += 1
                     last = _task_status(reply)
                     status = str(last["task_status"])
+                    # Keep terminal=false until the final update below writes the
+                    # terminal state together with terminal=true, so readers never
+                    # observe terminal=true with state still RUNNING.
                     _update_status(
                         status_path,
                         task_status=status,
                         reconnects=reconnects,
-                        terminal=status.lower() in terminal_states,
+                        terminal=False,
                     )
                     print(
                         json.dumps(

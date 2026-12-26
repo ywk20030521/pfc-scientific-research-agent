@@ -4,7 +4,7 @@
   "version": "1.5.0",
   "capability_count": 5,
   "file_count": 605,
-  "sha256": "sha256:1b9c5c641eaa8f4ec42240a9b9d2e3b43a7245efd61463cd152020a2917f136b",
+  "sha256": "sha256:d0b66ef0cd44417c137693dd627fb0f33322b94473e7b4cc21a01e3af1ee5c8f",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -328,8 +328,8 @@
     },
     {
       "path": "scripts/bridge_session.py",
-      "size_bytes": 25546,
-      "sha256": "b752e2e71f096070c5a5d15012fb36cfb71afd1ded401e1b0f4a6297df1e428d"
+      "size_bytes": 25753,
+      "sha256": "d8ecadd0ca58f2e0e92f8f9d1de360e5593b75a3a4d42bcc1be2b2d55e5a488b"
     },
     {
       "path": "scripts/build_package.py",
