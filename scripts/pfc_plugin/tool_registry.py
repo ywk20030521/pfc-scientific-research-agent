@@ -132,6 +132,9 @@ def validate_tool_arguments(name: str, args: dict[str, Any]) -> str | None:
             return "MISSING_REQUIRED_ARGUMENT:%s" % ",".join(
                 sorted(conditional_missing)
             )
+    if name == "hl_prepare_run":
+        if args.get("build_spec") is not None and args.get("build_spec_file") is not None:
+            return "MUTUALLY_EXCLUSIVE_ARGUMENTS:build_spec,build_spec_file"
     unknown = [key for key in args if key not in properties]
     if unknown:
         return "UNKNOWN_ARGUMENT:%s" % ",".join(sorted(unknown))
@@ -489,6 +492,7 @@ TOOLS: list[dict[str, Any]] = [
                 "instance_id": {"type": "string"},
                 "parameters": {"type": "object"},
                 "build_spec": {"type": "object"},
+                "build_spec_file": {"type": "string"},
                 "require_plan": {"type": "boolean"},
                 "authorization_credential": {"type": "string"},
             },

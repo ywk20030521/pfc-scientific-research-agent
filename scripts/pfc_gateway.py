@@ -375,6 +375,51 @@ def _state_semantics(state: str) -> dict[str, Any]:
     }
 
 
+MAX_INLINE_BUILD_SPEC_CHARS = 20000
+
+
+def _prepare_build_spec_error(args: dict[str, Any]) -> dict[str, Any] | None:
+    """Reject ambiguous or oversized build-spec inputs before any operation."""
+    build_spec = args.get("build_spec")
+    build_spec_file = args.get("build_spec_file")
+    if build_spec is not None and build_spec_file is not None:
+        return {
+            "status": "FAIL",
+            "error": "MUTUALLY_EXCLUSIVE_ARGUMENTS:build_spec,build_spec_file",
+        }
+    if build_spec is not None:
+        encoded = json.dumps(build_spec, ensure_ascii=False, sort_keys=True)
+        if len(encoded) > MAX_INLINE_BUILD_SPEC_CHARS:
+            return {
+                "status": "FAIL",
+                "error": (
+                    "BUILD_SPEC_INLINE_TOO_LARGE: inline build_spec is "
+                    f"{len(encoded)} characters (limit {MAX_INLINE_BUILD_SPEC_CHARS}); "
+                    "write the plan to a JSON file inside the approved project and "
+                    "pass build_spec_file instead"
+                ),
+            }
+    if build_spec_file is not None:
+        project = str(args.get("project") or "").strip()
+        if not project:
+            return {"status": "FAIL", "error": "BUILD_SPEC_FILE_PROJECT_REQUIRED"}
+        project_path = Path(project).expanduser().resolve()
+        candidate = Path(str(build_spec_file)).expanduser()
+        if not candidate.is_absolute():
+            candidate = project_path / candidate
+        try:
+            candidate.resolve().relative_to(project_path)
+        except (OSError, ValueError):
+            return {
+                "status": "FAIL",
+                "error": (
+                    "BUILD_SPEC_FILE_OUTSIDE_PROJECT: build_spec_file must be "
+                    "inside the approved project directory"
+                ),
+            }
+    return None
+
+
 class Gateway:
     def __init__(self) -> None:
         self.elicitor = _elicit_user
@@ -1650,6 +1695,9 @@ class Gateway:
         )
 
     def hl_prepare_run(self, args: dict[str, Any]) -> dict[str, Any]:
+        input_error = _prepare_build_spec_error(args)
+        if input_error is not None:
+            return input_error
         return self._run_formal_operation(
             args,
             operation="run.prepare",

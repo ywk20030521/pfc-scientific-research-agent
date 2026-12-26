@@ -290,7 +290,8 @@ user's GUI.
 - [references/pfc3d9_command_pitfalls.md](references/pfc3d9_command_pitfalls.md) — live-verified PFC3D 9.0 command/API spellings (pb_fa vs pb_fric, ball radius attribute/Python setter, contact introspection, compact-and-cure specimen forming, large-strain/wall/ballarray differences). Read before authoring any PFC3D model command.
 
 For specimen generation, do not hand-author PFC commands. Supply a
-`ModelBuildSpec` to `hl_prepare_run` (`build_spec`) or inspect the compiled
+`ModelBuildSpec` to `hl_prepare_run` (`build_spec`, or `build_spec_file` with a
+plan JSON file inside the approved project) or inspect the compiled
 commands first with `hl_compile_model`. The compiler owns the verified
 compact-and-cure sequence (cubic packing, cylinder trim, matched platens,
 bonded contact network, segmented loading) and records the spec hash, recipe

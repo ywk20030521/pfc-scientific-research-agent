@@ -207,6 +207,21 @@ def _evidence(
     }
 
 
+def _project_input_file(project_path: Path, reference: str) -> Path:
+    candidate = Path(str(reference)).expanduser()
+    if not candidate.is_absolute():
+        candidate = project_path / candidate
+    resolved = candidate.resolve()
+    try:
+        resolved.relative_to(project_path.resolve())
+    except ValueError as exc:
+        raise HeadlessError(
+            "BUILD_SPEC_FILE_OUTSIDE_PROJECT: build spec file must be inside "
+            "the approved project directory"
+        ) from exc
+    return resolved
+
+
 def prepare_run(args: argparse.Namespace) -> dict[str, Any]:
     project_path = Path(args.project).resolve()
     parameters = json.loads(args.parameters or "{}")
@@ -214,25 +229,48 @@ def prepare_run(args: argparse.Namespace) -> dict[str, Any]:
         raise ValueError("--parameters must be a JSON object")
     build_spec = None
     build_file_arg = getattr(args, "build_spec_file", None)
+    inline_build_arg = getattr(args, "build_spec", None)
+    if build_file_arg and inline_build_arg:
+        raise HeadlessError(
+            "MUTUALLY_EXCLUSIVE_ARGUMENTS: --build-spec and --build-spec-file"
+        )
     if build_file_arg:
-        build_spec = json.loads(Path(build_file_arg).read_text(encoding="utf-8"))
+        spec_path = _project_input_file(project_path, build_file_arg)
+        try:
+            build_spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise HeadlessError(
+                f"BUILD_SPEC_FILE_INVALID: cannot read {spec_path}: {exc}"
+            ) from exc
         if not isinstance(build_spec, dict):
-            raise ValueError("--build-spec-file must contain a JSON object")
-    elif getattr(args, "build_spec", None):
-        raw_spec = str(args.build_spec)
+            raise HeadlessError(
+                "BUILD_SPEC_FILE_INVALID: --build-spec-file must contain a JSON object"
+            )
+    elif inline_build_arg:
+        raw_spec = str(inline_build_arg)
         candidate_path = Path(raw_spec)
         # Accept a path to a JSON file as well as inline JSON. File paths bypass
         # the Windows ~32,767 character command-line limit for ExecutionPlan.
         if raw_spec.lstrip()[:1] != "{" and candidate_path.is_file():
-            build_spec = json.loads(candidate_path.read_text(encoding="utf-8"))
+            spec_path = _project_input_file(project_path, raw_spec)
+            try:
+                build_spec = json.loads(spec_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise HeadlessError(
+                    f"BUILD_SPEC_INVALID: cannot read {spec_path}: {exc}"
+                ) from exc
         else:
-            build_spec = json.loads(raw_spec)
+            try:
+                build_spec = json.loads(raw_spec)
+            except json.JSONDecodeError as exc:
+                raise HeadlessError(f"BUILD_SPEC_INVALID: {exc}") from exc
         if not isinstance(build_spec, dict):
             raise ValueError("--build-spec must be a JSON object or path to a JSON file")
 
     # Compile ONCE and check approval consistency BEFORE execution_dispatch.
     # execution_dispatch consumes the one-time nonce; doing validation before it
     # guarantees that a mismatched or invalid build_spec never burns a permit.
+    require_plan = bool(getattr(args, "require_plan", False))
     build_arg = build_spec
     if build_spec is not None:
         if is_execution_plan(build_spec):
@@ -242,6 +280,11 @@ def prepare_run(args: argparse.Namespace) -> dict[str, Any]:
         ):
             # Output of `compile` returned inline: unwrap and verify its plan_hash.
             plan = load_execution_plan(build_spec["execution_plan"])
+        elif require_plan:
+            raise HeadlessError(
+                "HL_EXECUTION_PLAN_REQUIRED: require_plan is set; build_spec must "
+                "be an ExecutionPlan (contract=pfc.hl.execution_plan/1.0)"
+            )
         elif is_program_spec(build_spec):
             # Raw program_spec is transcribed ONCE into a bound ExecutionPlan.
             plan = build_execution_plan(

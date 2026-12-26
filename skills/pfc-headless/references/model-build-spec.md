@@ -39,10 +39,16 @@ Invariants:
 
 ## Single compilation in HL `prepare_project_case` / `hl_prepare_run`
 
-Passing an `ExecutionPlan` dict (or path to `plan.json`) as `build_spec` makes HL
-verify content-addressed integrity hashes (`HL_PLAN_INTEGRITY_MISMATCH` on tamper,
-before any Run directory is created) and expand `config_patch` verbatim **without
-calling `compile_spec` again**. Passing a raw program specification compiles once.
+Passing an `ExecutionPlan` dict as `build_spec` (or a JSON file inside the
+approved project via `build_spec_file`) makes HL verify content-addressed
+integrity hashes (`HL_PLAN_INTEGRITY_MISMATCH` on tamper, before any Run
+directory is created) and expand `config_patch` verbatim **without calling
+`compile_spec` again**. Passing a raw program specification compiles once.
+`build_spec` and `build_spec_file` are mutually exclusive, `build_spec_file`
+is confined to the approved project directory, and inline `build_spec` objects
+above the gateway command-line budget are rejected with
+`BUILD_SPEC_INLINE_TOO_LARGE` — write the plan to a file and pass
+`build_spec_file`.
 
 `manifest.loading_control` explicitly states whether HL reseats walls and
 reapplies velocity (`HL_PLATEN_SEATING` when `build_adjust_walls=True`) or uses
@@ -55,6 +61,9 @@ python -m pfc_headless.script_compiler preset --name triaxial_compression --out-
 python -m pfc_headless.script_compiler plan --spec-file ./my_spec.json --out-dir ./plans/custom01
 python -m pfc_headless.script_compiler verify-plan --plan ./plans/tri01/plan.json
 ```
+
+`plan` accepts `--spec-file`; `--program_spec-file` remains accepted as an alias
+for backward compatibility. Passing both with different paths is rejected.
 
 ## Legacy recipe presets (backward compatibility)
 

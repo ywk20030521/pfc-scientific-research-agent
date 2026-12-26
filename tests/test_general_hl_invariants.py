@@ -363,5 +363,179 @@ class SideEffectsProtocolTests(unittest.TestCase):
         self.assertFalse(Path(missing + "_ledger.json").exists())
 
 
+class PrepareBuildSpecTransportTests(unittest.TestCase):
+    BASE_ARGS = {
+        "task_id": "t-transport",
+        "state_dir": "state",
+        "project_id": "p1",
+        "project": "proj",
+        "case_id": 0,
+        "run_id": "r1",
+        "instance_id": "pfc3d_9001",
+        "authorization_credential": "cred.json",
+    }
+
+    def test_schema_declares_build_spec_file_and_keeps_inline_object(self) -> None:
+        from pfc_plugin.tool_registry import TOOLS, validate_tool_arguments
+
+        tool = next(item for item in TOOLS if item["name"] == "hl_prepare_run")
+        properties = tool["inputSchema"]["properties"]
+        self.assertEqual(properties["build_spec"], {"type": "object"})
+        self.assertEqual(properties["build_spec_file"], {"type": "string"})
+
+        args = {**self.BASE_ARGS, "build_spec_file": "plan.json"}
+        self.assertIsNone(validate_tool_arguments("hl_prepare_run", args))
+        self.assertEqual(
+            validate_tool_arguments(
+                "hl_prepare_run", {**args, "build_spec": {"plan_id": "x"}}
+            ),
+            "MUTUALLY_EXCLUSIVE_ARGUMENTS:build_spec,build_spec_file",
+        )
+        self.assertEqual(
+            validate_tool_arguments(
+                "hl_prepare_run", {**self.BASE_ARGS, "build_spec": "plan.json"}
+            ),
+            "INVALID_ARGUMENT_TYPE:build_spec",
+        )
+
+    def test_gateway_rejects_oversize_inline_build_spec_before_action(self) -> None:
+        import pfc_gateway
+
+        gateway = pfc_gateway.Gateway()
+        oversized = {"payload": "x" * pfc_gateway.MAX_INLINE_BUILD_SPEC_CHARS}
+        with mock.patch.object(gateway, "_hl") as action:
+            result = gateway.hl_prepare_run({**self.BASE_ARGS, "build_spec": oversized})
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("BUILD_SPEC_INLINE_TOO_LARGE", result["error"])
+        self.assertIn("build_spec_file", result["error"])
+        action.assert_not_called()
+
+    def test_gateway_rejects_build_spec_file_outside_project_before_action(self) -> None:
+        import pfc_gateway
+
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "project"
+            project.mkdir()
+            outside = Path(td) / "outside.json"
+            outside.write_text("{}", encoding="utf-8")
+            gateway = pfc_gateway.Gateway()
+            for candidate in (str(outside), "../outside.json"):
+                with mock.patch.object(gateway, "_hl") as action:
+                    result = gateway.hl_prepare_run({
+                        **self.BASE_ARGS,
+                        "project": str(project),
+                        "build_spec_file": candidate,
+                    })
+                self.assertEqual(result["status"], "FAIL")
+                self.assertIn("BUILD_SPEC_FILE_OUTSIDE_PROJECT", result["error"])
+                action.assert_not_called()
+
+    def test_adapter_prepare_file_input_rejections_happen_before_dispatch(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "project"
+            project.mkdir()
+            outside = Path(td) / "outside.json"
+            outside.write_text(json.dumps(build_ucs_spec()), encoding="utf-8")
+            good = project / "plan.json"
+            good.write_text(json.dumps(build_execution_plan(build_ucs_spec())), encoding="utf-8")
+            bad = project / "bad.json"
+            bad.write_text("{not json", encoding="utf-8")
+
+            cases = [
+                (
+                    {"build_spec": json.dumps(build_ucs_spec()),
+                     "build_spec_file": str(good)},
+                    "MUTUALLY_EXCLUSIVE_ARGUMENTS",
+                ),
+                ({"build_spec": None, "build_spec_file": str(outside)},
+                 "BUILD_SPEC_FILE_OUTSIDE_PROJECT"),
+                ({"build_spec": None, "build_spec_file": str(bad)},
+                 "BUILD_SPEC_FILE_INVALID"),
+            ]
+            for overrides, expected in cases:
+                namespace = {
+                    "project": str(project), "case_id": 0, "run_id": "r-test",
+                    "instance_id": "pfc3d_9001", "parameters": "{}",
+                    "build_spec": None, "build_spec_file": None,
+                    "model_manifest": None,
+                    "authorization_credential": str(project / "fake_cred.json"),
+                }
+                namespace.update(overrides)
+                args = argparse.Namespace(**namespace)
+                with mock.patch.object(adapter, "execution_dispatch") as dispatch:
+                    with self.assertRaises(HeadlessError) as ctx:
+                        adapter.prepare_run(args)
+                    self.assertIn(expected, str(ctx.exception))
+                    dispatch.assert_not_called()
+
+    def test_gateway_four_presets_file_transport_within_command_budget(self) -> None:
+        import pfc_gateway
+        from pfc_headless.script_compiler import build_preset
+        from pfc_headless.script_compiler.planner import write_execution_plan
+        from pfc_plugin.tool_registry import validate_tool_arguments
+
+        preset_names = (
+            "uniaxial_compression",
+            "brazilian_tensile_splitting",
+            "triaxial_compression",
+            "direct_shear",
+        )
+        for name in preset_names:
+            with self.subTest(preset=name), tempfile.TemporaryDirectory() as td:
+                project = Path(td) / "project"
+                project.mkdir()
+                plan = build_execution_plan(build_preset(name))
+                paths = write_execution_plan(plan, project / "plans" / name)
+                plan_path = paths["plan_json"]
+                self.assertGreater(Path(plan_path).stat().st_size, 20000)
+
+                args = {
+                    **self.BASE_ARGS,
+                    "state_dir": td,
+                    "project": str(project),
+                    "parameters": {},
+                    "build_spec_file": plan_path,
+                    "authorization_credential": str(project / "cred.json"),
+                }
+                self.assertIsNone(validate_tool_arguments("hl_prepare_run", args))
+
+                captured: dict[str, object] = {}
+
+                def fake_run_script(script, cli, **kwargs):
+                    captured["script"] = script
+                    captured["cli"] = cli
+                    return {"status": "AGENT_ACTION_REQUIRED"}
+
+                gateway = pfc_gateway.Gateway()
+                with mock.patch.object(
+                    gateway,
+                    "_guarded_formal_operation",
+                    return_value={
+                        "status": "PASS",
+                        "operation_receipt": {"receipt_id": "op-test"},
+                    },
+                ), mock.patch(
+                    "pfc_gateway.complete_operation",
+                    side_effect=lambda store, rid, action, statuses, verifier=None: action(),
+                ), mock.patch(
+                    "pfc_gateway.OperationReceiptStore"
+                ), mock.patch(
+                    "pfc_gateway._run_script", side_effect=fake_run_script
+                ), mock.patch.object(
+                    gateway, "_stage_handoff", return_value=None
+                ):
+                    result = gateway.hl_prepare_run(args)
+
+                self.assertEqual(result["status"], "AGENT_ACTION_REQUIRED")
+                cli = captured["cli"]
+                self.assertIn("--build-spec-file", cli)
+                self.assertNotIn("--build-spec", cli)
+                index = cli.index("--build-spec-file")
+                self.assertEqual(cli[index + 1], plan_path)
+                # The CLI list plus interpreter/script prefix must fit Windows' ~32k limit.
+                command_chars = sum(len(part) + 1 for part in cli) + 400
+                self.assertLess(command_chars, 32767)
+
+
 if __name__ == "__main__":
     unittest.main()
