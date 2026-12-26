@@ -125,7 +125,7 @@ class ExecutionPlanGatewaySeamTests(unittest.TestCase):
             self.assertIn("bundle", result)
             plan = result["execution_plan"]
             self.assertEqual(plan["plan_hash"], result["plan_hash"])
-            self.assertEqual(Path(result["output"]), out_file)
+            self.assertEqual(Path(result["output"]), out_file.resolve())
 
             saved = json.loads(out_file.read_text(encoding="utf-8"))
             self.assertEqual(saved["status"], "PASS")
