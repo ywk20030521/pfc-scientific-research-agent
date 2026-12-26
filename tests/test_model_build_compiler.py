@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import math
 import sys
 import tempfile
 import unittest
@@ -101,6 +100,9 @@ class ModelBuildCompilerTests(unittest.TestCase):
             any(command.startswith("wall generate name 'top' polygon") for command in commands)
         )
         self.assertEqual(compiled["config_patch"]["solve"], "model solve time 100")
+        for wall, z in (("bottom", "-0.002"), ("top", "0.102")):
+            line = next(c for c in commands if c.startswith(f"wall generate name '{wall}'"))
+            self.assertEqual(line.count(f",{z})"), 4)
         self.assertEqual(compiled["config_patch"]["solve_segment_cycles"], 5000)
         self.assertEqual(compiled["config_patch"]["capture_engine"], "python")
         self.assertEqual(compiled["manifest"]["status"], "COMPILED")
@@ -121,12 +123,27 @@ class ModelBuildCompilerTests(unittest.TestCase):
         self.assertIn("pb_ks ", cmat)
         stiffness = compiled["manifest"]["bond_stiffness"]
         self.assertAlmostEqual(
-            stiffness["pb_kn_n_m"], 1.0e10 * math.pi * 0.002 / 2.0
+            stiffness["pb_kn_pa_per_m"], 1.0e10 / (2 * 0.002)
         )
         self.assertAlmostEqual(
-            stiffness["pb_ks_n_m"], stiffness["pb_kn_n_m"] / 2.5
+            stiffness["pb_ks_pa_per_m"], stiffness["pb_kn_pa_per_m"] / 2.5
         )
-        self.assertIn("%g" % stiffness["pb_kn_n_m"], cmat)
+        self.assertIn("%g" % stiffness["pb_kn_pa_per_m"], cmat)
+
+    def test_disc_bonds_touching_neighbours_despite_roundoff(self) -> None:
+        spec = _spec(recipe_id="brazilian_disc")
+        spec["particles"]["radius_m"] = 0.0012
+        spec["geometry"]["height_m"] = 0.025
+        spec["loading"]["axis"] = "x"
+        setup = compile_spec(spec)["config_patch"]["setup"]
+        cmat = next(s for s in setup if "property pb_kn" in s)
+        self.assertIn("pb_kn 4.16667e+12", cmat)
+        proximity = next(s for s in setup if s.startswith("contact cmat proximity"))
+        gap = float(proximity.split()[-1])
+        self.assertGreater(gap, 1.31e-18)
+        self.assertLessEqual(gap, 1.2e-15)
+        self.assertLess(setup.index(proximity), setup.index("model clean"))
+        self.assertIn("contact method bond gap %g range contact type 'ball-ball'" % gap, setup)
 
     def test_box_geometry_has_no_cylinder_trim(self) -> None:
         spec = _spec(
@@ -171,7 +188,7 @@ class ModelBuildCompilerTests(unittest.TestCase):
             compiled["manifest"]["loading"]["characteristic_length_m"], 0.1
         )
 
-    def test_2d_bond_stiffness_uses_unit_out_of_plane_thickness(self) -> None:
+    def test_2d_bond_stiffness_uses_stress_per_displacement(self) -> None:
         compiled = compile_spec(_spec_2d())
         cmat = next(
             command
@@ -179,10 +196,10 @@ class ModelBuildCompilerTests(unittest.TestCase):
             if command.startswith("contact cmat default model linearpbond")
         )
         stiffness = compiled["manifest"]["bond_stiffness"]
-        self.assertAlmostEqual(stiffness["pb_kn_n_m"], 1.0e10)
-        self.assertAlmostEqual(stiffness["pb_ks_n_m"], 4.0e9)
-        self.assertIn("pb_kn 1e+10", cmat)
-        self.assertIn("unit thickness", stiffness["basis"])
+        self.assertAlmostEqual(stiffness["pb_kn_pa_per_m"], 2.5e12)
+        self.assertAlmostEqual(stiffness["pb_ks_pa_per_m"], 1.0e12)
+        self.assertIn("pb_kn 2.5e+12", cmat)
+        self.assertIn("E/L", stiffness["basis"])
 
     def test_2d_recipe_rejects_non_rectangle_geometry(self) -> None:
         spec = _spec_2d(

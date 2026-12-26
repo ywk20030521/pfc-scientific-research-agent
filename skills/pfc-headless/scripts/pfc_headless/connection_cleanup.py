@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from .common import append_audit, read_json, utc_now
-from .instance import instance_dir, load_instance
+from .instance import instance_dir, load_instance, observe_instance
 from .project import INSTANCES_DIR, LEGACY_INSTANCES_DIR
 
 # Files inside .pfc-console/ that are pure connection runtime (never models).
@@ -69,9 +69,9 @@ def inspect_connection(project: Any, instance_id: str) -> dict[str, Any]:
         try:
             rec = read_json(inst_path)
             result["state"] = str(rec.get("state", "UNKNOWN"))
-            result["has_live_process"] = result["state"] in {"ATTACHED", "READY", "RUNNING"}
             result["pid"] = rec.get("pid")
             result["bridge_port"] = rec.get("bridge_port")
+            result.update(observe_instance(rec))
         except Exception:  # noqa: BLE001 - report, never fabricate
             result["state"] = "UNREADABLE"
     else:

@@ -31,11 +31,12 @@ import math
 import random
 import statistics
 from itertools import combinations
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 
+from ._grouping import UnionFind
 from .surrogate import (
     SurrogateModel, TrainingSample, recommend_candidates,
-    _design_matrix, _fit_coefficients, _n_terms, _dot,
+    _design_matrix, _fit_coefficients, _n_terms, _dot, _pair_index,
 )
 
 _EPS = 1e-12
@@ -124,18 +125,7 @@ def duplicate_groups(samples: List[TrainingSample], feature_names: Sequence[str]
         mins[f], spans[f] = lo, (hi - lo) or 1.0
     vecs = [[(s.features[f] - mins[f]) / spans[f] for f in feature_names]
             for s in samples]
-    parent = list(range(n))
-
-    def find(a: int) -> int:
-        while parent[a] != a:
-            parent[a] = parent[parent[a]]
-            a = parent[a]
-        return a
-
-    def union(a: int, b: int) -> None:
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[rb] = ra
+    components = UnionFind(n)
 
     scale = math.sqrt(len(feature_names))
     exact_pairs = 0
@@ -144,16 +134,16 @@ def duplicate_groups(samples: List[TrainingSample], feature_names: Sequence[str]
         for j in range(i + 1, n):
             if all(abs(vecs[i][k] - vecs[j][k]) < 1e-12 for k in range(len(feature_names))):
                 exact_pairs += 1
-                union(i, j)
+                components.union(i, j)
                 continue
             d = math.sqrt(sum((vecs[i][k] - vecs[j][k]) ** 2
                               for k in range(len(feature_names)))) / scale
             if d <= tol:
                 near_pairs += 1
-                union(i, j)
+                components.union(i, j)
     groups: Dict[int, List[str]] = {}
     for i, s in enumerate(samples):
-        groups.setdefault(find(i), []).append(s.sample_id)
+        groups.setdefault(components.find(i), []).append(s.sample_id)
     multi = [v for v in groups.values() if len(v) > 1]
     return {
         "tolerance_normalised_l2": tol,
@@ -267,17 +257,6 @@ def interval_coverage(actual: Sequence[float], predicted: Sequence[float],
 # ---------------------------------------------------------------------------
 # 5. identifiability: analytic Jacobian of the fitted quadratic + SVD
 # ---------------------------------------------------------------------------
-
-def _pair_index(i: int, j: int, n: int) -> int:
-    """Index of x_i*x_j coefficient (i<j) in the basis used by surrogate.py."""
-    idx = 1 + 2 * n
-    for a in range(n):
-        for b in range(a + 1, n):
-            if a == i and b == j:
-                return idx
-            idx += 1
-    raise ValueError("bad pair index")
-
 
 def jacobian_at(model: SurrogateModel, x: Sequence[float]) -> List[List[float]]:
     """J[r][j] = d y_r / d z_j (derivative w.r.t. z-scored feature j).

@@ -21,6 +21,7 @@ sys.path.insert(0, HERE)
 
 import train_pfc300_surrogate as t  # noqa: E402
 from pfc_calibration import pr0_audit as p0  # noqa: E402
+from pfc_calibration._grouping import UnionFind  # noqa: E402
 
 OUT = os.path.join(t.ROOT, "training", "PFC300_metadata_v1_0.csv")
 COLUMNS = [
@@ -32,19 +33,7 @@ COLUMNS = [
 
 def _group_maps(samples) -> Tuple[Dict[str, str], Dict[str, str], Dict[str, int]]:
     """Union core5 and full10 near-duplicate groups into one stable group id."""
-    n = len(samples)
-    parent = list(range(n))
-
-    def find(a: int) -> int:
-        while parent[a] != a:
-            parent[a] = parent[parent[a]]
-            a = parent[a]
-        return a
-
-    def union(a: int, b: int) -> None:
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[rb] = ra
+    components = UnionFind(len(samples))
 
     idx = {s.sample_id: i for i, s in enumerate(samples)}
     per_set: Dict[str, Dict[str, str]] = {}
@@ -57,12 +46,12 @@ def _group_maps(samples) -> Tuple[Dict[str, str], Dict[str, str], Dict[str, int]
             for sid in group:
                 mapping[sid] = gid
                 for other in group:
-                    union(idx[sid], idx[other])
+                    components.union(idx[sid], idx[other])
         per_set[label] = mapping
 
     roots: Dict[int, List[str]] = {}
     for s in samples:
-        roots.setdefault(find(idx[s.sample_id]), []).append(s.sample_id)
+        roots.setdefault(components.find(idx[s.sample_id]), []).append(s.sample_id)
     group_id: Dict[str, str] = {}
     group_size: Dict[str, int] = {}
     for members in roots.values():

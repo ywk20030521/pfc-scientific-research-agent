@@ -73,6 +73,18 @@ class WorkflowTransactionTests(unittest.TestCase):
             idempotency_key="PROJECT_READY->RESEARCH_PLANNING:p1:v1",
         )
         receipt_id = first["transition_receipt"]["transition_id"]
+        inputs = first["transition_receipt"]["input_objects"]
+        self.assertEqual([entry["type"] for entry in inputs], [
+            "research_question", "hypothesis", "evidence_requirements",
+        ])
+        for entry in inputs:
+            obj = first["objects"][entry["type"]]
+            self.assertEqual(entry, {
+                "type": entry["type"],
+                "object_ref": str(self.object_path),
+                "version": obj["version"],
+                "content_hash": obj["content_hash"],
+            })
         self.assertEqual(first["state"], "RESEARCH_PLANNING")
         self.assertIn(receipt_id, first["transition_receipts"])
         self.assertEqual(

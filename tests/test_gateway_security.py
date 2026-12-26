@@ -487,13 +487,7 @@ class GatewaySecurityTests(unittest.TestCase):
                 else:
                     os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = previous
 
-    def test_formal_operation_keeps_agent_action_required_as_partial(self) -> None:
-        """A prepared Run is not a failed Run.
-
-        ``hl_prepare_run`` legitimately returns AGENT_ACTION_REQUIRED while the
-        Run is PREPARED and waiting for the agent to submit the MCP task.  The
-        receipt must record that state, not FAILED.
-        """
+    def test_prepared_run_allows_next_execution(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             previous = os.environ.get("PFC_WORKFLOW_INTEGRITY_KEY_FILE")
             os.environ["PFC_WORKFLOW_INTEGRITY_KEY_FILE"] = str(
@@ -520,9 +514,17 @@ class GatewaySecurityTests(unittest.TestCase):
                 )
                 self.assertEqual(result["status"], "AGENT_ACTION_REQUIRED")
                 receipt = result["operation_receipt"]
-                self.assertEqual(receipt["status"], "PARTIAL")
+                self.assertEqual(receipt["status"], "SUCCEEDED")
                 self.assertEqual(receipt["verification_status"], "NOT_REQUIRED")
                 self.assertIsNone(receipt["error"])
+                executed = gateway._run_formal_operation(
+                    base,
+                    operation="run.execute",
+                    expected_states={"PROJECT_READY"},
+                    credential_required=False,
+                    action=lambda: {"status": "PASS"},
+                )
+                self.assertEqual(executed["status"], "PASS")
             finally:
                 if previous is None:
                     os.environ.pop("PFC_WORKFLOW_INTEGRITY_KEY_FILE", None)

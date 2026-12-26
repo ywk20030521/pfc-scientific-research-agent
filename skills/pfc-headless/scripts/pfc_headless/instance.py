@@ -7,7 +7,7 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from console_runtime import ConsoleRuntime
+from console_runtime import ConsoleProcessMissing, ConsoleRuntime, ConsoleRuntimeError
 
 from .controlled_execution import require_any_token
 from .common import (
@@ -99,7 +99,9 @@ def start_instance(
     )
     record.update(
         {
-            "engine_version": runtime.engine_info.get("engine_version"),
+            "engine_version": state.get("engine_version"),
+            "version_source": state["probe"].get("version_source", runtime.engine_info.get("version_source")),
+            "installation_version_hint": runtime.engine_info.get("engine_version"),
             "workdir": str(root),
             "command_line": state.get("command_line"),
             "executable_sha256": runtime.engine_info["file"]["sha256"],
@@ -353,6 +355,13 @@ def stop_instance(
             gui_closed=False,
         )
         return result
+    state = runtime.state()
+    if state and (
+        state.get("pid") != record.get("pid")
+        or state.get("port") != record["bridge_port"]
+        or state.get("instance_id") != instance_id
+    ):
+        raise HeadlessError("INSTANCE_IDENTITY_MISMATCH: runtime does not match registered instance")
     result = runtime.stop(
         save_model=save_model,
         save_name=save_name,
@@ -381,6 +390,32 @@ def stop_instance(
     return result
 
 
+def observe_instance(record: dict[str, Any]) -> dict[str, Any]:
+    """Overlay current Console liveness without mutating the registered state."""
+    state = record.get("state")
+    if state not in {"ATTACHED", "READY", "RUNNING", "BUSY", "STOPPING"}:
+        return {"has_live_process": False}
+    if str(record.get("engine_type", "")).endswith("_GUI"):
+        return {"has_live_process": True}
+    if not record.get("pid"):
+        return {"state": "UNKNOWN", "recorded_state": state, "has_live_process": None}
+    try:
+        details = ConsoleRuntime._process_details(int(record["pid"]))
+        fingerprint = identity_fingerprint(
+            details,
+            instance_id=record["instance_id"],
+            engine_type=record["engine_type"],
+            bridge_port=record["bridge_port"],
+        )
+        if fingerprint != record.get("identity_fingerprint"):
+            raise ConsoleRuntimeError("Registered process identity mismatch")
+    except ConsoleProcessMissing:
+        return {"state": "STALE", "recorded_state": state, "has_live_process": False}
+    except ConsoleRuntimeError as exc:
+        return {"state": "UNKNOWN", "recorded_state": state, "has_live_process": None, "error": str(exc)}
+    return {"has_live_process": True}
+
+
 def list_instances(project: Project) -> list[dict[str, Any]]:
     by_id: dict[str, dict[str, Any]] = {}
     for name in (INSTANCES_DIR, LEGACY_INSTANCES_DIR):
@@ -390,6 +425,7 @@ def list_instances(project: Project) -> list[dict[str, Any]]:
         for path in sorted(root.glob("*/instance.json")):
             record = read_json(path)
             validate_document("instance", record)
+            record.update(observe_instance(record))
             by_id.setdefault(str(record["instance_id"]), record)
     return [by_id[key] for key in sorted(by_id)]
 

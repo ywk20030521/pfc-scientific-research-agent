@@ -1,6 +1,4 @@
 {
   "description": "Inert source-package hook slot. Run install.ps1/install.sh or deploy_host.py to materialize an absolute, verified binding for the selected host.",
-  "_binding": "unmaterialized",
-  "_authoritative": "hooks/hook_manifest.json",
   "hooks": {}
 }

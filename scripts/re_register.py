@@ -12,7 +12,15 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 RE_SCRIPTS = ROOT / "skills" / "pfc-research-evidence" / "scripts"
-sys.path.insert(0, str(RE_SCRIPTS))
+SCRIPTS = ROOT / "scripts"
+for _path in (RE_SCRIPTS, SCRIPTS):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
+
+from pfc_plugin.execution_parameters import (  # noqa: E402
+    assess_run_loading,
+    velocity_token,
+)
 
 from pfc_re import (  # noqa: E402
     Analysis,
@@ -128,20 +136,114 @@ def register(
 
     project_dir = delivery.parents[1]
     project_record = _read(project_dir / "project.json")
-    run_record = _read(project_dir / "runs" / delivery.name / "metadata" / "run.json")
+    delivery_metadata = _read(delivery / "metadata.json")
+    run_dir = project_dir / "runs" / delivery.name
+    run_record = _read(run_dir / "metadata" / "run.json")
     if str(run_record.get("mcp_task_id")) != task_id:
         raise RuntimeError("RE task_id does not match the Headless Run")
+    loading_assessment = assess_run_loading(run_dir)
+    if loading_assessment.get("status") == "CONFLICT":
+        raise RuntimeError(
+            "LOADING_PARAMETER_CONFLICT:"
+            + json.dumps(loading_assessment.get("issues") or [], ensure_ascii=False)
+        )
     analysis_json_path = analysis_dir / "03_analysis" / "analysis.json"
     analysis_json = _read(analysis_json_path)
     scope_limitations = _scope_limitations(analysis_json)
     stats = analysis_json["cases"][0]["statistics"]
+    case = analysis_json["cases"][0]
+    build = run_record.get("build_provenance") or {}
+    contact = build.get("contact_model") or {}
+    loading = build.get("loading") or {}
+    particles = build.get("particles") or {}
+    recipe = str(build.get("recipe_id") or "numerical-test")
+    dimension = str(case.get("dimension") or 3)
+    pfc_version = str(
+        delivery_metadata.get("engine_version")
+        or build.get("engine_version")
+        or "NOT_RECORDED"
+    )
+    seed = build.get("seed")
+    model_parameters = dict(contact)
+    for target, source, key in (
+        ("particle_radius_m", particles, "radius_m"),
+        ("particle_density_kg_m3", particles, "density_kg_m3"),
+        ("particle_damping", particles, "damping"),
+    ):
+        if source.get(key) is not None:
+            model_parameters[target] = source[key]
+    axis = str(loading.get("axis") or loading_assessment.get("axis") or "")
+    velocity = loading.get("top_velocity_m_s")
+    target_strain = loading.get("target_strain")
+    duration = loading.get("duration_s")
+    loading_text = "NOT_RECORDED"
+    executed_magnitude = (
+        (loading_assessment.get("executed") or {}).get("velocity_magnitude_m_s")
+        if loading_assessment.get("status") == "PASS"
+        else None
+    )
+    actual_length = (
+        (loading_assessment.get("executed") or {}).get("actual_length_m")
+        if loading_assessment.get("status") == "PASS"
+        else None
+    )
+    if (
+        axis
+        and executed_magnitude is not None
+        and target_strain is not None
+        and duration is not None
+    ):
+        loading_text = (
+            "executed top platen velocity magnitude %s along %s; design %s mm/s; "
+            "actual loaded length %s m; target strain %s; duration %s s"
+            % (
+                velocity_token(float(executed_magnitude)),
+                axis,
+                "%g" % (float(velocity) * 1000.0) if velocity is not None else "NOT_RECORDED",
+                "%g" % float(actual_length) if actual_length is not None else "NOT_RECORDED",
+                target_strain,
+                duration,
+            )
+        )
+    elif axis and velocity is not None and target_strain is not None and duration is not None:
+        loading_text = (
+            "top platen velocity magnitude %s m/s along %s; target strain %s; "
+            "duration %s s" % (velocity, axis, target_strain, duration)
+        )
+    loading_execution = {
+        "status": loading_assessment.get("status"),
+        "velocity_magnitude_m_s": (
+            float(executed_magnitude) if executed_magnitude is not None else None
+        ),
+        "velocity_signed_m_s": (
+            (loading_assessment.get("executed") or {}).get("velocity_signed_m_s")
+            if loading_assessment.get("status") == "PASS"
+            else None
+        ),
+        "actual_length_m": float(actual_length) if actual_length is not None else None,
+        "design_velocity_m_s": float(velocity) if velocity is not None else None,
+        "observed_velocity_magnitude_m_s": (
+            (loading_assessment.get("observed") or {}).get("velocity_magnitude_m_s")
+            if loading_assessment.get("observed")
+            else None
+        ),
+        "checks": loading_assessment.get("checks") or {},
+        "source": loading_assessment.get("result_path"),
+    }
+    sampling = delivery_metadata.get("sampling_configuration") or {}
+    sampling_interval = "NOT_RECORDED"
+    if sampling.get("mode") and sampling.get("value") is not None:
+        sampling_interval = "%s %s" % (
+            sampling["mode"],
+            sampling["value"],
+        )
 
     project_id = project_id or f"re_{project_record['project_id']}"
     ledger = ResearchLedger(ledger_path)
     project = ResearchProject(
         id=new_id("proj"),
         project_id=project_id,
-        name="PFC3D uniaxial compression same-source acceptance",
+        name="PFC3D %s same-source acceptance" % recipe,
         description="Technical and provenance validation of one real PFC run.",
         status=LifecycleStatus.ACTIVE.value,
     )
@@ -156,7 +258,7 @@ def register(
         project_id=project_id,
         statement="The same Run and manifest hashes are sufficient to establish a technical same-source chain.",
         rationale="Each downstream artifact explicitly references the upstream manifest and task ID.",
-        scope="Single PFC3D numerical acceptance run under fixed lateral boundaries.",
+        scope="Single PFC3D numerical acceptance run under recorded conditions.",
         observables=["task_id", "manifest_sha256", "artifact_sha256", "analysis_source_contract"],
         acceptance_criteria=[
             "Every listed delivery artifact matches its manifest hash.",
@@ -177,15 +279,9 @@ def register(
         experiment_ref="",
         model_script_ref=str(project_dir / "runs" / delivery.name / "entry" / "capture_case.py"),
         script_hash=str(run_record.get("script_version") or ""),
-        parameters={
-            "contact_model": "linear parallel bond",
-            "emod_pa": 1.0e9,
-            "pb_ten_pa": 1.0e7,
-            "pb_coh_pa": 1.0e7,
-            "porosity": 0.42,
-        },
-        pfc_version="9.0.0",
-        dimension=Dimension.D3.value,
+        parameters=model_parameters,
+        pfc_version=pfc_version,
+        dimension=Dimension.D3.value if dimension == "3" else Dimension.D2.value,
         frozen=True,
         status=LifecycleStatus.FROZEN.value,
     )
@@ -195,12 +291,17 @@ def register(
         question_ref=question.id,
         hypothesis_ref=hypothesis.id,
         conditions={
-            "boundary": "fixed lateral walls; top and bottom platens",
-            "loading": "top platen velocity -0.02 m/s along z",
+            "boundary": (
+                "top and bottom Wall platens; loading along %s" % axis
+                if axis
+                else "NOT_RECORDED"
+            ),
+            "loading": loading_text,
+            "loading_execution": loading_execution,
         },
         parameter_snapshot=model.parameters,
         model_version_ref=model.id,
-        design="single real PFC3D numerical compression run",
+        design="single real PFC3D %s run" % recipe,
         status=LifecycleStatus.ACTIVE.value,
     )
     model.experiment_ref = experiment.id
@@ -214,9 +315,9 @@ def register(
         project_id=project_id,
         experiment_ref=experiment.id,
         model_version_ref=model.id,
-        pfc_version="9.0.0",
-        dimension=Dimension.D3.value,
-        seed=None,
+        pfc_version=pfc_version,
+        dimension=Dimension.D3.value if dimension == "3" else Dimension.D2.value,
+        seed=int(seed) if isinstance(seed, (int, float)) and not isinstance(seed, bool) else None,
         environment={
             "transport": "itasca-mcp",
             "runtime": "PFC3D Console",
@@ -243,7 +344,7 @@ def register(
             FieldSpec("platen_distance_m", "m", "frame"),
         ],
         time_base="PFC mechanical time and same-cycle frame index",
-        sampling_interval="50 cycles",
+        sampling_interval=sampling_interval,
         file_ref=_file_ref(delivery / "delivery_manifest.json"),
         row_count=int(analysis_json["cases"][0].get("frame_count", 0)),
         quality_flags=["REAL_PFC", "MANIFEST_PASS", "CONTACT_NETWORK_NOT_CAPTURED"],
@@ -302,7 +403,7 @@ def register(
         ),
         result=VerificationStatus.PASS.value,
         scope="Technical same-source chain only; not a scientific or material validation.",
-        limitations="Single run, fixed lateral boundaries, no laboratory target, no independent condition.",
+        limitations="Single run with platen loading; no laboratory target, no independent condition or repeatability study.",
         status=LifecycleStatus.FROZEN.value,
         source_refs=[evidence.id],
     )
@@ -353,9 +454,9 @@ def register(
         },
         "limitations": [
             "The run is a numerical acceptance specimen, not a laboratory sample.",
-            "Lateral boundaries are fixed and the load path is short.",
             "No independent condition or repeatability study was performed.",
             "No material calibration, UCS claim or formal Finding is made.",
+            "scientific_validation=NOT_VERIFIED; not a laboratory tensile-strength measurement.",
         ]
         + scope_limitations,
         "excluded_runs": list(excluded_runs or []),
@@ -395,16 +496,40 @@ def main() -> int:
             "reason": reason.strip(),
             "status": "NOT_ACCEPTED",
         })
-    result = register(
-        Path(args.delivery),
-        Path(args.analysis),
-        Path(args.cv_result),
-        args.task_id,
-        Path(args.ledger),
-        Path(args.summary),
-        project_id=args.project_id,
-        excluded_runs=excluded,
-    )
+    ledger_target = Path(args.ledger)
+    summary_target = Path(args.summary)
+
+    def _fingerprint(path: Path) -> tuple[bool, int, int]:
+        try:
+            st = path.stat()
+            return (True, st.st_size, st.st_mtime_ns)
+        except OSError:
+            return (False, 0, 0)
+
+    before_fp = (_fingerprint(ledger_target), _fingerprint(summary_target))
+    try:
+        result = register(
+            Path(args.delivery),
+            Path(args.analysis),
+            Path(args.cv_result),
+            args.task_id,
+            ledger_target,
+            summary_target,
+            project_id=args.project_id,
+            excluded_runs=excluded,
+        )
+    except Exception as exc:  # noqa: BLE001 - emit structured JSON so runner never guesses
+        after_fp = (_fingerprint(ledger_target), _fingerprint(summary_target))
+        # If neither RE output file was created or modified, no write side effect occurred.
+        untouched = before_fp == after_fp
+        print(json.dumps({
+            "status": "FAIL",
+            "error_type": type(exc).__name__,
+            "error": str(exc),
+            "side_effects": "NONE" if untouched else "POSSIBLE",
+            "outcome_unknown": not untouched,
+        }, ensure_ascii=False))
+        return 1
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 

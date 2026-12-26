@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -9,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from pfc_plugin import stage_policy  # noqa: E402
+from pfc_plugin.layout import resource  # noqa: E402
 
 
 def _workflow(state: str, *, objects: dict[str, dict] | None = None) -> dict:
@@ -29,6 +31,25 @@ def _confirmed(topic: str, kind: str = "SCIENTIFIC_APPROVAL") -> dict:
 
 
 class StageContinuityTests(unittest.TestCase):
+    def test_stage_order_follows_normal_transitions_only(self) -> None:
+        machine = json.loads(
+            (resource(ROOT, "workflow") / "state_machine.json").read_text(encoding="utf-8")
+        )
+        current = machine["initial_state"]
+        for index in range(8):
+            self.assertEqual(stage_policy.state_index(current), index)
+            targets = [
+                name for name, rule in machine["transitions"][current].items()
+                if rule.get("validators")
+            ]
+            self.assertEqual(len(targets), int(index < 7))
+            self.assertEqual(stage_policy.next_state(current), next(iter(targets), None))
+            if targets:
+                current = targets[0]
+        self.assertEqual(current, "REPORT_READY")
+        self.assertIsNone(stage_policy.next_state("RECOVERY_REQUIRED"))
+        self.assertIsNone(stage_policy.state_index("CANCELLED"))
+
     def test_p1_plan_names_only_missing_scientific_decisions(self) -> None:
         plan = stage_policy.build_stage_entry_plan(
             current_state="RESEARCH_PLANNING",

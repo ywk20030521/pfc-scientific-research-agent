@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import hook_config  # noqa: E402
 import hook_preflight  # noqa: E402
 import mcp_config  # noqa: E402
+from pfc_plugin.installation import _manifest_identity  # noqa: E402
 
 PLUGIN_NAME = "pfc-scientific-research-agent"
 
@@ -60,24 +61,6 @@ def runtime_python(layout_root: Path, requested: str | None = None) -> Path:
     if not runtime.is_file():
         raise ValueError("hook Python runtime is missing")
     return runtime
-
-
-def _manifest_identity(root: Path) -> str | None:
-    for relative in ("plugin.json", ".claude-plugin/plugin.json",
-                     ".workbuddy-plugin/plugin.json"):
-        path = root / relative
-        if not path.is_file():
-            continue
-        try:
-            manifest = json.loads(path.read_text(encoding="utf-8-sig"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        if not isinstance(manifest, dict):
-            continue
-        name = manifest.get("name")
-        if isinstance(name, str) and name:
-            return name
-    return None
 
 
 def discover_installed_plugin(config_root: Path) -> Path:

@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
 from packaging import materialize_output_contract
+from packaging.experiment_output import _json_dump as _dump
 
 
 def _read(path: Path | None) -> dict[str, Any] | None:
@@ -17,17 +19,190 @@ def _read(path: Path | None) -> dict[str, Any] | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _dump(path: Path, value: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-        encoding="utf-8",
-        newline="\n",
+def _gate(name: str, status: str, evidence: str) -> dict[str, str]:
+    return {"name": name, "status": status, "evidence": evidence}
+
+
+def _chart_safe_name(chart_id: str) -> str:
+    return "".join(
+        character if character.isalnum() or character in {"-", "_"} else "_"
+        for character in chart_id
     )
 
 
-def _gate(name: str, status: str, evidence: str) -> dict[str, str]:
-    return {"name": name, "status": status, "evidence": evidence}
+_SVG_DRAWABLE = frozenset(
+    {"rect", "line", "polyline", "polygon", "circle", "ellipse", "path"}
+)
+_SVG_DATA_MARKS = frozenset({"polyline", "polygon", "circle", "ellipse", "path"})
+
+
+def _svg_file_valid(path: Path) -> bool:
+    """Match verification_service._svg_content_status so blank SVGs cannot pass."""
+    try:
+        raw = path.read_bytes()
+        if not raw.strip():
+            return False
+        root = ET.fromstring(raw)
+    except (OSError, ET.ParseError):
+        return False
+    if root.tag.split("}")[-1].lower() != "svg":
+        return False
+    drawables: list[tuple[str, dict[str, str]]] = []
+    for element in root.iter():
+        name = element.tag.split("}")[-1].lower()
+        if name in _SVG_DRAWABLE:
+            drawables.append(
+                (name, {str(k).lower(): str(v) for k, v in element.attrib.items()})
+            )
+    if len(drawables) < 3:
+        return False
+    data_marks = [item for item in drawables if item[0] in _SVG_DATA_MARKS]
+    colored_rects = []
+    for name, attrs in drawables:
+        if name != "rect":
+            continue
+        try:
+            width = float(attrs.get("width", "0").rstrip("%"))
+            height = float(attrs.get("height", "0").rstrip("%"))
+        except ValueError:
+            continue
+        fill = (attrs.get("fill") or "").lower()
+        if width > 1 and height > 1 and fill not in {"#ffffff", "#fff", "white"}:
+            colored_rects.append((width, height, fill))
+    return bool(data_marks) or len(colored_rects) >= 5
+
+
+def _read_json_safe(path: Path) -> tuple[Any, bool]:
+    if not path.is_file():
+        return None, False
+    try:
+        return json.loads(path.read_text(encoding="utf-8")), True
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None, False
+
+
+def _union_ids(*groups: list[str]) -> list[str]:
+    out: list[str] = []
+    for group in groups:
+        for item in group:
+            if item and item not in out:
+                out.append(item)
+    return out
+
+
+def _publication_figures_gate(
+    result_root: Path,
+    approved_chart_ids: list[str] | None = None,
+) -> tuple[dict[str, str], dict[str, Any]]:
+    """Reject missing/empty/truncated plans or blank SVGs for selected charts.
+
+    Required chart IDs are cross-checked from independent records: the explicit
+    ``approved_chart_ids`` argument (workflow decision ledger), the confirmed
+    ``03_analysis/analysis.json`` chart specs, ``figure_provenance.json`` keys,
+    and ``figure_plan.json`` panels.  Only a task with no selected charts in any
+    source is treated as genuinely chart-free (NOT_APPLICABLE).
+    """
+    pub_root = result_root / "06_publication_figures"
+    plan_path = pub_root / "figure_plan.json"
+    details: dict[str, Any] = {
+        "plan": str(plan_path),
+        "required_charts": [],
+        "missing_charts": [],
+        "invalid_artifacts": [],
+        "issues": [],
+    }
+    issues: list[str] = []
+    approved = [str(c) for c in (approved_chart_ids or []) if c]
+
+    analysis, analysis_ok = _read_json_safe(
+        result_root / "03_analysis" / "analysis.json"
+    )
+    analysis_ids: list[str] = []
+    if analysis_ok and isinstance(analysis, dict):
+        for spec in analysis.get("charts") or []:
+            if isinstance(spec, dict) and spec.get("id"):
+                analysis_ids.append(str(spec["id"]))
+
+    provenance, provenance_ok = _read_json_safe(
+        pub_root / "figure_provenance.json"
+    )
+    provenance_ids: list[str] = []
+    if provenance_ok and isinstance(provenance, dict) and isinstance(
+        provenance.get("charts"), dict
+    ):
+        provenance_ids = [str(k) for k in provenance["charts"] if k]
+
+    plan, plan_ok = _read_json_safe(plan_path)
+    planned: list[str] = []
+    selected_count: Any = None
+    if plan_path.is_file():
+        if not plan_ok or not isinstance(plan, dict):
+            details["required_charts"] = _union_ids(
+                approved, analysis_ids, provenance_ids
+            )
+            details["issues"] = ["FIGURE_PLAN_UNREADABLE"]
+            gate = _gate("PUBLICATION FIGURES", "FAIL", str(plan_path))
+            gate["failures"] = "FIGURE_PLAN_UNREADABLE"
+            return gate, details
+        selected_count = plan.get("selected_chart_count")
+        raw_figures = plan.get("figures")
+        if raw_figures is not None and not isinstance(raw_figures, list):
+            issues.append("FIGURE_PLAN_FIGURES_INVALID")
+        for figure in raw_figures or []:
+            if not isinstance(figure, dict):
+                continue
+            for panel in figure.get("panels") or []:
+                if not isinstance(panel, dict):
+                    continue
+                chart_id = panel.get("chart_id")
+                if chart_id and str(chart_id) not in planned:
+                    planned.append(str(chart_id))
+
+    required = _union_ids(approved, analysis_ids, provenance_ids, planned)
+    details["required_charts"] = required
+
+    if not plan_path.is_file():
+        if required:
+            issues.append("FIGURE_PLAN_MISSING")
+        else:
+            return _gate("PUBLICATION FIGURES", "NOT_APPLICABLE", str(pub_root)), details
+    elif selected_count is not None and (
+        not isinstance(selected_count, int) or selected_count != len(planned)
+    ):
+        issues.append(
+            "FIGURE_PLAN_COUNT_MISMATCH:selected=%s:panels=%s"
+            % (selected_count, len(planned))
+        )
+    if required and not planned and "FIGURE_PLAN_EMPTY_FOR_SELECTION" not in issues:
+        if plan_path.is_file():
+            issues.append("FIGURE_PLAN_EMPTY_FOR_SELECTION")
+
+    rendered_dir = pub_root / "rendered"
+    for chart_id in required:
+        chart_path = rendered_dir / (_chart_safe_name(chart_id) + ".svg")
+        if not chart_path.is_file():
+            details["missing_charts"].append(chart_id)
+            issues.append("APPROVED_CHART_MISSING:%s" % chart_id)
+        elif not _svg_file_valid(chart_path):
+            details["invalid_artifacts"].append(str(chart_path))
+            issues.append("APPROVED_CHART_INVALID:%s" % chart_id)
+    if required:
+        composed_path = pub_root / "figure_1.svg"
+        if not composed_path.is_file():
+            details["invalid_artifacts"].append(str(composed_path))
+            issues.append("COMPOSED_FIGURE_MISSING:figure_1.svg")
+        elif not _svg_file_valid(composed_path):
+            details["invalid_artifacts"].append(str(composed_path))
+            issues.append("COMPOSED_FIGURE_INVALID:figure_1.svg")
+    details["issues"] = issues
+    gate = _gate(
+        "PUBLICATION FIGURES",
+        "PASS" if not issues else "FAIL",
+        str(pub_root),
+    )
+    if issues:
+        gate["failures"] = "; ".join(issues)
+    return gate, details
 
 
 def finalize_acceptance(
@@ -41,6 +216,7 @@ def finalize_acceptance(
     console_run: Path | None = None,
     benchmark: Path | None = None,
     cleanup_plan: Path | None = None,
+    approved_chart_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Mark PASS only when every mandatory runtime gate has real evidence."""
     result_root = result_root.resolve()
@@ -61,6 +237,10 @@ def finalize_acceptance(
     capture_pass = validation.get("status") == "PASS"
     payload_pass = payload.get("status") == "PASS"
     browser_pass = bool(browser.get("pass"))
+    publication_gate, publication_details = _publication_figures_gate(
+        result_root, approved_chart_ids=approved_chart_ids
+    )
+    publication_pass = publication_gate["status"] in {"PASS", "NOT_APPLICABLE"}
     checks = [
         _gate("PFC CONSOLE EXECUTION", "PASS" if pfc_pass else "FAIL", str(pfc_result)),
         _gate(
@@ -70,6 +250,7 @@ def finalize_acceptance(
         ),
         _gate("PAYLOAD INTEGRITY", "PASS" if payload_pass else "FAIL", str(payload_integrity)),
         _gate("BROWSER INTERACTION", "PASS" if browser_pass else "FAIL", str(browser_acceptance)),
+        publication_gate,
         _gate(
             "FORCE REPORT",
             "GENERATED" if force_report and force_report.is_file() else "NOT_GENERATED",
@@ -86,7 +267,9 @@ def finalize_acceptance(
             str(cleanup_plan) if cleanup_plan else "not supplied",
         ),
     ]
-    mandatory_pass = all((pfc_pass, capture_pass, payload_pass, browser_pass))
+    mandatory_pass = all(
+        (pfc_pass, capture_pass, payload_pass, browser_pass, publication_pass)
+    )
     verification = {
         "status": "PASS" if mandatory_pass else "FAIL",
         "verified_utc": (
@@ -108,6 +291,7 @@ def finalize_acceptance(
         "capture_integrity": validation,
         "payload_integrity": payload,
         "browser_acceptance": browser,
+        "publication_figures": publication_details,
         "benchmark": performance,
         "cleanup": cleanup,
     }
@@ -117,26 +301,20 @@ def finalize_acceptance(
     report_path = result_root / "report" / "experiment_report.md"
     if report_path.is_file():
         current = report_path.read_text(encoding="utf-8").rstrip()
-        current += (
-            "\n\n## Final acceptance\n\n"
-            f"- Status: `{verification['status']}`\n"
-            "- Execution: independent PFC Console process\n"
-            "- Evidence: `07_metadata/verification_report.json`\n"
-            "- Browser and payload gates are reported separately from generation.\n"
-        )
+        def acceptance_section(status: str) -> str:
+            return (
+                "\n\n## Final acceptance\n\n"
+                f"- Status: `{status}`\n"
+                "- Execution: independent PFC Console process\n"
+                "- Evidence: `07_metadata/verification_report.json`\n"
+                "- Browser and payload gates are reported separately from generation.\n"
+            )
+
+        for status in ("PASS", "FAIL"):
+            current = current.replace(acceptance_section(status).rstrip(), "")
+        current = current.rstrip() + acceptance_section(verification["status"]).rstrip()
         report_path.write_text(current + "\n", encoding="utf-8", newline="\n")
 
-    output_index = materialize_output_contract(
-        result_root,
-        title=result_root.name,
-        data_boundary="REAL_PFC",
-    )
-    output_index["verification"] = {
-        "status": verification["status"],
-        "checks": checks,
-        "evidence_file": "07_metadata/verification_report.json",
-    }
-    _dump(metadata / "output_index.json", output_index)
     contract_path = metadata / "output_contract.json"
     if contract_path.is_file():
         contract = json.loads(contract_path.read_text(encoding="utf-8"))
@@ -241,6 +419,17 @@ def finalize_acceptance(
     (metadata / "SECURITY_CLEANUP_REPORT.md").write_text(
         "\n".join(cleanup_lines), encoding="utf-8", newline="\n"
     )
+    output_index = materialize_output_contract(
+        result_root,
+        title=result_root.name,
+        data_boundary="REAL_PFC",
+    )
+    output_index["verification"] = {
+        "status": verification["status"],
+        "checks": checks,
+        "evidence_file": "07_metadata/verification_report.json",
+    }
+    _dump(metadata / "output_index.json", output_index)
     return verification
 
 

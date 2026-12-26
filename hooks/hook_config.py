@@ -183,12 +183,13 @@ def build_config(
         ]
         for event in events
     }
-    return {
+    config = {
         "description": "PFC mandatory workflow hooks for %s (absolute install binding)." % host,
-        "_host": host,
-        "_binding": "absolute",
         "hooks": hooks,
     }
+    if host != "codex":
+        config.update({"_host": host, "_binding": "absolute"})
+    return config
 
 
 def _commands(config: dict[str, Any], host: str) -> list[str]:
@@ -214,6 +215,9 @@ def validate_config(
     python_executable: str | Path | None = None,
 ) -> list[str]:
     errors: list[str] = []
+    if host == "codex":
+        for field in sorted(config.keys() - {"description", "hooks"}):
+            errors.append("unknown Codex hook config field: %s" % field)
     rendered = json.dumps(config, ensure_ascii=False)
     if "${" in rendered or "<ABS_PLUGIN_ROOT>" in rendered or "<PLUGIN_ROOT>" in rendered:
         errors.append("unexpanded root placeholder remains")

@@ -75,6 +75,15 @@ For project installs, set the destination with `-ProjectDir` (PowerShell) or `--
 
 ---
 
+## Candidate boundary and 1.5.0 release status
+
+- **Frozen candidate E (historical review target):** commit `fc76add4d5db0a54088886076fe1b4bfc66f4096`, manifest digest `e133fcee4f85195f271b609ed3a0350f8bf397722a23f0f4e92a031b628a3ee0`, 560 files. Merging or building other branches does not alter candidate E's frozen snapshot or its signed review records.
+- **Independent review outcome (2026-12-26, Codex isolated instance): acceptance NOT passed.** K1 6/7 (85.71% < 90%), K2 35/42 (83.33% PASS), K3 6/6 (PASS), K4 independent recovery PASS, K5 residual checks pending, K6 not yet evaluable (no due items). Under candidate E, B06 lacks two static publication charts (`dual-line` / `rose`) and the report-scope check fails. See `docs/general-simulation/results.md` in the release branch for run details.
+- **Release rules:** keep this PR in draft and do not claim "acceptance passed" until a newly built and frozen candidate passes all original thresholds and Codex re-review signs off. Thresholds are not relaxed.
+- **Runtime policy:** readiness uses unpinned `uvx itasca-mcp` (offline fallback uses cached package); formal task submission uses `uvx --offline itasca-mcp`. Set `PFC_ITASCA_MCP_COMMAND` to pin or override. Formal HL operations require a separately confirmed, single-use `OPERATION_PERMIT` and short-lived execution credential, and project roots must be listed in `PFC_PROJECT_ROOTS`.
+
+For detailed 1.5.0 operational policies (hook deployment, decision ledger, version namespaces, recovery and verification commands), see [the Release 1.5.0 technical reference in the Guide](docs/guide.md).
+
 <p align="center">
   <a href="https://github.com/ywk20030521/pfc-scientific-research-agent/actions/workflows/ci.yml"><img src="https://github.com/ywk20030521/pfc-scientific-research-agent/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a><br>
   <a href="docs/guide.md">Guide</a> · <a href="docs/tools/README.md">Tools</a> · <a href="docs/ASK_USER_PANEL.md">Decision panel</a> · <a href="CHANGELOG.md">Changelog</a><br>

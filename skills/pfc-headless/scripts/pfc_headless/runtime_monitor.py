@@ -28,9 +28,10 @@ result is fed back by the caller through ``classify()`` to close the loop.
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 
-from .common import HeadlessError, utc_now
+from .common import HeadlessError, atomic_write_json, utc_now
 
 # ---------------------------------------------------------------------------
 # Anomaly levels (spec 3.3 step 4)
@@ -119,6 +120,44 @@ def probe_operation(project: Any, run_id: str, *, route: dict[str, Any] | None =
             "Feed the returned snapshot into runtime_monitor.classify()."
         ),
     }
+
+
+SNAPSHOT_MARKER = "PFC_RUNTIME_SNAPSHOT "
+
+
+def parse_probe_snapshot(reply: Any) -> dict[str, Any]:
+    """Extract the JSON snapshot emitted by PROBE_CODE from an itasca_execute_code reply."""
+    found: list[dict[str, Any]] = []
+
+    def walk(node: Any) -> None:
+        if found:
+            return
+        if isinstance(node, str):
+            idx = node.find(SNAPSHOT_MARKER)
+            if idx >= 0:
+                payload = node[idx + len(SNAPSHOT_MARKER):].strip().splitlines()[0]
+                try:
+                    obj = json.loads(payload)
+                except (ValueError, TypeError):
+                    return
+                if isinstance(obj, dict):
+                    found.append(obj)
+            return
+        if isinstance(node, dict):
+            if isinstance(node.get("cycle"), int) and "max_unbalanced_force" in node:
+                found.append(dict(node))
+                return
+            for value in node.values():
+                walk(value)
+            return
+        if isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(reply)
+    if not found:
+        raise HeadlessError("Live probe reply did not contain a PFC_RUNTIME_SNAPSHOT payload")
+    return found[0]
 
 
 def _route_for(project: Any, run_id: str) -> dict[str, Any]:
@@ -335,3 +374,61 @@ def runtime_event(
         "reasons": verdict.get("reasons", []),
         "brake_executed": bool(verdict.get("brake")),
     }
+
+
+def probe_and_classify_live(
+    project: Any,
+    run_id: str,
+    *,
+    task_status: str,
+    remote_status: str | None = None,
+    instance_id: str | None = None,
+    thresholds: dict[str, float] | None = None,
+    bridge_client: Any = None,
+    mcp_caller: Any = None,
+) -> dict[str, Any]:
+    """Run the read-only live probe and classify L0-L3 severity (never brakes).
+
+    Uses bridge HTTP execute_code first (no uvx subprocess spawn) and falls back
+    to ``mcp_caller`` (MCP stdio itasca_execute_code) on transport failure. Probe
+    transport errors are reported as ``performed=False`` so status queries stay
+    available. Scientific attribution stays with RE; braking requires a separate
+    authorized interrupt operation.
+    """
+    from .runtime.bridge_http_client import (
+        bridge_client_for_instance,
+        call_execution_tool_with_fallback,
+    )
+
+    task_status_norm = str(task_status or "").upper()
+    if task_status_norm not in {"SUBMITTED", "RUNNING"}:
+        return {
+            "performed": False,
+            "reason": f"Task is not active (task_status={task_status_norm}); live engine probe skipped",
+        }
+    if bridge_client is None and instance_id:
+        try:
+            bridge_client = bridge_client_for_instance(project, instance_id, timeout_s=20.0)
+        except Exception:
+            bridge_client = None
+
+    try:
+        reply, transport_used = call_execution_tool_with_fallback(
+            "itasca_execute_code",
+            {"code": PROBE_CODE, "timeout": 10},
+            bridge_client=bridge_client,
+            mcp_caller=mcp_caller,
+            prefer_bridge=True,
+        )
+        snapshot = parse_probe_snapshot(reply)
+        snapshot.setdefault("task_state", str(remote_status or task_status_norm).upper())
+        verdict = classify(snapshot, thresholds=thresholds)
+        return {
+            "performed": True,
+            "transport": transport_used,
+            "snapshot": snapshot,
+            "classification": verdict,
+            "auto_brake_executed": False,
+        }
+    except Exception as exc:  # noqa: BLE001 - status query stays available if probe fails
+        return {"performed": False, "error": str(exc)}

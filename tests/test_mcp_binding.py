@@ -37,6 +37,22 @@ class McpBindingTests(unittest.TestCase):
             self.assertEqual(server["args"][:2], ["-X", "utf8"])
             self.assertEqual(Path(server["cwd"]).resolve(), root.resolve())
 
+    def test_claude_plugin_layout_gets_dot_mcp_json_mirror(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "scripts").mkdir()
+            (root / ".claude-plugin").mkdir()
+            for name in ("mcp_config.py", "start_gateway.py"):
+                (root / "scripts" / name).write_bytes(
+                    (ROOT / "scripts" / name).read_bytes()
+                )
+            mcp_config.materialize(root, sys.executable)
+            self.assertEqual(mcp_config.validate(root), [])
+            self.assertEqual(
+                json.loads((root / ".mcp.json").read_text(encoding="utf-8")),
+                json.loads((root / "mcp.json").read_text(encoding="utf-8")),
+            )
+
     def test_plugin_root_ignores_environment_override(self) -> None:
         original = os.environ.get("PFC_EXPERT_PLUGIN_ROOT")
         try:

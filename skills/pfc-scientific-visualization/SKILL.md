@@ -99,6 +99,18 @@ This Skill owns:
    `plot_authorization`). Every requested item is reported as `COMPUTED`,
    `NOT_CAPTURED` or `UNSUPPORTED`; do not substitute a metric the user did not
    approve.
+
+   **Post-processing recovery.** When verified data already exists and analysis,
+   figures or report were interrupted, call `sv_analyze` with the same
+   `input`/`output` paths and `resume_existing=true` (the gateway also defaults
+   to resume when the analysis output already exists). Resume never re-runs PFC
+   or raw capture: valid charts are reused byte-for-byte, and only missing,
+   blank, index-mismatched or source-mismatched (per
+   `06_publication_figures/figure_provenance.json`) charts plus an incomplete
+   report or broken figure embed are regenerated. Use `rerender_figures=true`
+   only for a layout-only change; it does not trigger re-solving or
+   re-analysis. After recovery, re-verify the delivery in place rather than
+   re-running the simulation.
 4. **Render offline.** Build `04_viewer/scientific_viewer.html` with local
    Three.js/ECharts assets. Use `CircleGeometry` for PFC2D and
    `SphereGeometry` for PFC3D. Preserve real coordinates, dimensions and frame
@@ -226,9 +238,9 @@ capabilities, exact generated files and acceptance evidence separately.
 
 ## References
 
-- [examples/reference_3d_case/confined_break_6k/README.md](examples/reference_3d_case/confined_break_6k/README.md):
-  primary real-data reference case (raw run + standardized delivery; regenerate
-  the analysis/viewer output with `run_pipeline.py`). Mock showcases are
+- [examples/viewer/README.md](examples/viewer/README.md): example fixtures. The
+  former 38 MB real-data reference case is no longer bundled; the
+  FullCapability mock remains as the regression fixture. Mock showcases are
   regression fixtures only.
 - [references/standardized-input.md](references/standardized-input.md): read-only
   contract received from `pfc-headless`.

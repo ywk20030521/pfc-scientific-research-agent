@@ -5,7 +5,7 @@
 #
 # Host-official targets:
 #   codex      : codex plugin marketplace add + codex plugin add (root plugin.json)
-#   claude     : ~/.claude/plugins/<name> via claude plugin marketplace add
+#   claude     : self-hosted marketplace in dist/host-claude via claude plugin marketplace add
 #   workbuddy  : ~/.workbuddy/plugins/marketplaces/... (copied install tree)
 #   zcode      : plugin tree with absolute root paths (host plugin manager)
 #   cursor     : <project>/.cursor/hooks.json + skills/
@@ -135,8 +135,8 @@ case "$HOST" in
   claude)
     CLAUDE="${CLAUDE_BIN:-claude}"
     command -v "$CLAUDE" >/dev/null 2>&1 || { echo "ERROR: claude CLI not found; set CLAUDE_BIN" >&2; exit 1; }
-    "$CLAUDE" plugin marketplace add "$PLUGIN_ROOT"
-    "$CLAUDE" plugin install pfc-scientific-research-agent
+    "$CLAUDE" plugin marketplace add "$STAGE"
+    "$CLAUDE" plugin install pfc-scientific-research-agent@pfc-local
     CLAUDE_HOME_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
     FINALIZE="$("$PYTHON" "$PLUGIN_ROOT/scripts/finalize_host_hooks.py" \
       --host claude --config-root "$CLAUDE_HOME_DIR")"
@@ -144,6 +144,7 @@ case "$HOST" in
     HOOK_LAYOUT_ROOT="$("$PYTHON" -c \
       'import json,sys; print(json.loads(sys.argv[1])["layout_root"])' "$FINALIZE")"
     HOOK_HOST="claude"
+    export PFC_INSTALL_HOST=claude
     ;;
   cursor|gemini|kimi|trae|deepseek-harness)
     if [[ "$HOST" == "cursor" ]]; then

@@ -1,6 +1,6 @@
 # IT coordination training case library (spec 07 V1.0)
 
-Generated from `references/specs/07_仿真模拟实验各环节提问能力训练规范与案例库.md` §8A.
+Generated from `references/specs/07_interaction-experiment-question-training-cases.md` §8A.
 Regenerate with:
 
 ```bash

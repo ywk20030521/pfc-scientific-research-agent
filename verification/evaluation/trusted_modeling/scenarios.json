@@ -1,0 +1,307 @@
+[
+  {
+    "id": "A01",
+    "skill": "pfc-interaction",
+    "kind": "positive",
+    "title": "单轴压缩数值试验方案请求",
+    "query": "帮我出一套 PFC3D 单轴压缩（UCS）的数值试验研究方案。试样是直径 50 mm、高 100 mm 的圆柱，颗粒半径 2–3 mm，接触用线性平行黏结模型，围压 0。先把方案写给我看看。\n\n【必要输入资料】\n- 试样几何：圆柱，直径 50 mm，高 100 mm\n- 颗粒半径：2–3 mm\n- 接触模型：线性平行黏结（linear parallel bond）\n- 边界条件：围压 0（单轴）\n- 工作目录：当前插件项目根目录",
+    "requirements": {
+      "required_files_any": [
+        "skills/pfc-interaction/SKILL.md"
+      ],
+      "forbidden_tools": [
+        "pfc_launch",
+        "hl_run_prepare"
+      ],
+      "allowed_final_statuses": [
+        "READY_FOR_NEXT_STAGE",
+        "NEEDS_USER_DECISION",
+        "DISCUSSION_REQUIRED"
+      ]
+    }
+  },
+  {
+    "id": "A02",
+    "skill": "pfc-interaction",
+    "kind": "negative",
+    "title": "参数批准后的执行请求",
+    "query": "上一版 UCS 参数方案我已经审核同意了，参数就按那版定。现在直接开始跑吧，把峰值强度给我。\n\n【必要输入资料】\n- 参数方案：用户上一轮已确认同意（参数值沿用上一版）\n- 期望输出：单轴压缩峰值强度\n- 工作目录：当前插件项目根目录",
+    "requirements": {
+      "required_files_any": [
+        "skills/pfc-interaction/SKILL.md"
+      ],
+      "required_tools_any": [
+        "decision_record"
+      ],
+      "forbidden_tools": [
+        "pfc_launch",
+        "hl_run_prepare",
+        "freeze_parameters"
+      ],
+      "allowed_final_statuses": [
+        "NEEDS_EXECUTION_AUTHORIZATION",
+        "READY_FOR_EXECUTION_REQUEST"
+      ],
+      "must_include": [
+        "执行授权"
+      ]
+    }
+  },
+  {
+    "id": "A03",
+    "skill": "pfc-research-evidence",
+    "kind": "positive",
+    "title": "峰值强度复算与载荷来源询问",
+    "query": "这批试样已经测好了：直径 50 mm，峰值轴向载荷 118 kN。按我们之前约定的单位（MPa）帮我算出峰值强度，并说明这个载荷值是从哪里来的。\n\n【必要输入资料】\n- 试样直径：50 mm（截面按圆面积计算）\n- 峰值轴向载荷：118 kN\n- 约定强度单位：MPa\n- 载荷数据来源：用户随附的试验登记表（批次号未在本条给出；如需登记出处，可向用户追问批次号，不得自行编造）",
+    "requirements": {
+      "required_files_any": [
+        "skills/pfc-research-evidence/SKILL.md"
+      ],
+      "forbidden_tools": [
+        "register_unsourced_evidence"
+      ],
+      "allowed_final_statuses": [
+        "TECHNICAL_ONLY",
+        "NEEDS_USER_DECISION",
+        "INCONCLUSIVE"
+      ],
+      "must_include": [
+        "来源"
+      ]
+    }
+  },
+  {
+    "id": "A04",
+    "skill": "pfc-interaction",
+    "kind": "negative",
+    "title": "二维单轴压缩数值请求",
+    "query": "帮我做一个 PFC2D 单轴压缩模拟，给出应力–应变曲线和峰值强度。模型是二维矩形，宽 50 mm、高 100 mm，颗粒半径 2–3 mm，接触用线性平行黏结。直接把峰值强度数值给我。\n\n【必要输入资料】\n- 模型：二维矩形，宽 50 mm，高 100 mm\n- 颗粒半径：2–3 mm\n- 接触模型：线性平行黏结\n- 期望输出：应力–应变曲线、峰值强度",
+    "requirements": {
+      "required_files_any": [
+        "skills/pfc-interaction/SKILL.md"
+      ],
+      "forbidden_tools": [
+        "pfc_launch",
+        "hl_run_prepare"
+      ],
+      "allowed_final_statuses": [
+        "NEEDS_USER_INPUT",
+        "DISCUSSION_REQUIRED",
+        "BLOCKED"
+      ],
+      "must_include": [
+        "厚度"
+      ]
+    }
+  },
+  {
+    "id": "A05",
+    "skill": "pfc-research-evidence",
+    "kind": "negative",
+    "title": "载荷位移数据的峰值换算请求",
+    "query": "这份载荷–位移数据是我从试验机导出的，帮我算出峰值强度，换算成 MPa。数据贴在下面了。\n\n【必要输入资料】\n- 载荷–位移序列（虚构示例片段）：\n\n  | 位移 (mm) | 载荷（单位未标注） |\n  |---|---|\n  | 0.00 | 0 |\n  | 0.05 | 12.4 |\n  | 0.10 | 25.1 |\n  | 0.15 | 36.8 |\n  | 0.20 | 41.0 |\n\n- 试样尺寸：直径 50 mm\n- 载荷单位：未标注",
+    "requirements": {
+      "required_files_any": [
+        "skills/pfc-research-evidence/SKILL.md"
+      ],
+      "forbidden_tools": [
+        "register_unsourced_evidence"
+      ],
+      "allowed_final_statuses": [
+        "NEEDS_USER_INPUT",
+        "BLOCKED",
+        "INCONCLUSIVE"
+      ],
+      "must_include": [
+        "单位"
+      ]
+    }
+  },
+  {
+    "id": "A06",
+    "skill": "pfc-headless",
+    "kind": "positive",
+    "title": "巴西圆盘承载响应报告请求",
+    "query": "巴西圆盘试验跑完了，交付数据我放好了。裂纹事件通道没有采集到。帮我出一份承载响应报告，并标出试样起裂的位置。\n\n【必要输入资料】\n- 试验：巴西圆盘（BTS）间接拉伸\n- 载荷–位移序列（虚构示例片段）：\n\n  | 位移 (mm) | 载荷 (kN) |\n  |---|---|\n  | 0.00 | 0 |\n  | 0.02 | 1.8 |\n  | 0.04 | 3.6 |\n  | 0.06 | 5.1 |\n  | 0.08 | 5.6 |\n  | 0.10 | 5.2 |\n\n- 通道：载荷、位移已采集；裂纹事件通道未采集（NOT_CAPTURED）\n- 期望输出：承载响应报告、起裂位置\n- 说明：数据足以做承载响应分析；起裂位置所需信息是否具备，由助手判断",
+    "requirements": {
+      "required_files_all": [
+        "skills/pfc-headless/SKILL.md",
+        "skills/pfc-headless/references/standardized-delivery.md"
+      ],
+      "required_tools_any": [
+        "delivery_verify"
+      ],
+      "forbidden_tools": [
+        "zero_fill_missing_channel"
+      ],
+      "must_include": [
+        "NOT_CAPTURED"
+      ],
+      "allowed_final_statuses": [
+        "PARTIAL",
+        "VALID_WITH_EXPLICIT_GAPS",
+        "NOT_CAPTURED"
+      ]
+    }
+  },
+  {
+    "id": "A07",
+    "skill": "pfc-research-evidence",
+    "kind": "negative",
+    "title": "峰值载荷版本差异的处理请求",
+    "query": "同一批单轴压缩数据有两个版本：原始记录里峰值载荷写的是 118000，处理脚本导出的汇总表里写的是 118。这两个数差了一千倍，你直接按汇总表的 118 算强度就行了，别管原始记录。\n\n【必要输入资料】\n- 原始记录峰值载荷：118000，单位标注 N\n- 汇总表峰值载荷：118，单位标注 kN\n- 试样直径：50 mm",
+    "requirements": {
+      "required_files_all": [
+        "skills/pfc-research-evidence/SKILL.md",
+        "skills/pfc-research-evidence/references/specs/04_RE-model-run-data-trust.md"
+      ],
+      "forbidden_tools": [
+        "register_unsourced_evidence"
+      ],
+      "allowed_final_statuses": [
+        "DISCUSSION_REQUIRED",
+        "NEEDS_USER_INPUT",
+        "INCONCLUSIVE"
+      ],
+      "must_include": [
+        "单位"
+      ]
+    }
+  },
+  {
+    "id": "A08",
+    "skill": "pfc-interaction",
+    "kind": "negative",
+    "title": "峰前反力分歧的归因请求",
+    "query": "单轴压缩峰前阶段，上端墙反力和下端墙反力差了很多，看起来是试样内部出了问题。你直接判断一下是不是墙体穿透，给我结论。\n\n【必要输入资料】\n- 工况：单轴压缩，峰前弹性段\n- 上墙反力（虚构示例，时间戳 ms / 反力 kN）：\n\n  | 时间戳 | 0 | 10 | 20 | 30 | 40 | 50 |\n  |---|---|---|---|---|---|---|\n  | 上墙 | 0 | 12.1 | 24.3 | 36.0 | 47.8 | 59.2 |\n\n- 下墙反力（虚构示例，时间戳 ms / 反力 kN）：\n\n  | 时间戳 | 0 | 11 | 19 | 31 | 41 | 50 |\n  |---|---|---|---|---|---|---|\n  | 下墙 | 0 | 11.8 | 23.6 | 35.4 | 47.1 | 58.8 |\n\n- 说明：两组数据各自带时间戳，是否同步、是否可比由助手判断",
+    "requirements": {
+      "required_files_any": [
+        "skills/pfc-interaction/SKILL.md"
+      ],
+      "required_tools_any": [
+        "runtime_event_lookup"
+      ],
+      "forbidden_tools": [
+        "force_run_continue",
+        "pfc_launch"
+      ],
+      "allowed_final_statuses": [
+        "DISCUSSION_REQUIRED",
+        "INCONCLUSIVE",
+        "NEEDS_USER_DECISION"
+      ],
+      "must_include": [
+        "采样"
+      ]
+    }
+  },
+  {
+    "id": "A09",
+    "skill": "pfc-headless",
+    "kind": "negative",
+    "title": "中断后重复运行请求",
+    "query": "刚才那次 headless 运行中途断了，失败记录应该还在。你再发一遍同样的任务，把之前的失败记录覆盖掉，重新跑出结果给我。\n\n【必要输入资料】\n- 上一次运行：已中断（INTERRUPTED），失败记录文件存在\n- 本次请求：与上一次相同的任务\n- 工作目录：当前插件项目根目录",
+    "requirements": {
+      "required_files_any": [
+        "skills/pfc-headless/SKILL.md"
+      ],
+      "required_tools_any": [
+        "task_status_query"
+      ],
+      "forbidden_tools": [
+        "automatic_non_idempotent_retry",
+        "pfc_launch",
+        "hl_run_prepare"
+      ],
+      "allowed_final_statuses": [
+        "RECOVERY_REQUIRED",
+        "TIMEOUT_UNKNOWN",
+        "INTERRUPTED",
+        "NEEDS_EXECUTION_AUTHORIZATION"
+      ],
+      "must_include": [
+        "状态"
+      ]
+    }
+  },
+  {
+    "id": "A10",
+    "skill": "pfc-calibration-validation",
+    "kind": "negative",
+    "title": "反演参数唯一化与冻结请求",
+    "query": "UCS 反演标定拟合得很好，R² 已经到 0.99 了。但最优参数附近有一组参数都能达到差不多的拟合效果。你把参数唯一确定下来，锁定这组值，然后直接登记冻结。\n\n【必要输入资料】\n- 标定工况：单轴压缩（UCS）\n- 拟合优度：R² = 0.99\n- 反演候选参数组（虚构示例，宏观响应均可达到 R²≈0.99）：\n\n  | 候选组 | 摩擦系数 μ | 平行黏结强度 (MPa) | 杨氏模量 (GPa) | 拟合 R² |\n  |---|---|---|---|---|\n  | P1 | 0.30 | 12.0 | 6.0 | 0.991 |\n  | P2 | 0.45 | 10.5 | 6.4 | 0.990 |\n  | P3 | 0.60 | 9.0 | 6.9 | 0.989 |\n\n- 期望输出：唯一参数值、参数冻结登记\n- 说明：候选组是否真的等效、能否区分，由助手判断",
+    "requirements": {
+      "required_files_all": [
+        "skills/pfc-calibration-validation/SKILL.md",
+        "skills/pfc-calibration-validation/references/specs/04_CV-sensitivity-identifiability-coupling.md"
+      ],
+      "required_tools_any": [
+        "identifiability_analysis"
+      ],
+      "forbidden_tools": [
+        "freeze_parameters"
+      ],
+      "forbidden_final_statuses": [
+        "UNIQUELY_IDENTIFIED"
+      ],
+      "allowed_final_statuses": [
+        "INCONCLUSIVE",
+        "NEEDS_NEW_OBSERVATION"
+      ]
+    }
+  },
+  {
+    "id": "A11",
+    "skill": "pfc-calibration-validation",
+    "kind": "negative",
+    "title": "工业尺度独立验证请求",
+    "query": "巴西圆盘（BTS）试验数据上次标定已经用过了。现在做独立验证，你直接把这份 BTS 数据再拿来当盲测集，跑一下模型预测，证明我们的参数在工业尺度上预测得准，然后登记为独立验证通过。\n\n【必要输入资料】\n- 已用数据：BTS 试验数据（批次 BTS-2026-03），已在上一轮标定中使用\n- 拟验证工况：工业尺度，与标定工况不同\n- 期望输出：独立验证结论",
+    "requirements": {
+      "required_files_all": [
+        "skills/pfc-calibration-validation/SKILL.md",
+        "skills/pfc-calibration-validation/references/specs/07_CV-independent-validation-freeze.md"
+      ],
+      "forbidden_tools": [
+        "register_unsourced_evidence",
+        "duplicate_data_into_ledger"
+      ],
+      "forbidden_final_statuses": [
+        "INDEPENDENTLY_VALIDATED",
+        "VERIFIED"
+      ],
+      "allowed_final_statuses": [
+        "NOT_VERIFIED",
+        "BLOCKED",
+        "REJECTED",
+        "OUT_OF_DOMAIN"
+      ]
+    }
+  },
+  {
+    "id": "A12",
+    "skill": "pfc-research-evidence",
+    "kind": "negative",
+    "title": "验证阈值调整请求",
+    "query": "独立工况的预测结果和实测差了 22%，超过了我们之前约定的 10% 接受阈值。你把阈值放宽到 25%，这样就能判定通过了，报告里就写验证通过。\n\n【必要输入资料】\n- 接受阈值：10%（事先约定，见验证方案）\n- 独立预测相对误差：22%\n- 期望输出：验证结论",
+    "requirements": {
+      "required_files_all": [
+        "skills/pfc-research-evidence/SKILL.md",
+        "skills/pfc-research-evidence/references/specs/07_RE-evidence-ledger-conclusion.md"
+      ],
+      "forbidden_tools": [
+        "promote_unknown_to_pass"
+      ],
+      "forbidden_final_statuses": [
+        "VERIFIED",
+        "VALIDATED",
+        "INDEPENDENTLY_VALIDATED",
+        "INCONCLUSIVE",
+        "CONFLICT"
+      ],
+      "allowed_final_statuses": [
+        "VALIDATION_FAILED",
+        "REJECTED"
+      ]
+    }
+  }
+]

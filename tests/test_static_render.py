@@ -43,6 +43,68 @@ class StaticRenderTests(unittest.TestCase):
         assert svg is not None
         self.assertEqual(svg.count('fill-opacity="0.65"'), 3)
 
+    def test_dual_line_chart_renders_two_series_on_two_axes(self) -> None:
+        svg = render_chart_spec({
+            "id": "case_0:motion_cracks",
+            "case_id": 0,
+            "type": "dual-line",
+            "title": "motion and cracks",
+            "x": {"name": "Cycle", "unit": "cycle", "data": [1000.0, 2000.0, 3000.0]},
+            "series": [
+                {
+                    "name": "mean displacement",
+                    "unit": "m",
+                    "axis": 0,
+                    "color": "#8491B4",
+                    "data": [0.0, 0.01, 0.02],
+                },
+                {
+                    "name": "cracks",
+                    "unit": "event",
+                    "axis": 1,
+                    "color": "#E64B35",
+                    "data": [0.0, 0.0, 7.0],
+                },
+            ],
+        })
+        self.assertIsNotNone(svg)
+        assert svg is not None
+        self.assertEqual(svg.count("<polyline"), 2)
+        self.assertIn("#8491B4", svg)
+        self.assertIn("#E64B35", svg)
+        self.assertIn("mean displacement", svg)
+        self.assertIn("cracks", svg)
+        self.assertNotIn("nan", svg.lower())
+
+    def test_rose_chart_renders_angular_wedges(self) -> None:
+        svg = render_chart_spec({
+            "id": "case_0:fracture_rose",
+            "case_id": 0,
+            "type": "rose",
+            "title": "rose",
+            "angles": [90.0, 92.0, 88.0, 180.0, 270.0, 270.0],
+            "color": "#E64B35",
+        })
+        self.assertIsNotNone(svg)
+        assert svg is not None
+        self.assertIn('fill="#E64B35"', svg)
+        self.assertIn("n = 6", svg)
+        self.assertGreaterEqual(svg.count("<path"), 3)
+        self.assertNotIn("nan", svg.lower())
+
+    def test_dual_line_and_rose_without_data_are_not_invented(self) -> None:
+        self.assertIsNone(render_chart_spec({
+            "id": "case_0:dual",
+            "type": "dual-line",
+            "x": {"data": [1.0, 2.0]},
+            "series": [],
+        }))
+        self.assertIsNone(render_chart_spec({
+            "id": "case_0:rose",
+            "type": "rose",
+            "angles": [],
+        }))
+
     def test_compose_writes_figure(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "figure_1.svg"

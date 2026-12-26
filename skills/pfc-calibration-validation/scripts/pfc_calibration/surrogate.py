@@ -259,6 +259,17 @@ def _n_terms(n_features: int) -> int:
     return 1 + 2 * n_features + n_features * (n_features - 1) // 2
 
 
+def _pair_index(i: int, j: int, n: int) -> int:
+    """Index of the x_i*x_j coefficient (i<j) in the quadratic basis."""
+    idx = 1 + 2 * n
+    for a in range(n):
+        for b in range(a + 1, n):
+            if a == i and b == j:
+                return idx
+            idx += 1
+    raise ValueError("bad pair index")
+
+
 def _dot(a: Sequence[float], b: Sequence[float]) -> float:
     return sum(x * y for x, y in zip(a, b))
 
@@ -444,13 +455,19 @@ def fit_surrogate(samples: List[TrainingSample], feature_names: List[str],
     xtx_inv = _invert(xtx)
 
     boundary = data_boundary or samples[0].data_boundary
+    data_hash = _data_hash(samples)
+    # content-derived model id: same data + features + responses -> same id,
+    # so refitting is reproducible (R2 §9.4 fixed-seed reproducibility)
+    model_id = "sur-" + hashlib.sha256("|".join([
+        data_hash, ",".join(feature_names), ",".join(response_names),
+        repr(float(ridge))]).encode("utf-8")).hexdigest()[:10]
     return SurrogateModel(
-        model_id=_uid("sur"), feature_names=list(feature_names),
+        model_id=model_id, feature_names=list(feature_names),
         response_names=list(response_names), coefficients=coefficients,
         feature_ranges=feature_ranges, residual_std=residual_std,
         cv_results=cross_validate(samples, feature_names, response_names,
                                   k_folds, ridge),
-        training_data_hash=_data_hash(samples), n_samples=len(samples),
+        training_data_hash=data_hash, n_samples=len(samples),
         n_terms=n_terms, data_boundary=boundary,
         status=("TESTED_SYNTHETIC" if boundary == "SYNTHETIC"
                 else "TESTED_NOT_REAL_ENV"),

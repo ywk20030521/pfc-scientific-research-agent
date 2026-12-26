@@ -18,9 +18,7 @@ calibration, not inverse identifiability, and not independent validation.
 from __future__ import annotations
 
 import csv
-import hashlib
 import json
-import math
 import os
 import sys
 from collections import defaultdict
@@ -41,14 +39,21 @@ TEST_FRACTION = 0.30
 INNER_FOLDS = 5
 
 
-def _sha256(path: str) -> str:
-    with open(path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
+_sha256 = t._sha256
 
 
 def load_groups() -> Dict[str, str]:
     with open(META, "r", encoding="utf-8-sig", newline="") as fh:
         return {r["sample_id"]: r["group_id"] for r in csv.DictReader(fh)}
+
+
+def benchmark_targets(test_samples: Sequence[Any], limit: int) -> List[Any]:
+    """Select evenly spaced targets in numeric sample order for offline benchmarks."""
+    ordered = sorted(test_samples, key=lambda s: int(s.sample_id[1:]))
+    if len(ordered) <= limit:
+        return ordered
+    step = len(ordered) / limit
+    return [ordered[min(len(ordered) - 1, int(i * step))] for i in range(limit)]
 
 
 def group_indices(samples, groups: Dict[str, str]) -> List[List[int]]:

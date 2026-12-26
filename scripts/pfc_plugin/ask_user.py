@@ -2,10 +2,7 @@
 from __future__ import annotations
 
 import hashlib
-import importlib
 import json
-import os
-import sys
 import uuid
 from pathlib import Path
 from typing import Any, Callable
@@ -15,10 +12,9 @@ from .host_questions import (
     build_agent_question_action,
     resolve_host_question_transport,
 )
+from .runtime import atomic_write_json
 
 
-ROOT = Path(__file__).resolve().parents[2]
-INTERACTION_ROOT = ROOT / "skills" / "pfc-interaction"
 FACTORY_ALIASES = {
     "discussion": "discussion_card",
     "parameter": "parameter_card",
@@ -43,27 +39,9 @@ class AskUserError(RuntimeError):
         self.code = code
 
 
-def _atomic_json(path: Path, value: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(
-        json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-    os.replace(temporary, path)
-
-
-def _card_api():
-    if str(INTERACTION_ROOT) not in sys.path:
-        sys.path.insert(0, str(INTERACTION_ROOT))
-    return importlib.import_module("scripts.modules.question_cards")
-
-
 def _question_from_dict(item: dict[str, Any]):
-    if str(INTERACTION_ROOT) not in sys.path:
-        sys.path.insert(0, str(INTERACTION_ROOT))
-    core = importlib.import_module("scripts.core")
+    from .bundled.scripts import core
+
     options = [
         core.Option(
             label=str(option.get("label") or ""),
@@ -122,8 +100,9 @@ def _question_from_dict(item: dict[str, Any]):
 
 
 def _materialize_cards(request: dict[str, Any]):
-    cards_api = _card_api()
-    core = importlib.import_module("scripts.core")
+    from .bundled.scripts import core
+    from .bundled.scripts.modules import question_cards as cards_api
+
     factory = str(request.get("factory") or "").strip()
     if factory:
         target_name = FACTORY_ALIASES.get(factory, factory)
@@ -498,7 +477,7 @@ def _agent_handoff_result(
             / "ask_user_pending"
             / f"{interaction_id}.json"
         )
-        _atomic_json(result_path, result)
+        atomic_write_json(result_path, result)
         result["pending_path"] = str(result_path)
     return result
 
@@ -721,6 +700,6 @@ def run_ask_user(
             / "ask_user_results"
             / f"{interaction_id}.json"
         )
-        _atomic_json(result_path, result)
+        atomic_write_json(result_path, result)
         result["result_path"] = str(result_path)
     return result

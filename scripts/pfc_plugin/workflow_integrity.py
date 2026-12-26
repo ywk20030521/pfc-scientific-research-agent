@@ -82,6 +82,52 @@ def _read_key(key_id: str) -> bytes | None:
     return None
 
 
+def _archived_keys() -> list[bytes]:
+    """Every key archived by an explicit rotation, for legacy records.
+
+    Records signed before ``key_id`` existed carry no key identifier, so after
+    an explicit rotation their predecessor key can only be found by trying the
+    keyring entries.
+    """
+    if not _rotation_marker().is_file():
+        return []
+    try:
+        paths = sorted(
+            path for path in _keyring_dir().iterdir()
+            if path.is_file() and path.name != _rotation_marker().name
+        )
+    except OSError:
+        return []
+    keys: list[bytes] = []
+    for path in paths:
+        try:
+            key = path.read_bytes()
+        except OSError:
+            continue
+        if len(key) >= 32:
+            keys.append(key)
+    return keys
+
+
+def _peek_current_key() -> bytes | None:
+    """Read the active key without creating or archiving one.
+
+    Verification must never generate a replacement key: doing so during a hook
+    run turns a missing key into a silently rotated key and makes every older
+    record look tampered with.
+    """
+    path = _key_path()
+    if not path.is_file():
+        return None
+    try:
+        key = path.read_bytes()
+    except OSError:
+        return None
+    if len(key) < 32:
+        raise WorkflowIntegrityError("workflow integrity key is too short")
+    return key
+
+
 def _load_key() -> bytes:
     path = _key_path()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -138,11 +184,23 @@ def verify_record(record: dict[str, Any]) -> None:
     actual = str(integrity.get("digest") or "")
     if not actual:
         raise WorkflowIntegrityError("workflow state integrity check failed")
-    current = _digest(record)
-    if hmac.compare_digest(actual, current):
+    current = _peek_current_key()
+    if current is not None and hmac.compare_digest(actual, _digest(record, current)):
         return
-    # A rotated key keeps its predecessor in the keyring under ``key_id``.
-    rotated = _read_key(str(integrity.get("key_id") or ""))
-    if rotated is not None and hmac.compare_digest(actual, _digest(record, rotated)):
-        return
+    # A rotated key keeps its predecessor in the keyring.  Records that carry
+    # a key_id are checked against that key only; legacy records signed before
+    # key_id existed try every archived key from an explicit rotation.
+    key_id = str(integrity.get("key_id") or "")
+    if key_id:
+        rotated = _read_key(key_id)
+        candidates = [rotated] if rotated is not None else []
+    else:
+        candidates = _archived_keys()
+    for candidate in candidates:
+        if hmac.compare_digest(actual, _digest(record, candidate)):
+            return
+    if current is None and not candidates:
+        raise WorkflowIntegrityError(
+            "workflow integrity key is missing: %s" % _key_path()
+        )
     raise WorkflowIntegrityError("workflow state integrity check failed")

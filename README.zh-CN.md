@@ -75,6 +75,12 @@ python scripts/plugin_status.py list
 
 ---
 
+## 候选边界与 1.5.0 发布状态
+
+- **冻结候选 E（历史审核对象）：** commit `fc76add4d5db0a54088886076fe1b4bfc66f4096`，清单摘要 `e133fcee4f85195f271b609ed3a0350f8bf397722a23f0f4e92a031b628a3ee0`（560 文件）。分支合并与构建不会改动候选 E 的冻结快照及其签署记录。
+- **独立审核结论（2026-12-26，Codex 隔离实例）：验收未通过。** K1 6/7（85.71% < 90%）、K2 35/42（83.33% 通过）、K3 6/6（通过）、K4 恢复演练通过；K5 残余检查待补证，K6 暂无到期项不可评估。候选 E 下 B06 仍缺两张静态图（`dual-line`/`rose`），报告范围未通过。详见发布分支中的 `docs/general-simulation/results.md`。
+- **发布规则：** 在全新构建并冻结的候选满足原阈值、且 Codex 复验签署通过前，本 PR 保持草稿，不合并发布、不宣称“验收通过”、不降低阈值。详细技术说明见 [docs/guide.md](docs/guide.md)。
+
 <p align="center">
   <a href="https://github.com/ywk20030521/pfc-scientific-research-agent/actions/workflows/ci.yml"><img src="https://github.com/ywk20030521/pfc-scientific-research-agent/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a><br>
   <a href="docs/guide.zh-CN.md">使用指南</a> · <a href="docs/tools/README.md">工具说明</a> · <a href="docs/ASK_USER_PANEL.md">决策面板</a> · <a href="CHANGELOG.md">更新日志</a><br>

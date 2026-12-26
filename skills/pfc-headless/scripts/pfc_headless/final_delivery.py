@@ -134,6 +134,8 @@ def build_final_delivery(
     sv_analysis_root: Path | None = None,
     task_id: str = "",
     stage_status: dict[str, str] | None = None,
+    resource_disposition: dict[str, Any] | None = None,
+    resource_record: str | None = None,
 ) -> dict[str, Any]:
     """Create a final_delivery index under workflow_dir (never copies data)."""
     root = Path(workflow_dir) / FINAL_DIR
@@ -199,6 +201,11 @@ def build_final_delivery(
         "verification": "NOT_VERIFIED",  # packaging is not scientific validation
         "note": "Final result framework. Gaps are explicit, never zero-filled.",
     }
+    if isinstance(resource_disposition, dict):
+        disposed = dict(resource_disposition)
+        if resource_record and not disposed.get("record"):
+            disposed["record"] = str(resource_record)
+        manifest["resource_disposition"] = disposed
     (root / MANIFEST_NAME).write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
     )

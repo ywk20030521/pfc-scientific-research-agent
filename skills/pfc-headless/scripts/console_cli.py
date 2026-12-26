@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from console_runtime import ConsoleRuntime, engine_environment_report
+from pfc_headless.execution_authorization import execution_dispatch
 
 
 def main() -> int:
@@ -17,6 +18,9 @@ def main() -> int:
         item.add_argument("--dimension", type=int, choices=[2, 3], default=2)
         item.add_argument("--port", type=int, default=9001)
         item.add_argument("--engine")
+        if name in ("start", "stop"):
+            item.add_argument("--authorization-credential", required=True,
+                              help="Signed IT credential for this instance operation")
         if name == "stop":
             item.add_argument("--save-name")
             item.add_argument("--allow-unsaved", action="store_true")
@@ -36,14 +40,17 @@ def main() -> int:
             port=args.port,
             engine=args.engine,
         )
-        if args.command == "start":
-            result = runtime.start()
-        elif args.command == "health":
+        if args.command == "health":
             result = {"describe": runtime.describe(), "preflight": runtime.preflight()}
         else:
-            result = runtime.stop(
-                save_name=args.save_name,
-                allow_unsaved=args.allow_unsaved,
+            args.domain = "instance"
+            args.project = args.workdir
+            args.instance_id = f"pfc{args.dimension}d_{args.port}"
+            result = execution_dispatch(
+                args,
+                runtime.start if args.command == "start" else lambda: runtime.stop(
+                    save_name=args.save_name, allow_unsaved=args.allow_unsaved,
+                ),
             )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

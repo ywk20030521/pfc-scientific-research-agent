@@ -74,14 +74,14 @@ def _filesystem_root(explicit_root: str | Path | None) -> dict[str, Any] | None:
     }
 
 
-def _workbuddy(home: Path) -> dict[str, Any] | None:
-    registry_path = home / ".workbuddy" / "plugins" / "installed_plugins.json"
+def _workbuddy(config_root: Path) -> dict[str, Any] | None:
+    registry_path = config_root / "plugins" / "installed_plugins.json"
     if not registry_path.is_file():
         return None
     try:
         registry = _read_json(registry_path)
         entries = (registry.get("plugins") or {}).get(WORKBUDDY_KEY) or []
-        settings_path = home / ".workbuddy" / "settings.json"
+        settings_path = config_root / "settings.json"
         enabled_plugins = (
             _read_json(settings_path).get("enabledPlugins", {})
             if settings_path.is_file()
@@ -113,6 +113,56 @@ def _workbuddy(home: Path) -> dict[str, Any] | None:
     enabled = any(item.get("enabled") for item in matches)
     return {
         "mode": "workbuddy_plugin",
+        "installed": bool(matches),
+        "enabled": enabled,
+        "matches": matches,
+        "status": "PASS" if matches and enabled else "NOT_VERIFIED",
+    }
+
+
+def _claude(config_root: Path) -> dict[str, Any] | None:
+    registry_path = config_root / "plugins" / "installed_plugins.json"
+    if not registry_path.is_file():
+        return None
+    try:
+        registry = _read_json(registry_path)
+        settings_path = config_root / "settings.json"
+        enabled_plugins = (
+            _read_json(settings_path).get("enabledPlugins", {})
+            if settings_path.is_file()
+            else {}
+        )
+        matches: list[dict[str, Any]] = []
+        for key, entries in (registry.get("plugins") or {}).items():
+            if str(key).split("@", 1)[0] != PLUGIN_NAME:
+                continue
+            for item in entries or []:
+                install_path = Path(str(item.get("installPath") or ""))
+                manifest_path = install_path / ".claude-plugin" / "plugin.json"
+                if not manifest_path.is_file():
+                    manifest_path = install_path / "plugin.json"
+                if not manifest_path.is_file():
+                    continue
+                manifest = _read_json(manifest_path)
+                if manifest.get("name") != PLUGIN_NAME:
+                    continue
+                matches.append({
+                    **item,
+                    "enabled": enabled_plugins.get(key) is True,
+                    "manifest_version": manifest.get("version"),
+                })
+    except (OSError, ValueError) as exc:
+        return {
+            "mode": "claude_plugin",
+            "installed": False,
+            "enabled": False,
+            "matches": [],
+            "status": "FAIL",
+            "reason": "%s: %s" % (type(exc).__name__, exc),
+        }
+    enabled = any(item.get("enabled") for item in matches)
+    return {
+        "mode": "claude_plugin",
         "installed": bool(matches),
         "enabled": enabled,
         "matches": matches,
@@ -203,7 +253,10 @@ def discover_installation(
             "reason": "no filesystem installation target was provided",
         }
     if host == "workbuddy":
-        result = _workbuddy(home_path)
+        config_root = home_path / ".workbuddy"
+        if home is None and os.environ.get("WORKBUDDY_CONFIG_DIR"):
+            config_root = Path(os.environ["WORKBUDDY_CONFIG_DIR"]).expanduser()
+        result = _workbuddy(config_root)
         return result or {
             "mode": "workbuddy_plugin",
             "installed": False,
@@ -214,15 +267,31 @@ def discover_installation(
         }
     if host == "codex":
         return _codex()
+    if host in {"claude", "claude-code"}:
+        config_root = home_path / ".claude"
+        if home is None and os.environ.get("CLAUDE_CONFIG_DIR"):
+            config_root = Path(os.environ["CLAUDE_CONFIG_DIR"]).expanduser()
+        result = _claude(config_root)
+        return result or {
+            "mode": "claude_plugin",
+            "installed": False,
+            "enabled": False,
+            "matches": [],
+            "status": "NOT_VERIFIED",
+            "reason": "Claude installation registry not found",
+        }
     if host != "auto":
         raise ValueError("unsupported installation host: %s" % host)
 
     filesystem = _filesystem_root(explicit_root)
     if filesystem is not None:
         return filesystem
-    workbuddy = _workbuddy(home_path)
+    workbuddy = _workbuddy(home_path / ".workbuddy")
     if workbuddy is not None:
         return workbuddy
+    claude = _claude(home_path / ".claude")
+    if claude is not None and claude.get("matches"):
+        return claude
     return _codex()
 
 

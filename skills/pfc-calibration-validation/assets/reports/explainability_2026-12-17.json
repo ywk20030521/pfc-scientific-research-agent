@@ -1,0 +1,394 @@
+{
+  "run": "cv_pr5_explainability_report",
+  "date": "2026-12-17",
+  "data": {
+    "dataset_id": "PFC300",
+    "path": "training/PFC300.csv",
+    "source": "Zenodo21868039/PFC300.csv",
+    "n_samples": 300,
+    "sha256": "dff8ed99d7da9fb3538f7948347fe707370aba467cdbdf1e077a355b5882147b",
+    "metadata_sha256": "1b031a8d1723240ca5b7c6893c3378dc3b679877306924fe4c422b244c664851",
+    "n_groups": 288,
+    "fidelity": "NUMERICAL_PFC_SCAN",
+    "data_boundary": "REAL_PFC"
+  },
+  "scope": "SURROGATE-ONLY explanation (PDP / permutation / local attribution); SHAP optional",
+  "model": {
+    "family": "quadratic response surface",
+    "feature_names": [
+      "PB_c1_MPa",
+      "PB_E_GPa",
+      "PB_sigma_t_MPa",
+      "PB_kn_ks_ratio",
+      "PB_phi_deg"
+    ],
+    "response_names": [
+      "E_GPa",
+      "poisson_ratio",
+      "peak_strength_MPa"
+    ],
+    "trained_on": "PFC300 training split (group-aware 70/30, seed 42)"
+  },
+  "results": {
+    "background_size": 100,
+    "test_rows": 90,
+    "checks": {
+      "pdp": {
+        "PB_c1_MPa": {
+          "grid": [
+            35.717986,
+            45.819363,
+            55.920739,
+            66.022116,
+            76.123493,
+            86.22487,
+            96.326246,
+            106.427623,
+            116.529
+          ],
+          "mean_response_E_GPa": [
+            24.37222053,
+            31.12256909,
+            33.9974764,
+            32.99694247,
+            28.12096729,
+            19.36955087,
+            6.7426932,
+            -9.75960571,
+            -30.13734587
+          ],
+          "excluded": 0
+        },
+        "PB_E_GPa": {
+          "grid": [
+            5.085204,
+            6.634472,
+            8.18374,
+            9.733008,
+            11.282277,
+            12.831545,
+            14.380813,
+            15.930082,
+            17.47935
+          ],
+          "mean_response_E_GPa": [
+            2.42885627,
+            12.41405772,
+            22.11514299,
+            31.53211209,
+            40.66496502,
+            49.51370178,
+            58.07832237,
+            66.35882679,
+            74.35521505
+          ],
+          "excluded": 0
+        },
+        "PB_sigma_t_MPa": {
+          "grid": [
+            37.11037,
+            47.037699,
+            56.965028,
+            66.892356,
+            76.819685,
+            86.747014,
+            96.674343,
+            106.601671,
+            116.529
+          ],
+          "mean_response_E_GPa": [
+            20.42691432,
+            27.31501545,
+            31.68627151,
+            33.5406825,
+            32.87824842,
+            29.69896927,
+            24.00284505,
+            15.78987577,
+            5.06006141
+          ],
+          "excluded": 0
+        },
+        "PB_kn_ks_ratio": {
+          "grid": [
+            1.013752,
+            1.324017,
+            1.634282,
+            1.944546,
+            2.254811,
+            2.565076,
+            2.875341,
+            3.185605,
+            3.49587
+          ],
+          "mean_response_E_GPa": [
+            35.00509127,
+            34.82639655,
+            34.87561171,
+            35.15273674,
+            35.65777164,
+            36.39071641,
+            37.35157106,
+            38.54033558,
+            39.95700997
+          ],
+          "excluded": 0
+        },
+        "PB_phi_deg": {
+          "grid": [
+            10.017863,
+            16.123948,
+            22.230032,
+            28.336116,
+            34.442201,
+            40.548285,
+            46.654369,
+            52.760453,
+            58.866538
+          ],
+          "mean_response_E_GPa": [
+            32.06479613,
+            33.85602862,
+            34.75711005,
+            34.76804041,
+            33.88881971,
+            32.11944793,
+            29.45992509,
+            25.91025119,
+            21.47042621
+          ],
+          "excluded": 0
+        }
+      },
+      "pdp_matches_direct_model_averaging": true,
+      "pdp_domain_restricted": true,
+      "permutation_importance": {
+        "E_GPa": {
+          "baseline_rmse": 0.597562627,
+          "ranking": [
+            [
+              "PB_E_GPa",
+              29.0144195164
+            ],
+            [
+              "PB_sigma_t_MPa",
+              15.7437938737
+            ],
+            [
+              "PB_c1_MPa",
+              13.6537841707
+            ],
+            [
+              "PB_phi_deg",
+              4.1265693222
+            ],
+            [
+              "PB_kn_ks_ratio",
+              1.2303467236
+            ]
+          ]
+        },
+        "poisson_ratio": {
+          "baseline_rmse": 0.1092666049,
+          "ranking": [
+            [
+              "PB_c1_MPa",
+              1.7991902304
+            ],
+            [
+              "PB_phi_deg",
+              1.2504546391
+            ],
+            [
+              "PB_sigma_t_MPa",
+              1.1078833165
+            ],
+            [
+              "PB_kn_ks_ratio",
+              0.5606442448
+            ],
+            [
+              "PB_E_GPa",
+              0.4256246843
+            ]
+          ]
+        },
+        "peak_strength_MPa": {
+          "baseline_rmse": 36.8764254464,
+          "ranking": [
+            [
+              "PB_sigma_t_MPa",
+              500.4068877524
+            ],
+            [
+              "PB_c1_MPa",
+              363.6593516712
+            ],
+            [
+              "PB_phi_deg",
+              268.2016224461
+            ],
+            [
+              "PB_kn_ks_ratio",
+              161.7557512067
+            ],
+            [
+              "PB_E_GPa",
+              79.7277572393
+            ]
+          ]
+        }
+      },
+      "permutation_reproducible_with_seed": true,
+      "top_feature_for_E_GPa": "PB_E_GPa",
+      "shap_status": "SHAP_UNAVAILABLE",
+      "shap_note": "SHAP 可选依赖；不可用时按 R2 §7.2.3 显式降级为置换重要性/PDP，不静默替代",
+      "non_causal_flags_present": true
+    },
+    "local_attribution": {
+      "method": "leave-one-feature-out local attribution vs reference point",
+      "point": {
+        "PB_c1_MPa": 79.77967783,
+        "PB_E_GPa": 14.44939072,
+        "PB_sigma_t_MPa": 84.31502602,
+        "PB_kn_ks_ratio": 2.589929105,
+        "PB_phi_deg": 42.46846673
+      },
+      "reference": {
+        "PB_c1_MPa": 76.123492865,
+        "PB_E_GPa": 11.282276790000001,
+        "PB_sigma_t_MPa": 76.819685045,
+        "PB_kn_ks_ratio": 2.25481116,
+        "PB_phi_deg": 34.442200585
+      },
+      "domain_status": {
+        "point": "IN_DOMAIN",
+        "reference": "IN_DOMAIN"
+      },
+      "full_prediction": {
+        "E_GPa": 59.80481641,
+        "poisson_ratio": 0.1833038,
+        "peak_strength_MPa": 201.69047128
+      },
+      "reference_prediction": {
+        "E_GPa": 39.64325,
+        "poisson_ratio": 0.10594862,
+        "peak_strength_MPa": 62.40584278
+      },
+      "contributions": [
+        {
+          "feature": "PB_c1_MPa",
+          "delta_response": {
+            "E_GPa": {
+              "raw": -1.61693004,
+              "normalized": -0.02336927
+            },
+            "poisson_ratio": {
+              "raw": -0.15446631,
+              "normalized": -0.30893262
+            },
+            "peak_strength_MPa": {
+              "raw": -54.26528651,
+              "normalized": -0.24601438
+            }
+          }
+        },
+        {
+          "feature": "PB_E_GPa",
+          "delta_response": {
+            "E_GPa": {
+              "raw": 19.41472048,
+              "normalized": 0.28059828
+            },
+            "poisson_ratio": {
+              "raw": 0.39582459,
+              "normalized": 0.79164919
+            },
+            "peak_strength_MPa": {
+              "raw": 75.9681211,
+              "normalized": 0.34440527
+            }
+          }
+        },
+        {
+          "feature": "PB_sigma_t_MPa",
+          "delta_response": {
+            "E_GPa": {
+              "raw": 1.88224643,
+              "normalized": 0.02720385
+            },
+            "poisson_ratio": {
+              "raw": 0.45684314,
+              "normalized": 0.91368629
+            },
+            "peak_strength_MPa": {
+              "raw": 114.32152624,
+              "normalized": 0.51828234
+            }
+          }
+        },
+        {
+          "feature": "PB_kn_ks_ratio",
+          "delta_response": {
+            "E_GPa": {
+              "raw": -0.48877677,
+              "normalized": -0.00706422
+            },
+            "poisson_ratio": {
+              "raw": -0.15216231,
+              "normalized": -0.30432462
+            },
+            "peak_strength_MPa": {
+              "raw": -50.30977394,
+              "normalized": -0.22808187
+            }
+          }
+        },
+        {
+          "feature": "PB_phi_deg",
+          "delta_response": {
+            "E_GPa": {
+              "raw": -0.53248382,
+              "normalized": -0.00769592
+            },
+            "poisson_ratio": {
+              "raw": -0.12806556,
+              "normalized": -0.25613111
+            },
+            "peak_strength_MPa": {
+              "raw": 81.431061,
+              "normalized": 0.36917178
+            }
+          }
+        }
+      ],
+      "residual_due_to_interactions": {
+        "E_GPa": 1.50279013,
+        "poisson_ratio": -0.34061838,
+        "peak_strength_MPa": -27.86101938
+      },
+      "non_causal": true,
+      "note": "解释对象是代理模型的预测贡献，不直接等于物理因果关系；物理机制需 CV-03/s4_relation 与真实证据交叉验证；各特征贡献之和不等于总预测差（交互项以残差单列）"
+    },
+    "local_attribution_candidate": {
+      "PB_c1_MPa": 79.77967783,
+      "PB_E_GPa": 14.44939072,
+      "PB_sigma_t_MPa": 84.31502602,
+      "PB_kn_ks_ratio": 2.589929105,
+      "PB_phi_deg": 42.46846673
+    }
+  },
+  "acceptance": {
+    "pdp_consistent_with_model": true,
+    "permutation_reproducible": true,
+    "non_causal_disclaimer_present": true,
+    "domain_restricted": true,
+    "note": "解释仅描述代理模型预测贡献；物理机制需 CV-03/s4_relation 与真实证据交叉验证"
+  },
+  "honesty": {
+    "is_calibration_result": false,
+    "is_independent_validation": false,
+    "attribution_not_causal": true,
+    "verification_status": "NOT_RUN"
+  }
+}
