@@ -1,0 +1,69 @@
+name: Candidate F audit
+
+on:
+  push:
+    branches: [audit/a-f-20261227]
+    paths: ['.github/workflows/verify-f.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: bcff5d76344cb1ee8a6c877c823c70faff36c032
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Use a distinct Python executable for interpreter binding
+        shell: bash
+        run: |
+          python -m venv --copies "$RUNNER_TEMP/audit-env"
+          python -c "import os, pathlib; print(pathlib.Path(os.environ['RUNNER_TEMP']) / 'audit-env' / ('Scripts' if os.name == 'nt' else 'bin'))" >> "$GITHUB_PATH"
+
+      - name: Install runtime dependencies
+        run: python -m pip install "numpy>=2.0" "psutil>=7.0" "PyYAML>=6.0"
+
+      - name: Check committed build manifest
+        run: python scripts/build_package.py --check-manifest
+
+      - name: Verify all suites without skips
+        shell: bash
+        run: |
+          set -eo pipefail
+          for suite in tests skills/pfc-headless/tests skills/pfc-research-evidence/tests; do
+            python -m unittest discover -s "$suite" -v 2>&1 | tee "$RUNNER_TEMP/suite.log"
+            grep -Eq '^OK[[:space:]]*$' "$RUNNER_TEMP/suite.log"
+          done
+
+      - name: Check deployment boundaries
+        run: python scripts/deployment_audit.py
+
+      - name: Check behavior scenario contract
+        run: python scripts/behavior_eval.py validate-suite
+
+      - name: Build plugin package
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: python scripts/build_package.py --output build/pfc-expert-plugin
+
+      - name: Verify built distribution manifest
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: python scripts/build_package.py --verify-output build/pfc-expert-plugin
