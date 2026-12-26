@@ -4,7 +4,7 @@
   "version": "1.5.0",
   "capability_count": 5,
   "file_count": 570,
-  "sha256": "sha256:5ec993727f88420f14393e3584e9b5b53023423cf92b2e9c1884bde37d6aa86c",
+  "sha256": "sha256:1177e26ef21080c7f292912d0d7365fb7232669c21bb6830922209ba5fbaedae",
   "files": [
     {
       "path": ".github/CODE_OF_CONDUCT.md",
@@ -118,8 +118,8 @@
     },
     {
       "path": "docs/guide.md",
-      "size_bytes": 22092,
-      "sha256": "f6372d69fe2281638208684d37211b2ee7092ed57eca4afe91272198b9a09233"
+      "size_bytes": 22660,
+      "sha256": "b90d8617a4f27a7aacfee314af76d6fcddd656dda009da29b81f923f446daf38"
     },
     {
       "path": "docs/guide.zh-CN.md",
@@ -483,13 +483,13 @@
     },
     {
       "path": "policies/execution_boundary.json",
-      "size_bytes": 935,
-      "sha256": "73f0df307401412f0fd0bafd0bde4976cd9dd0872c538be5927c120f5d6bbe57"
+      "size_bytes": 1194,
+      "sha256": "3451fc83716199611e71805ae3845639c6b24c27c9a80ccd9d03fb34ae523652"
     },
     {
       "path": "policies/execution_boundary.yaml",
-      "size_bytes": 782,
-      "sha256": "8ca39be739ff00e464f3b49bb2ba28b5bcca9736b4d9accf334aed5575da7143"
+      "size_bytes": 913,
+      "sha256": "d1092436e9b910cc38efc4e5a5a73a0530667a3142f10ccf4cb624bc640c4736"
     },
     {
       "path": "profile/pfc_research_expert.yaml",
@@ -1323,8 +1323,8 @@
     },
     {
       "path": "skills/pfc-headless/references/headless-bridge.md",
-      "size_bytes": 5257,
-      "sha256": "074651cf5eea0be49cdc570dfe9cde9f03ed2bd3be7e9c91974b2b6df270e437"
+      "size_bytes": 5863,
+      "sha256": "ffa68024ad7a08cb6871ceb0c4adcbf20534691ccde5634fbff93acc4455183e"
     },
     {
       "path": "skills/pfc-headless/references/itasca-mcp-reuse.md",
@@ -1553,8 +1553,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/policy_authorization.py",
-      "size_bytes": 7385,
-      "sha256": "ccd15e2c44ac319c6346b0c60fe17dc0a8b53c7e9ac538abede2b84ba7616dbe"
+      "size_bytes": 10831,
+      "sha256": "8b7a2509e921419e993c67cc617512acc7db48f196a14699cc15220d910374ec"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/preflight.py",
