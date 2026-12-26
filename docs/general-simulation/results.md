@@ -1,6 +1,39 @@
-# 技术验证记录 · 2026-12-26（第三次实测更新）
+# 技术验证记录 · 2026-12-26（第四次更新：候选 E 上的 K2 补跑与 B06 正例）
 
-**项目不予验收。** 第三次真实任务在统一候选 D 上完成，前两轮的双端零传力异常已定位、修复并复测消失，T06 否决条件未触发。但验收还要求第二人独立中断恢复（T11/K4）、历史遗留对账（T12）、独立复算与下一会话完整检查（T13）、版本对齐以及独立复核签收；这些仍阻塞或不达标。原验收门槛未作任何放宽，完整复测达标并签收前不申请验收。
+**项目仍不予验收。** 2026-12-26 在候选 E（1.5.0，`e133fcee…`，commit `fc76add`）上完成 3 轮 K2 补跑（`general-disc-04/05/06`）和 1 次 B06 实机正例（`general-disc-b06`）。3 轮 K2 全部单次提交 COMPLETED、交付 COMPLETE、报告 REPORT_READY，T06 否决未触发；K2 补足后达到 ≥80%。B06 正例触发 1,022 次非零胶结破坏回调且事件文件一致（`CONSISTENT`），B06 接受标准达成；但候选 E 的静态渲染器不支持已选图 `dual-line`/`rose`，报告范围校验因两张图缺失失败，B06 工作流停在 `EVIDENCE_REVIEW`，已保留现状、未重提、未手工改产物。独立复核（T11/K4、T12 核对、T13、K3、K1 裁定）仍未完成，项目不予验收。
+
+## 第四次实测：候选 E（K2 补跑与 B06 正例，2026-12-26）
+
+- 候选 E：`output/strategy-r5/candidate`，1.5.0，560 文件，`sha256:e133fcee4f85195f271b609ed3a0350f8bf397722a23f0f4e92a031b628a3ee0`，commit `fc76add4d5db0a54088886076fe1b4bfc66f4096`；相对历史候选 D 仅改变 `README.md` 与 `skills/pfc-headless/scripts/capture_case.py`（B06 离线回归）。
+- 许可与项目：4 个独立新项目、4 个新 Run、20 张单次 `OPERATION_PERMIT`（每 Run `instance.start`/`run.prepare`/`run.execute`/`run.finalize`/`instance.stop` 各 1 张），无历史许可复用、无自动重提。K2 三轮逐字沿用第三轮配方（spec_sha256 `f3f6ec0c…`）；B06 使用负责人 Kai 于 2026-12-26 UTC 冻结的方案 A（`pb_tensile_pa=2.5e6`、`pb_cohesion_pa=5e6`，spec_sha256 `77ab4bac…`）。
+
+| 项目 / Run | 任务 | 引擎墙钟 (s) | 帧 / 球 / 末循环 | 峰值 (N) | 胶结 初→末 | 事件通道 | 工作流 / 交付 |
+|---|---|---:|---|---:|---|---|---|
+| `k2-round-04` / `general-disc-04` | `763961` | 93.657 | 104 / 3,674 / 52,181 | 9,653.005 | 10,248→10,248 | `NO_BOND_BREAKS` | `REPORT_READY` / `COMPLETE` |
+| `k2-round-05` / `general-disc-05` | `b719c2` | 90.111 | 104 / 3,674 / 52,181 | 9,653.005 | 10,248→10,248 | `NO_BOND_BREAKS` | `REPORT_READY` / `COMPLETE` |
+| `k2-round-06` / `general-disc-06` | `0c1a3c` | 84.492 | 104 / 3,674 / 52,181 | 9,653.005 | 10,248→10,248 | `NO_BOND_BREAKS` | `REPORT_READY` / `COMPLETE` |
+| `b06-positive-01` / `general-disc-b06` | `bdbbeb` | 89.968 | 104 / 3,674 / 52,181 | 8,571.649 | 10,248→9,226 | `CONSISTENT`（1,022/1,022/1,022） | `EVIDENCE_REVIEW` / 清单 `COMPLETE` 但报告范围 FAIL |
+
+K2 三轮共同观测：行程 4.800021e-5 m；双零仅加载前循环 1,000，`both_zero_after_loading=[]`；五字段 520/520 帧对照一致；`analysis.json` 190 文件无错误、终验两次各 195 文件无错误、验收段各 1 处；浏览器验收 9 图通过、页面错误 0、外部请求 0；payload 104/104 帧 PASS；保存模型 SHA 分别为 `c6cab7aa…`、`eb4431c8…`、`d531e756…`，释放后端口释放、无残留；每次释放后下一项目均正常启动（K5 后续任务检查证据）。
+
+B06 正例观测：104 帧、3,674 球、循环 1,000→52,181；`bond_callback_events=1022`、`event_file_rows=1022`、`lost_bonded_contacts=1022`，事件通道 `CONSISTENT`；`fracture_events.csv` 1,022 行；峰值 8,571.649 N（顶）/8,571.404 N（底），行程 4.800021e-5 m，`both_zero_after_loading=[]`；保存模型 `a7757796…`，受控停止、端口释放。B06 接受标准四项全部满足（见 `output/strategy-r5/runs/general-disc-b06/outcome.json`）。
+
+B06 未闭合的技术缺口：`chart_specs.json` 与 `figure_plan.json` 包含 `case_0:motion_cracks`（`dual-line`）和 `case_0:fracture_rose`（`rose`），Viewer 浏览器导出包含这两张图，但候选 E 的 `charts/static_render.py::render_chart_spec` 只支持 line/scatter/area/histogram/heatmap/correlation，两张图未写入 `06_publication_figures/rendered/`。`hl_finalize_delivery` 仍返回 `COMPLETE`/`gaps=[]`，但 `workflow_verify report_scope` 返回 `APPROVED_CHART_MISSING:case_0:motion_cracks`、`APPROVED_CHART_MISSING:case_0:fracture_rose`、`REQUIRED_MISSING:figure`；工作流停在 `EVIDENCE_REVIEW`。未重提、未手动复制浏览器导出充当渲染产物、未修改候选 E；如需完整 S0–S5 关闭，应在新候选上修复渲染与验收检查后另行申请许可。
+
+### 六项指标（截至 2026-12-26，候选 E 补跑后）
+
+| 指标 | 当前证据与判定 |
+|---|---|
+| K1 | 已启动实验 7 个：`01`（受控停止待裁定）、`02`（否定归档，计入）、`03`（完成，计入）、`04`/`05`/`06`（完成，计入）、`b06`（运行完成且 B06 接受标准达成，但报告范围失败、停于 `EVIDENCE_REVIEW` 待裁定）。保守计入 5/7 = 71.4%，< 90%，仍 FAIL；若复核人认定第一轮为合法终态，为 6/7 = 85.7%；B06 终态另需裁定。第一轮与 B06 的裁定请求/说明见复核包。 |
+| K2 | 3 轮 K2 新补：每轮 6/6 出口首次下游确认；含旧 3 轮为 30/36 = 83.3%；若将 B06 作为第 7 轮保守计入（S4 未通过，其余 5 个出口按证据确认），为 35/42 = 83.3%，均 ≥ 80%。旧两轮失败出口保留。 |
+| K3 | 技术自查 6/6；独立复核未签收，状态仍 PENDING_INDEPENDENT_REVIEW。 |
+| K4 | 第二人独立标准/关键恢复仍未执行（0 次），BLOCKED；门槛不变。 |
+| K5 | 新增 4 次释放后下个项目均正常启动，未见严重外溢；完整下一会话外部任务检查仍待独立复核确认。 |
+| K6 | 2026-12-26 到期项 0，分母为零；B06 正例证据已就绪但报告范围缺口未闭合，B01–B06、T13 仍待复核。 |
+
+### 历史记录（第三轮 / 候选 D，第三次实测，2026-12-26）
+
+以下“零传力异常定位与修复”至文末为第三次实测（候选 D）的历史快照，保留不改写；其中 K1 2/3、K2 12/18、B06 未触发等判断均以本次更新上表为准。
 
 ## 零传力异常定位与修复
 
