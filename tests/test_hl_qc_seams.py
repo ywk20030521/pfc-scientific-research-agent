@@ -597,6 +597,96 @@ class ExecutionFallbackTests(unittest.TestCase):
             )
         self.assertEqual(bridge.call_tool.call_count, 1)
         self.assertEqual(mcp.call_count, 0)
+class PublicGatewayPrepareEntryTests(unittest.TestCase):
+    """Public gateway tools/call entry for hl_prepare_run build_spec_file."""
+
+    BASE_ARGS = {
+        "task_id": "t-seam-entry",
+        "state_dir": "state",
+        "project_id": "p1",
+        "project": "proj",
+        "case_id": 0,
+        "run_id": "r1",
+        "instance_id": "pfc3d_9001",
+        "authorization_credential": "cred.json",
+    }
+
+    def test_public_entry_rejects_conflicting_and_oversize_spec_before_action(self) -> None:
+        import pfc_gateway
+
+        gateway = pfc_gateway.Gateway()
+        with mock.patch.object(gateway, "_run_formal_operation") as formal:
+            conflict = gateway.call_tool("hl_prepare_run", {
+                **self.BASE_ARGS,
+                "build_spec": {"plan_id": "x"},
+                "build_spec_file": "plan.json",
+            })
+            self.assertEqual(conflict["status"], "FAIL")
+            self.assertEqual(
+                conflict["result"]["error"],
+                "MUTUALLY_EXCLUSIVE_ARGUMENTS:build_spec,build_spec_file",
+            )
+            oversized = gateway.call_tool("hl_prepare_run", {
+                **self.BASE_ARGS,
+                "build_spec": {"payload": "x" * pfc_gateway.MAX_INLINE_BUILD_SPEC_CHARS},
+            })
+            self.assertEqual(oversized["status"], "FAIL")
+            self.assertIn("BUILD_SPEC_INLINE_TOO_LARGE", oversized["result"]["error"])
+            formal.assert_not_called()
+
+    def test_public_entry_rejects_spec_file_outside_project_before_action(self) -> None:
+        import pfc_gateway
+
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "project"
+            project.mkdir()
+            outside = Path(td) / "outside.json"
+            outside.write_text("{}", encoding="utf-8")
+            gateway = pfc_gateway.Gateway()
+            with mock.patch.object(gateway, "_run_formal_operation") as formal:
+                for candidate in (str(outside), "../outside.json"):
+                    result = gateway.call_tool("hl_prepare_run", {
+                        **self.BASE_ARGS,
+                        "project": str(project),
+                        "build_spec_file": candidate,
+                    })
+                    self.assertEqual(result["status"], "FAIL")
+                    self.assertIn("BUILD_SPEC_FILE_OUTSIDE_PROJECT", result["result"]["error"])
+                formal.assert_not_called()
+
+    def test_public_entry_passes_in_project_plan_file_to_formal_action(self) -> None:
+        import pfc_gateway
+
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "project"
+            project.mkdir()
+            plan_file = project / "plan.json"
+            plan = build_execution_plan(build_triaxial_spec())
+            plan_file.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+
+            gateway = pfc_gateway.Gateway()
+            captured: dict[str, object] = {}
+
+            def fake_hl(command, args, mapping):
+                captured["command"] = command
+                captured["args"] = dict(args)
+                captured["mapping"] = dict(mapping)
+                return {"status": "PASS"}
+
+            with mock.patch.object(
+                gateway, "_run_formal_operation",
+                side_effect=lambda args, **kw: kw["action"](),
+            ), mock.patch.object(gateway, "_hl", side_effect=fake_hl):
+                result = gateway.call_tool("hl_prepare_run", {
+                    **self.BASE_ARGS,
+                    "project": str(project),
+                    "build_spec_file": str(plan_file),
+                })
+            self.assertEqual(result["status"], "PASS")
+            self.assertEqual(captured["command"], "prepare")
+            self.assertEqual(captured["args"]["build_spec_file"], str(plan_file))
+            self.assertIsNone(captured["args"].get("build_spec"))
+            self.assertEqual(captured["mapping"]["build_spec_file"], "--build-spec-file")
 
 
 if __name__ == "__main__":
