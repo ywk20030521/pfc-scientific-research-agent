@@ -426,30 +426,30 @@ def _network_frame_payload(
     #    with an optional vector force {prefix}_force_xyz (N) -> magnitude;
     #  * legacy/extended contract: {prefix}_frame_offsets / _ball_id_a / _ball_id_b
     #    with optional scalar {prefix}_force_n.
-    # resolver returns (offsets_key, first_key, second_key, force_key, force_is_vector)
+    names = set(arrays.files) if hasattr(arrays, "files") else set(arrays)
     resolver = None
     if (
-        f"{prefix}_offsets" in arrays.files
-        and f"{prefix}_end1_id" in arrays.files
-        and f"{prefix}_end2_id" in arrays.files
+        f"{prefix}_offsets" in names
+        and f"{prefix}_end1_id" in names
+        and f"{prefix}_end2_id" in names
     ):
         resolver = (
             f"{prefix}_offsets",
             f"{prefix}_end1_id",
             f"{prefix}_end2_id",
-            f"{prefix}_force_xyz" if f"{prefix}_force_xyz" in arrays.files else None,
+            f"{prefix}_force_xyz" if f"{prefix}_force_xyz" in names else None,
             True,
         )
     elif (
-        f"{prefix}_frame_offsets" in arrays.files
-        and f"{prefix}_ball_id_a" in arrays.files
-        and f"{prefix}_ball_id_b" in arrays.files
+        f"{prefix}_frame_offsets" in names
+        and f"{prefix}_ball_id_a" in names
+        and f"{prefix}_ball_id_b" in names
     ):
         resolver = (
             f"{prefix}_frame_offsets",
             f"{prefix}_ball_id_a",
             f"{prefix}_ball_id_b",
-            f"{prefix}_force_n" if f"{prefix}_force_n" in arrays.files else None,
+            f"{prefix}_force_n" if f"{prefix}_force_n" in names else None,
             False,
         )
     if resolver is None:
@@ -465,7 +465,7 @@ def _network_frame_payload(
         "a": _encode_u32(arrays[first_key][start:end]),
         "b": _encode_u32(arrays[second_key][start:end]),
     }
-    if force_key in arrays.files:
+    if force_key and force_key in names:
         if force_is_vector:
             vectors = np.asarray(arrays[force_key][start:end], dtype=np.float64).reshape((-1, 3))
             magnitude = np.linalg.norm(vectors, axis=1)
@@ -656,6 +656,24 @@ def _write_case_payload(
         lo = np.asarray([math.inf, math.inf, math.inf])
         hi = np.asarray([-math.inf, -math.inf, -math.inf])
 
+        # NpzFile[key] re-decompresses the whole array on every access; preload only
+        # the network endpoint/force keys once per case (bounded memory) and slice views.
+        network_keys: set[str] = set()
+        for prefix in ("contact", "bond"):
+            for candidate_key in (
+                f"{prefix}_offsets",
+                f"{prefix}_end1_id",
+                f"{prefix}_end2_id",
+                f"{prefix}_force_xyz",
+                f"{prefix}_frame_offsets",
+                f"{prefix}_ball_id_a",
+                f"{prefix}_ball_id_b",
+                f"{prefix}_force_n",
+            ):
+                if candidate_key in arrays_file.files:
+                    network_keys.add(candidate_key)
+        network_arrays = {key: arrays_file[key] for key in sorted(network_keys)}
+
         for viewer_index, source_index in enumerate(selected):
             start, end = int(offsets[source_index]), int(offsets[source_index + 1])
             ids = ball_ids[start:end]
@@ -702,10 +720,10 @@ def _write_case_payload(
                 ),
                 "radius": _encode_f32(np.asarray(radii, dtype=np.float32)),
             }
-            contact_payload = _network_frame_payload(arrays_file, "contact", source_index)
+            contact_payload = _network_frame_payload(network_arrays, "contact", source_index)
             if contact_payload:
                 frame_payload["contacts"] = contact_payload
-            bond_payload = _network_frame_payload(arrays_file, "bond", source_index)
+            bond_payload = _network_frame_payload(network_arrays, "bond", source_index)
             if bond_payload:
                 frame_payload["bonds"] = bond_payload
             if wall_end > wall_start:
@@ -756,6 +774,7 @@ def _write_case_payload(
                 }
             )
 
+        del network_arrays
         crack_rows, crack_status = _crack_records(
             {key: arrays_file[key] for key in arrays_file.files if key.startswith("fracture_")}
         )

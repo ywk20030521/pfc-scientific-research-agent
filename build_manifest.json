@@ -4,7 +4,7 @@
   "version": "1.5.0",
   "capability_count": 5,
   "file_count": 560,
-  "sha256": "sha256:456b71b5854026bbbc7ae6ccac673261a61e7cbacb34afce5e4603e67e7455fc",
+  "sha256": "sha256:5fa6f68d79e960db439a71c497ae71a9a2a01f411fa3ee3b43dac276c724cf42",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -2508,8 +2508,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/analysis/engine.py",
-      "size_bytes": 36184,
-      "sha256": "3cb6f0411d0d58fcd008ca6ef31fe83cc0612fdbc570e37fe4b1e83a2aa3da09"
+      "size_bytes": 36346,
+      "sha256": "d6a7b68db4843a89d56b1f2cdddedc1206e3ece0e873a9ace171a5e298f8d1ca"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/analysis/formatting.py",
@@ -2598,8 +2598,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/finalize_acceptance.py",
-      "size_bytes": 14304,
-      "sha256": "2ec9250e5fa04ca903c9f4fa2fccf9e42f1e04e7142c095ff3bf33f3c62c3f33"
+      "size_bytes": 18525,
+      "sha256": "95bb10b66293018a87c9ff95da16e1ab55b5e7f83ee187c7a840d12adac19d13"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/maintenance/__init__.py",
@@ -2638,8 +2638,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/packaging/experiment_output.py",
-      "size_bytes": 7856,
-      "sha256": "f40ae1e79add3cbfec23851a01835baa953543175ba459677feac4c0b080100f"
+      "size_bytes": 8203,
+      "sha256": "309e4c171abe731be741bf8b564ffb77c64a9999d5a4bfeac74347423a2cc49f"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/performance_baseline.py",
@@ -2733,8 +2733,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/viewer/payload_builder.py",
-      "size_bytes": 42900,
-      "sha256": "0b81902038e9cff9e40627bc7f3a401acb7de9f27981af5b75fb96f65e1f3441"
+      "size_bytes": 43675,
+      "sha256": "61eba6010e5a02db6ebddf4661585552c92a5b9676edaa876ddbd72e585c6f82"
     },
     {
       "path": "tools/README.md",
