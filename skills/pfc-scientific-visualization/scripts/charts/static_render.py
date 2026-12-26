@@ -185,16 +185,32 @@ def _histogram(spec: dict[str, Any], width: int, height: int) -> str | None:
         return None
     xmin = min(bar[0] for bar in bars)
     xmax = max(bar[1] for bar in bars)
-    if xmax == xmin:
-        pad = abs(xmin) * 1.0e-3 or 1.0e-6
-        xmin, xmax = xmin - pad, xmax + pad
+    unit = (spec.get("display") or {}).get("x", {}).get("unit") or spec.get("unit")
+    value_label = str(spec.get("value_name") or "value")
+    if unit and unit not in {"1", "-", "count"}:
+        value_label = "%s (%s)" % (value_label, unit)
+    color = PALETTE[int(spec.get("case_id") or 0) % len(PALETTE)]
     ymax = max(bar[2] for bar in bars) or 1.0
+    if xmax == xmin:
+        # A single discrete value has no interval width. Plot its frequency as a stem.
+        count = sum(bar[2] for bar in bars)
+        if not math.isfinite(count) or count <= 0 or not math.isfinite(xmin):
+            return None
+        pad = abs(xmin) * 0.1 or 1.0
+        parts, sx, sy, *_ = _axes(
+            width, height, str(spec.get("title") or spec.get("id")),
+            value_label, "count", xmin - pad, xmax + pad, 0.0, count,
+        )
+        x, y = sx(xmin), sy(count)
+        parts.append(
+            f'<line x1="{x}" y1="{sy(0)}" x2="{x}" y2="{y}" stroke="{color}" stroke-width="3"/>'
+            f'<circle cx="{x}" cy="{y}" r="5" fill="{color}"/>'
+        )
+        return _svg(width, height, parts)
     parts, sx, sy, ml, mt, pw, ph = _axes(
         width, height, str(spec.get("title") or spec.get("id")),
-        str(spec.get("value_name") or "value"),
-        "count", xmin, xmax, 0.0, ymax,
+        value_label, "count", xmin, xmax, 0.0, ymax,
     )
-    color = PALETTE[int(spec.get("case_id") or 0) % len(PALETTE)]
     default_width = (xmax - xmin) * 0.02
     for lower, upper, count in bars:
         left, right = sx(lower), sx(upper)

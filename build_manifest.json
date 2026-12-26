@@ -4,7 +4,7 @@
   "version": "1.4.1",
   "capability_count": 5,
   "file_count": 572,
-  "sha256": "sha256:40a774d3ef38bb430f418805abb9dc8b08532cc886661c472f691ed3eb5dfdf5",
+  "sha256": "sha256:01bd5f62e626bdaa065391e2223007a3bb6f4722bd3be785187378763ecc89a0",
   "files": [
     {
       "path": ".github/CODE_OF_CONDUCT.md",
@@ -2643,8 +2643,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/charts/static_render.py",
-      "size_bytes": 14168,
-      "sha256": "e321ffed109e8437d295d76db3bc3daa45ce7c4cfd1f7eb271c16a84e6001cd2"
+      "size_bytes": 15014,
+      "sha256": "9596063b0d1592dc3a233fb62b139f392af52f9c8777ee78e29efafa0b4ba688"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/cleanup_delivery.py",
@@ -2658,8 +2658,8 @@
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/finalize_acceptance.py",
-      "size_bytes": 11093,
-      "sha256": "338c57c2ee6c9e5ddb264a8da5cbb74d65e2be4073ade7538b1cd8e3e9455313"
+      "size_bytes": 11362,
+      "sha256": "eb567ccb08460bf5be95594d0c4235647f2d4bc409eb18c0967505c47b54ef92"
     },
     {
       "path": "skills/pfc-scientific-visualization/scripts/maintenance/__init__.py",
