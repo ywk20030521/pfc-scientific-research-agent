@@ -40,9 +40,9 @@ pfc_workflow/
 final_delivery/
 
 # Live test projects belong in the workspace, never inside the plugin repo
-/acceptance/*_test_*/
-/acceptance/test_*/
-/acceptance/final_audit.json
+/verification/acceptance/*_test_*/
+/verification/acceptance/test_*/
+/verification/acceptance/final_audit.json
 /verification/final_audit.json
 
 # Downloaded third-party research data (large; not part of the package)

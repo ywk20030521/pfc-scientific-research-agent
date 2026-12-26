@@ -14,6 +14,8 @@ from typing import Any
 
 import psutil
 
+from pfc_plugin.layout import resource
+
 from pfc_plugin.installation import discover_installation, matching_record
 from pfc_plugin.install_manifest import verify_install_manifest
 
@@ -117,7 +119,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--output",
-        default=str(ROOT / "acceptance" / "final_audit.json"),
+        default=str(resource(ROOT, "acceptance") / "final_audit.json"),
     )
     args = parser.parse_args()
     dist = ROOT / "dist" / "pfc-expert-plugin"
@@ -168,8 +170,8 @@ def main() -> int:
     for path in (
         ROOT / "scripts" / "cv_inspect.py",
         ROOT / "scripts" / "re_register.py",
-        ROOT / "acceptance" / "gateway_live_20261129" / "cv_result.json",
-        ROOT / "acceptance" / "gateway_live_20261129" / "research_summary.json",
+        resource(ROOT, "acceptance") / "gateway_live_20261129" / "cv_result.json",
+        resource(ROOT, "acceptance") / "gateway_live_20261129" / "research_summary.json",
     ):
         if not path.is_file():
             continue

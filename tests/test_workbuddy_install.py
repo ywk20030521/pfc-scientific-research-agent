@@ -32,7 +32,7 @@ def make_stage(parent: Path) -> Path:
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
     )
     shutil.copy2(ROOT / "plugin.json", stage / "plugin.json")
-    shutil.copy2(ROOT / "capabilities.json", stage / "capabilities.json")
+    shutil.copy2(ROOT / "config" / "capabilities.json", stage / "capabilities.json")
     shutil.copy2(ROOT / "build_manifest.json", stage / "build_manifest.json")
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     (stage / ".workbuddy-plugin").mkdir()

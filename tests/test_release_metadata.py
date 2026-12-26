@@ -16,9 +16,13 @@ class ReleaseMetadataTests(unittest.TestCase):
             (ROOT / "plugin.json").read_text(encoding="utf-8")
         )
         version = official["version"]
-        workbuddy = json.loads(
-            (ROOT / ".workbuddy-plugin" / "plugin.json").read_text(encoding="utf-8")
+        adapter = ROOT / "host_adapters" / "workbuddy"
+        wb_manifest = (
+            adapter / ".workbuddy-plugin" / "plugin.json"
+            if adapter.is_dir()
+            else ROOT / ".workbuddy-plugin" / "plugin.json"
         )
+        workbuddy = json.loads(wb_manifest.read_text(encoding="utf-8"))
         self.assertEqual(version, workbuddy["version"])
         for name in ("plugin.yaml", "manifest.yaml"):
             text = (ROOT / name).read_text(encoding="utf-8")
@@ -37,9 +41,12 @@ class ReleaseMetadataTests(unittest.TestCase):
             for entry in lock.get("package", [])
         }
         self.assertEqual(packages.get("pfc-scientific-research-agent"), version)
-        matrix = json.loads(
-            (ROOT / "version_matrix.json").read_text(encoding="utf-8")
+        matrix_path = (
+            ROOT / "config" / "version_matrix.json"
+            if (ROOT / "config").is_dir()
+            else ROOT / "version_matrix.json"
         )
+        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
         self.assertEqual(matrix.get("release_version"), version)
         manifest = json.loads(
             (ROOT / "build_manifest.json").read_text(encoding="utf-8")

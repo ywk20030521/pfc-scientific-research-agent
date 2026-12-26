@@ -15,12 +15,12 @@ entrypoints:
   skill: SKILL.md
   official_manifest: plugin.json
   portable_manifest: manifest.yaml
-  profile: profile/pfc_research_expert.yaml
-  capabilities: capabilities.json
+  profile: config/profile/pfc_research_expert.yaml
+  capabilities: config/capabilities.json
   capability_api: scripts/plugin_status.py
   status: scripts/plugin_status.py
-  workflow: workflow/state_machine.json
-  execution_boundary: policies/execution_boundary.json
+  workflow: config/workflow/state_machine.json
+  execution_boundary: config/policies/execution_boundary.json
   mcp_config: mcp.json
 
 capabilities:
@@ -44,7 +44,7 @@ supported_hosts:
   - generic-mcp
 
 trust:
-  boundary_policy: policies/execution_boundary.yaml
+  boundary_policy: config/policies/execution_boundary.yaml
   per_run_approval_ui: false
 
 verification:

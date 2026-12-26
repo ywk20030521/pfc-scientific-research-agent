@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict
 
-from .common import HeadlessError
+from .common import CONFIG_ROOT, HeadlessError
 from .controlled_execution import (
     normalize_operation,
     policy_execution_scope,
@@ -35,7 +35,7 @@ def _policy_path() -> Path:
     override = os.environ.get("PFC_EXECUTION_BOUNDARY")
     if override:
         return Path(override).resolve()
-    return _plugin_root() / "policies" / "execution_boundary.yaml"
+    return CONFIG_ROOT / "policies" / "execution_boundary.yaml"
 
 
 def _load_policy() -> tuple[Dict[str, Any], str, Path]:

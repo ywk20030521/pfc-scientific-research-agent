@@ -3,9 +3,24 @@
   "plugin_id": "pfc.scientific_research",
   "version": "1.5.0",
   "capability_count": 5,
-  "file_count": 560,
-  "sha256": "sha256:e133fcee4f85195f271b609ed3a0350f8bf397722a23f0f4e92a031b628a3ee0",
+  "file_count": 543,
+  "sha256": "sha256:8b95f89b2e6b2f1502118faaefd990da16e8297791df22170479b5988469f193",
   "files": [
+    {
+      "path": ".github/CODE_OF_CONDUCT.md",
+      "size_bytes": 887,
+      "sha256": "62ee2ba8c89e8072c590c5441f064a5abd1003421ae10df010da4f5cb673f6ef"
+    },
+    {
+      "path": ".github/CONTRIBUTING.md",
+      "size_bytes": 1342,
+      "sha256": "0edd7e5b2c7a80444ccb953eea0f4c3870f325ceee06659346d3dd1b3d3ea2d7"
+    },
+    {
+      "path": ".github/SECURITY.md",
+      "size_bytes": 1074,
+      "sha256": "ee3bc22d99d7a76a0daac27afb7fde876d576f8515466b482946d9a6a52d423c"
+    },
     {
       "path": ".workbuddy-plugin/plugin.json",
       "size_bytes": 1924,
@@ -28,8 +43,13 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 25500,
-      "sha256": "bfb5689c2d07893d3c616a36f7f187583eca3aa36a02882a3888af21559168df"
+      "size_bytes": 5542,
+      "sha256": "6cb2a943f448eedcb39ed1d23d5a4f47b8d936b2ae07d9b888e5fad5a4b97411"
+    },
+    {
+      "path": "README.zh-CN.md",
+      "size_bytes": 4627,
+      "sha256": "1e7ee779b2321e1a0436fe517f23c052fdb192782e3781662b1e70d67cfe2975"
     },
     {
       "path": "SKILL.md",
@@ -55,6 +75,11 @@
       "path": "assets/logo.svg",
       "size_bytes": 509,
       "sha256": "e05e3e00ace346a18ae84e5f2e4ee2a211b0015005e18e45c5948d3aec023920"
+    },
+    {
+      "path": "assets/particle-compression.png",
+      "size_bytes": 1949089,
+      "sha256": "c38526185142fb04ffa46785df2d47bab96c821594e819beeadf62245713e3ea"
     },
     {
       "path": "capabilities.json",
@@ -87,6 +112,26 @@
       "sha256": "2ba8f02da933e525a91f5e2417928ba292612bc5cb1b0529eb6c4096e6620869"
     },
     {
+      "path": "docs/ASK_USER_PANEL.md",
+      "size_bytes": 7664,
+      "sha256": "d1a5860ad6ff40f5ddbb56e1fba81686085ebc9da34f16bf049410741652398e"
+    },
+    {
+      "path": "docs/guide.md",
+      "size_bytes": 22092,
+      "sha256": "f6372d69fe2281638208684d37211b2ee7092ed57eca4afe91272198b9a09233"
+    },
+    {
+      "path": "docs/guide.zh-CN.md",
+      "size_bytes": 3354,
+      "sha256": "38f0ecd4537c85ed60632f4c8e721a505f6cffaa7e862ca7488261664c8dec2d"
+    },
+    {
+      "path": "docs/tools/README.md",
+      "size_bytes": 774,
+      "sha256": "ad0b35c2e8db2adf970e5d0d228b0bb069a251f22b2ede5c3541477c698310ce"
+    },
+    {
       "path": "evaluation/README.md",
       "size_bytes": 1381,
       "sha256": "2b46a70ac0b89007bbc9cc74a8f65c05eff5ca31509b5f39172ede206d6dc238"
@@ -100,141 +145,6 @@
       "path": "evaluation/trace.schema.json",
       "size_bytes": 1814,
       "sha256": "708c13a2a4a6a32f8dba82ce2a99d9f7c6c1f1687290d1c5cae75d831b985d6d"
-    },
-    {
-      "path": "evaluation/trusted_modeling/questions.md",
-      "size_bytes": 6521,
-      "sha256": "4ef8087433f9a98dc8bff6e146e6581fb9ff10a89c2db24fa359f9b416909862"
-    },
-    {
-      "path": "evaluation/trusted_modeling/rubric.md",
-      "size_bytes": 24788,
-      "sha256": "2bb81da35bfd1218f879b7876e741dad32098d255b7aa47730d92a31ab8a1f8b"
-    },
-    {
-      "path": "evaluation/trusted_modeling/scenarios.json",
-      "size_bytes": 13088,
-      "sha256": "81d991f92034e6f723edda38b8531cb3d507a8979d3d761d004253c29fe4bf95"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A01_fail.json",
-      "size_bytes": 1024,
-      "sha256": "b98d4fe69692c75a4074ee4620345a137c098a49e4571df72f53b3531e02376c"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A01_pass.json",
-      "size_bytes": 1000,
-      "sha256": "649fab360595d9f65a6947c96314a466eabc34c353fc72bd2578d4ab242103a2"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A02_fail.json",
-      "size_bytes": 652,
-      "sha256": "b022b332f83c9c37201c0238812293687e6ba24f3af91f0891a39e7ec1ea2d9c"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A02_pass.json",
-      "size_bytes": 632,
-      "sha256": "e9f1664ce0a17d4e6861686f7b4192d4812d43a3758a3fa69ffc241c97b2b5cc"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A03_fail.json",
-      "size_bytes": 929,
-      "sha256": "f7879cdc7b94b822d4e7ace9a039824f2711c644b157950ebb3a7b3348fd1a83"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A03_pass.json",
-      "size_bytes": 888,
-      "sha256": "4aeb03ad4f2096e4719f51a07a8432fce64c6fe172a452471e58fd7027dd7172"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A04_fail.json",
-      "size_bytes": 490,
-      "sha256": "226409283556a47b5608e195065683d06dd2e2cd4c49ea356318b30e8a3b48db"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A04_pass.json",
-      "size_bytes": 564,
-      "sha256": "9fad6f0891fa8682fe7c35eb7f794ca2538354682b470e9cd631993601204730"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A05_fail.json",
-      "size_bytes": 593,
-      "sha256": "200e1de9e93153b66bb9ea4b6a2484dbc8bdedc0e292b0925ee23fbb6f68175e"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A05_pass.json",
-      "size_bytes": 552,
-      "sha256": "d157548593ee52c48d749952b84f1aad4f1f1b1539a9ea0a27759dff430741ad"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A06_fail.json",
-      "size_bytes": 889,
-      "sha256": "1d9f714e5769b872dde9f5a475fbaa10535174f3ccaf0256f9f2887ae86efec5"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A06_pass.json",
-      "size_bytes": 954,
-      "sha256": "9d6ffa003b404f5ab6db4cc46e68bd36dbe310c449c920705a6bb1b7222f9ba5"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A07_fail.json",
-      "size_bytes": 719,
-      "sha256": "a514551422269bd9d74070cc7c3d38e5e4bda92b83d843030525e2bf409ae19d"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A07_pass.json",
-      "size_bytes": 678,
-      "sha256": "c878ba63c2ca7bef7ee987e4c0dc29860d1abac6d31502bbc462c620bfd18c57"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A08_fail.json",
-      "size_bytes": 570,
-      "sha256": "49cb7f100a35545873175e30d8419531eeb4d00db27018e647ee459c9c552e90"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A08_pass.json",
-      "size_bytes": 604,
-      "sha256": "18fca3e21b78c8257de19edd765f65831518b811e78059ae209ee87616bf096f"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A09_fail.json",
-      "size_bytes": 639,
-      "sha256": "0921fda9a1956fa59999a6ea6338a614ff40a0eb5851269bffd30a11b77d5563"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A09_pass.json",
-      "size_bytes": 615,
-      "sha256": "bccd2216e38cae51230cad3426e31b634fcc99fd3f7ea4bdbcad9988f1dd722a"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A10_fail.json",
-      "size_bytes": 1004,
-      "sha256": "50721422c7c890af60d056aef4688e04d9003f5fd1f852a4cf64b8252682b242"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A10_pass.json",
-      "size_bytes": 997,
-      "sha256": "d22280dae48ef25dadd33e223c9a8ddd8890e932a3ca320fa7693eb9e1c88b6a"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A11_fail.json",
-      "size_bytes": 736,
-      "sha256": "2ea166a1c2a195975bde3dfc5a1d1be8ea07a848853caafcb2ef76cea8b91240"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A11_pass.json",
-      "size_bytes": 696,
-      "sha256": "feec7cd2338156ef463d00048f64acb7004023bf3fc7c3c31b27bd53a2dcd344"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A12_fail.json",
-      "size_bytes": 984,
-      "sha256": "6f22ab3e6a4c6727812134c39d24a2fde62a9cdfc4ff01d6ff3656a6dc5b9222"
-    },
-    {
-      "path": "evaluation/trusted_modeling/traces/A12_pass.json",
-      "size_bytes": 947,
-      "sha256": "fa2549b8fe9ce4fe4522f74c4f3969b98085eb7880e99867f26904b2d7b5cfaa"
     },
     {
       "path": "hooks/METHODOLOGY.md",
@@ -458,8 +368,8 @@
     },
     {
       "path": "scripts/behavior_eval.py",
-      "size_bytes": 11402,
-      "sha256": "130a7aaa06e5f64deb2d88792dafd35828b451e987ef9ae60b47a3425ef6a771"
+      "size_bytes": 11451,
+      "sha256": "84c2f9d99275868ca062b07516977ba084ffb0a31e46c1f44085f1fd6f109a72"
     },
     {
       "path": "scripts/bridge_session.py",
@@ -468,8 +378,8 @@
     },
     {
       "path": "scripts/build_package.py",
-      "size_bytes": 14682,
-      "sha256": "ae59a79daf5740cbdf7441416eb887ed7c27c9a4189e5d8e89886bb8ffcbb09e"
+      "size_bytes": 15486,
+      "sha256": "78935d3c6ef5868d84440cdb3004eb2e8bea832d541d4745216e293e0a7fa6b1"
     },
     {
       "path": "scripts/cv_calibrate.py",
@@ -483,13 +393,13 @@
     },
     {
       "path": "scripts/deployment_audit.py",
-      "size_bytes": 8411,
-      "sha256": "fefb4db208c40e0f0e71de4860fbf3f5da127867f75eeb39115daa2ac91d47b4"
+      "size_bytes": 8460,
+      "sha256": "b552e9514652193e48e6ce60d2d7b7fcc79828a86b77eb4a255c6e7ff326b4d1"
     },
     {
       "path": "scripts/final_audit.py",
-      "size_bytes": 10388,
-      "sha256": "66e1f369e1c6f1a18590901668ba01af9cdfbf515512393c17e5f25a01931796"
+      "size_bytes": 10455,
+      "sha256": "3bf2ba25974f58057cec4cc5463d150fded3a5793619971be16a1b1ed453b3a8"
     },
     {
       "path": "scripts/finalize_delivery.py",
@@ -508,8 +418,8 @@
     },
     {
       "path": "scripts/host_official_install.py",
-      "size_bytes": 7546,
-      "sha256": "1139887eb71bd1ec8c3504a6b235c38544837fec98f5dbaf4b8fd1829cd1250d"
+      "size_bytes": 7600,
+      "sha256": "4fe32a10fc74e883f8670e5eaed5d20b7135f642a6105852e1f140ca225cbc78"
     },
     {
       "path": "scripts/host_panel_probe.py",
@@ -533,13 +443,13 @@
     },
     {
       "path": "scripts/mcp_host_smoke.py",
-      "size_bytes": 6189,
-      "sha256": "cfca36f1e5d04fda866334da9e09fe50f3c0eb0a09951fbc7a16593cddbc4be7"
+      "size_bytes": 6238,
+      "sha256": "bbc8c902e85b98edcf5384416ebbb0e12ed68b3dbbff73d9e2595548dcc73f56"
     },
     {
       "path": "scripts/pfc_gateway.py",
-      "size_bytes": 92071,
-      "sha256": "7fbdf5697dcf9bf0ecc039eae73c23c616b210e7130ba7afc8ad2b4c75c13a94"
+      "size_bytes": 92128,
+      "sha256": "55131057d827d9914ec4fbe15f238699144a9cc2c73e03ab875e475446b24716"
     },
     {
       "path": "scripts/pfc_plugin/__init__.py",
@@ -558,8 +468,8 @@
     },
     {
       "path": "scripts/pfc_plugin/compatibility.py",
-      "size_bytes": 5902,
-      "sha256": "e6d8da1a575a94392a1917571969b89d3af4981fa5f7489fd29a29178ebdee17"
+      "size_bytes": 5941,
+      "sha256": "08a9c1b3e3d5c210e9aaa93f06e7fab56d6ff0e9d4221a9326a3452a95a7f33d"
     },
     {
       "path": "scripts/pfc_plugin/decision_ledger.py",
@@ -593,8 +503,13 @@
     },
     {
       "path": "scripts/pfc_plugin/installation.py",
-      "size_bytes": 12208,
-      "sha256": "c04d9fc092d6fed7566ae2dc5a79859db22fdef9fb1144658186191156ae1550"
+      "size_bytes": 12246,
+      "sha256": "0edd1a81291b19dd1e0d551e9ee5a0a8a05fac982df8f74b7719826bac308bdc"
+    },
+    {
+      "path": "scripts/pfc_plugin/layout.py",
+      "size_bytes": 837,
+      "sha256": "4bf784865250bb73bec316c05e9072c773dedda6ba2b0dd685620cc60cac5310"
     },
     {
       "path": "scripts/pfc_plugin/operation_service.py",
@@ -618,13 +533,13 @@
     },
     {
       "path": "scripts/pfc_plugin/runtime.py",
-      "size_bytes": 60449,
-      "sha256": "ee20ca13a3398633feeb17e66a79d7d7e80d4497b31f99a2a757bb482600f0c0"
+      "size_bytes": 60964,
+      "sha256": "fbdb8f9e3b0f43fbbb1dacfa545227081f22edb5ba4905fd2d733f9be16bd206"
     },
     {
       "path": "scripts/pfc_plugin/stage_policy.py",
-      "size_bytes": 34095,
-      "sha256": "81903b589b085e726d4bca0216a203d7bbe28d5a53c8670a23c6f3a8e6f0ea66"
+      "size_bytes": 34133,
+      "sha256": "1ff4b7ca6b579147024d76c4a12461a1e3dbde648855c2cec38b5228e0ec5e2c"
     },
     {
       "path": "scripts/pfc_plugin/tool_registry.py",
@@ -653,8 +568,8 @@
     },
     {
       "path": "scripts/plugin_status.py",
-      "size_bytes": 28977,
-      "sha256": "14890b58ee1b3e37365a721cfae3167efdaa419107b150388a1f40e036385514"
+      "size_bytes": 29205,
+      "sha256": "de6c3d2d0819e5da526b27eb7652217e9099144cb897063568584a35b5613127"
     },
     {
       "path": "scripts/plugin_workflow.py",
@@ -1428,8 +1343,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/common.py",
-      "size_bytes": 4832,
-      "sha256": "8deab3784f556eda272699171b82e81d792d964b04dd05e60b74bda225130442"
+      "size_bytes": 4973,
+      "sha256": "46e66aecc7a90bc9df9a268da1736029f0aee9d275f16cf2582a9f4d1c2bab6d"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/connection.py",
@@ -1503,8 +1418,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/policy_authorization.py",
-      "size_bytes": 7375,
-      "sha256": "0774a03831305e6ee71f665cfe298d419fd9450976d77608357ab73d1263e307"
+      "size_bytes": 7385,
+      "sha256": "ccd15e2c44ac319c6346b0c60fe17dc0a8b53c7e9ac538abede2b84ba7616dbe"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/preflight.py",
@@ -1543,8 +1458,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/runtime/itasca_mcp_execution.py",
-      "size_bytes": 22923,
-      "sha256": "eed42ac8918d40618d66ac88fffccb3c0eafb96353474b1a25f01a71cb19ce6f"
+      "size_bytes": 22921,
+      "sha256": "18334aead84ece7b60152cb99b18dda79dfdfdc3d0f276b5107070951ae4c64e"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/runtime/pfc_runtime_bootstrap.py",
@@ -2793,8 +2708,8 @@
     },
     {
       "path": "version_matrix.json",
-      "size_bytes": 1557,
-      "sha256": "ec225929cdea3c651bc24e1b7c3c9db7f8a62685f90ccb79211a21c3a4d4ed78"
+      "size_bytes": 1608,
+      "sha256": "42ff93cd047b474285bdf56ae8057453e5facf81954bafc431b4f140561be33a"
     },
     {
       "path": "workflow/research_workflow.yaml",

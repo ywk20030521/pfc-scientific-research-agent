@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from pfc_plugin.layout import resource
 from pfc_plugin.decision_ledger import DecisionLedgerError, DecisionLedgerStore
 from pfc_plugin.ask_user import AskUserError, run_ask_user
 from pfc_plugin.discovery import (
@@ -378,7 +379,7 @@ def _state_semantics(state: str) -> dict[str, Any]:
 class Gateway:
     def __init__(self) -> None:
         self.elicitor = _elicit_user
-        self.registry = read_json(ROOT / "capabilities.json")
+        self.registry = read_json(resource(ROOT, "capabilities.json"))
         self.version_matrix = load_matrix(ROOT)
         self._capabilities = {
             str(item["capability_id"]): item
@@ -2096,7 +2097,7 @@ class Gateway:
     @staticmethod
     def resources() -> list[dict[str, Any]]:
         resources = []
-        for capability in read_json(ROOT / "capabilities.json").get("capabilities", []):
+        for capability in read_json(resource(ROOT, "capabilities.json")).get("capabilities", []):
             skill = ROOT / str(capability["skill"]) / "SKILL.md"
             resources.append({
                 "uri": f"pfc-skill://{capability['source_skill']}/SKILL.md",

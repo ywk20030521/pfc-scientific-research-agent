@@ -21,6 +21,7 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, Callable
 
+from .layout import resource
 from .workflow_integrity import sign_record, verify_record
 
 
@@ -156,7 +157,19 @@ _atomic_write_json = atomic_write_json
 @contextmanager
 def _record_lock(path: Path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+b") as handle:
+    # Windows: concurrent open() of a newly created lock file can transiently
+    # raise PermissionError before msvcrt.locking; bounded retry (lock file is
+    # never unlinked, so file identity cannot be swapped underneath the lock).
+    open_deadline = time.monotonic() + 5.0
+    while True:
+        try:
+            handle = path.open("a+b")
+            break
+        except PermissionError:
+            if time.monotonic() >= open_deadline:
+                raise
+            time.sleep(0.01)
+    with handle:
         handle.seek(0, os.SEEK_END)
         if handle.tell() == 0:
             handle.write(b"0")
@@ -310,7 +323,7 @@ class WorkflowStore:
         object_resolver: Callable[[str], Path | None] | None = None,
     ) -> None:
         self.root = Path(root).resolve() if root else plugin_root()
-        self.definition = read_json(self.root / "workflow" / "state_machine.json")
+        self.definition = read_json(resource(self.root, "workflow") / "state_machine.json")
         self.project_id = str(project_id)
         self.experiment_id = experiment_id
         self.state_dir = Path(state_dir).resolve()

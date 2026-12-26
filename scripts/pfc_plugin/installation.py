@@ -9,6 +9,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from .layout import resource
+
 PLUGIN_NAME = "pfc-scientific-research-agent"
 WORKBUDDY_KEY = "pfc-scientific-research-agent@workbuddy-plugins-local"
 
@@ -315,7 +317,7 @@ def project_roots_status(root: str | Path) -> dict[str, Any]:
     that boundary PASS without saying that no root is configured (BUG-03).
     """
     root = Path(root)
-    path = root / "policies" / "execution_boundary.json"
+    path = resource(root, "policies") / "execution_boundary.json"
     try:
         policy = _read_json(path)
     except (OSError, ValueError) as exc:
@@ -354,6 +356,6 @@ def project_roots_status(root: str | Path) -> dict[str, Any]:
         "roots": [],
         "remediation": (
             "register at least one experiment root in "
-            "policies/execution_boundary.yaml or set %s" % env_name
+            "%s or set %s" % (path.with_suffix(".yaml"), env_name)
         ),
     }

@@ -7,12 +7,12 @@ package_format: agent-plugins-1.0
 package_name: pfc-scientific-research-agent
 
 entrypoints:
-  profile: profile/pfc_research_expert.yaml
-  workflow: workflow/state_machine.json
+  profile: config/profile/pfc_research_expert.yaml
+  workflow: config/workflow/state_machine.json
   tools: scripts/pfc_gateway.py
   commands: scripts/plugin_status.py
-  context: context/contracts/
-  compatibility: version_matrix.json
+  context: config/context/contracts/
+  compatibility: config/version_matrix.json
   mcp: mcp.json
 
 capabilities:

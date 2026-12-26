@@ -21,8 +21,11 @@ python -m unittest discover -s skills/pfc-headless/tests -v
 python -m unittest discover -s skills/pfc-research-evidence/tests -v
 python scripts/deployment_audit.py
 python scripts/behavior_eval.py validate-suite
-python scripts/build_package.py
+python scripts/build_package.py --check-manifest
 ```
+
+If packaged files changed, run `python scripts/build_package.py --update-manifest`
+and review the resulting `build_manifest.json` diff before committing.
 
 ## Change rules
 

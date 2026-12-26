@@ -10,8 +10,10 @@ import zipfile
 from pathlib import Path
 from typing import Any, Iterable
 
+from pfc_plugin.layout import resource
+
 ROOT = Path(__file__).resolve().parents[1]
-PROFILES = ROOT / "deployment_profiles.json"
+PROFILES = resource(ROOT, "deployment_profiles.json")
 SKILLS = (
     "pfc-interaction",
     "pfc-headless",

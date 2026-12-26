@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import readiness
+from .layout import resource
 from .runtime import TECHNICAL_STATES
 
 
@@ -188,7 +189,7 @@ def transition_requirements(
 def _state_machine(root: str | Path | None = None) -> dict[str, Any]:
     base = Path(root) if root else Path(__file__).resolve().parents[2]
     value = json.loads(
-        (base / "workflow" / "state_machine.json").read_text(encoding="utf-8")
+        (resource(base, "workflow") / "state_machine.json").read_text(encoding="utf-8")
     )
     if not isinstance(value, dict):
         raise ValueError("STATE_MACHINE_INVALID")

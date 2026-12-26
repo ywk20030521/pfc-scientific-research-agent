@@ -17,8 +17,8 @@ role. It selects the scientific stage, surfaces decision topics, separates
 scientific approval from execution authorization, and routes HL, CV, SV, and
 RE. It cannot invent a user decision or perform a functional skill's work.
 
-The implementation boundaries are `profile/pfc_research_expert.yaml`,
-`workflow/state_machine.json`, and the `research_route` gateway tool.
+The implementation boundaries are `config/profile/pfc_research_expert.yaml`,
+`config/workflow/state_machine.json`, and the `research_route` gateway tool.
 
 ## Native user-question panel
 
@@ -53,7 +53,7 @@ scientific stage, then load only the functional skills required by that stage.
 ## Sources of truth
 
 Use one authority per fact. The machine-readable map is
-`context/fact_sources.json`.
+`config/context/fact_sources.json`.
 
 | Fact | Authority | Do not substitute |
 |---|---|---|
@@ -73,7 +73,7 @@ Use one authority per fact. The machine-readable map is
   `itasca-mcp` execution tools are internal and are never registered directly.
 - `pfc-headless` reaches PFC through the gateway's controlled HL adapter.
 - The project execution boundary is declared in
-  `policies/execution_boundary.yaml` with `policies/execution_boundary.json`
+  `config/policies/execution_boundary.yaml` with `config/policies/execution_boundary.json`
   as the runtime authority. `policy_authorization` and
   `plugin_status.py doctor` reject divergence.
 - The boundary is confirmed once per installation/project. Operations inside
@@ -110,7 +110,7 @@ python scripts/plugin_workflow.py --help
 python scripts/mcp_host_smoke.py
 ```
 
-The canonical workflow machine is `workflow/state_machine.json`. P1/P2 stage
+The canonical workflow machine is `config/workflow/state_machine.json`. P1/P2 stage
 advancement uses `workflow_advance` only after the signed decision ledger
 satisfies `hooks/decision_gates.json` and the returned `stage_entry_plan` is
 `READY`. Do not create a separate "enter Pn?" question when the plan has no
@@ -120,7 +120,7 @@ unresolved substantive decision. `DATA_READY`, `ANALYSIS_READY`,
 Transitions are versioned and idempotent and produce signed transition
 receipts. Formal HL/SV/RE operations produce independent operation receipts;
 partial success remains `PARTIAL` and never becomes `PASS`.
-The expert identity is `profile/pfc_research_expert.yaml`.
+The expert identity is `config/profile/pfc_research_expert.yaml`.
 `agents/openai.yaml` is only host display metadata.
 
 User decisions must be written through `workflow_decide` or
