@@ -195,17 +195,28 @@ thickness/diameter ratio is outside 0.2–1.0; a ratio near 0.5 is conventional.
    PFC3D and 4 extents in PFC2D.
 2. `contact cmat default model linearpbond ...` with the supplied parameters,
    including an explicit parallel-bond stiffness:
-   `pb_kn = emod * pi * r / 2` and `pb_ks = pb_kn / kratio` (E·A/L with
-   A = πr² and L = 2r) in PFC3D; in PFC2D the unit out-of-plane thickness gives
-   A = 2·r·t and L = 2r, so `pb_kn = emod` and `pb_ks = pb_kn / kratio`.
-   PFC3D 9.0's `method deformability` derives only the
-   linear contact stiffness; without `pb_kn`/`pb_ks` every bond is created with
-   zero stiffness, so the specimen carries no load and no bond ever breaks
+   `pb_kn = emod / (2 * r)` and `pb_ks = pb_kn / kratio`. PFC's parallel-bond
+   properties `pb_kn`/`pb_ks` are stiffness per unit area (stress/displacement,
+   Pa/m); PFC multiplies them by the bond area `A = pi * r^2`, so the bond
+   effective modulus `pb_emod = pb_kn * (r1 + r2)` equals `emod` for
+   equal-radius ball-ball bonds with `L = 2r` (PFC 9.0 linearparallelbond
+   `pb_deformability` sets `pb_kn = emod / (r1 + r2)`). Do NOT pass the
+   force/displacement stiffness `E*A/L`; that is ~2.2e5 times softer for
+   r = 1.2 mm and lets a loaded disc squeeze out and lose platen contact
+   (observed live: both platen forces collapsed to zero at cycle 18,000).
+   PFC3D 9.0's `method deformability` derives only the linear contact
+   stiffness; without `pb_kn`/`pb_ks` every bond is created with zero
+   stiffness, so the specimen carries no load and no bond ever breaks
    (observed on a live PFC3D 9.0 pilot: 0 N through 9,269 bonds). The measured
    values are recorded in `manifest.bond_stiffness`.
 3. `ball generate ... cubic box ...` (non-overlapping, fully inside the box).
+   Cubic neighbours can sit a few ulps above exact tangency (measured up to
+   1.3e-18 m for r = 1.2 mm); `brazilian_disc` therefore sets
+   `contact cmat proximity r*1e-12` before `model clean` so those contacts are
+   detected.
 4. Cylinder only: `ball delete range cylinder ... not`.
-5. Density/damping, `model clean`.
+5. Density/damping, `model clean` (with the proximity above, the disc packs
+   every cubic neighbour).
 6. Two platens:
    - `bonded_specimen`: polygonal walls at `z=0` and `z=height_m`.
    - `bonded_specimen_2d`: `wall generate ... plane position (0,y) dip 0` at
@@ -217,7 +228,8 @@ thickness/diameter ratio is outside 0.2–1.0; a ratio near 0.5 is conventional.
    particle envelope along `load_axis` (`min(p-r)`, `max(p+r)`) and re-applies
    the loading velocity from the measured length. This closes the
    cubic-packing plate gap without a hand-written Python snippet.
-8. `contact cmat apply`, `contact method bond gap 0.0` on ball-ball contacts.
+8. `contact cmat apply`, `contact method bond gap 0.0` (or the disc proximity)
+   on ball-ball contacts.
 9. Settle cycles, bottom fixed, top velocity applied on the load axis
    (`velocity (0,0,0)` in PFC3D, `velocity (0,0)` in PFC2D).
 10. `model solve time duration_s`, segmented by `solve.segment_cycles`.

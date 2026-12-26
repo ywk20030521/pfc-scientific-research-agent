@@ -1256,7 +1256,7 @@ class Gateway:
                 "error": "EXECUTION_CREDENTIAL_UNTRUSTED",
             }
         snapshot_reasons, _ = workflow_snapshot_reasons(
-            credential,
+            credential, operation=operation,
             expected_project_id=str(args.get("project_id") or ""),
         )
         operation_reasons = credential_operation_reasons(

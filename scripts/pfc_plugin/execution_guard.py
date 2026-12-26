@@ -24,10 +24,19 @@ OPERATION_ALIASES = {
 }
 
 
+def operation_stage_allowed(operation: str, state: str) -> bool:
+    # Finalizing a completed Run advances the workflow while the Console is live.
+    return state == "SIMULATION_READY" or (
+        operation in OPERATION_ALIASES["instance.stop"]
+        and state in {"DATA_READY", "ANALYSIS_READY", "EVIDENCE_REVIEW", "REPORT_READY"}
+    )
+
+
 def workflow_snapshot_reasons(
     credential: dict[str, Any],
     *,
     expected_project_id: str | None = None,
+    operation: str = "",
 ) -> tuple[list[str], dict[str, Any] | None]:
     snapshot = credential.get("workflow")
     if not isinstance(snapshot, dict):
@@ -44,7 +53,7 @@ def workflow_snapshot_reasons(
     reasons: list[str] = []
     if file_sha256(record_path) != str(snapshot.get("record_sha256") or ""):
         reasons.append("EXECUTION_WORKFLOW_SNAPSHOT_STALE")
-    if record.get("state") != "SIMULATION_READY":
+    if not operation_stage_allowed(operation, record.get("state")):
         reasons.append("EXECUTION_WORKFLOW_STAGE_MISMATCH")
     if expected_project_id is not None and str(
         record.get("project_id") or ""

@@ -147,8 +147,9 @@ def verify_execution_authorization(
     ledger_path = Path(str(ledger_ref.get("path") or "")).expanduser()
     if not authorization_id or not decision_id or not nonce or not ledger_path.is_file():
         return VerificationResult(False, ["EXECUTION_CREDENTIAL_MALFORMED"])
+    operation = str(actor_context.get("operation") or "")
     snapshot_reasons, _ = workflow_snapshot_reasons(
-        credential,
+        credential, operation=operation,
         expected_project_id=str(auth.get("project_id") or ""),
     )
     reasons.extend(snapshot_reasons)
@@ -194,7 +195,6 @@ def verify_execution_authorization(
             if str(current_auth.get(key) or "") != str(auth.get(key) or ""):
                 reasons.append("EXECUTION_LEDGER_CREDENTIAL_MISMATCH:" + key)
 
-    operation = str(actor_context.get("operation") or "")
     auth_operation = str(auth.get("operation") or "")
     reasons.extend(
         credential_operation_reasons(

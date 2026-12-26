@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 
 from pfc_plugin.runtime import WorkflowStore, file_sha256, read_json  # noqa: E402
-from pfc_plugin.execution_guard import OPERATION_ALIASES  # noqa: E402
+from pfc_plugin.execution_guard import OPERATION_ALIASES, operation_stage_allowed  # noqa: E402
 from pfc_plugin.workflow_integrity import sign_record, verify_record  # noqa: E402
 
 
@@ -142,7 +142,7 @@ def issue(
         experiment_id=str(auth.get("experiment_id") or ""),
     )
     workflow_record = workflow.load()
-    if workflow_record.get("state") != "SIMULATION_READY":
+    if not operation_stage_allowed(operation, workflow_record.get("state")):
         raise ValueError(
             "EXECUTION_WORKFLOW_STAGE_INVALID:%s"
             % workflow_record.get("state")

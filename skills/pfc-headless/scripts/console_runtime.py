@@ -7,6 +7,7 @@ identity from executable contents, then starts the engine with the official
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -548,16 +549,21 @@ class ConsoleRuntime:
             raise ConsoleRuntimeError(f"Unsafe model save name: {safe_name!r}")
         if save_model:
             try:
+                target = self.workdir / (safe_name if safe_name.lower().endswith(".sav") else safe_name + ".sav")
+                if target.exists() or target.is_symlink():
+                    raise ConsoleRuntimeError(f"Refusing to overwrite model: {target}")
+                command = "model save '{}'".format(target.as_posix().replace("'", "''"))
                 response = self.client.execute_code(
-                    "import itasca\n"
-                    f"itasca.command(\"model save '{safe_name}'\")\n"
-                    "print('MODEL_SAVE_OK')\n",
+                    f"import itasca\nitasca.command({command!r})\nprint('MODEL_SAVE_OK')\n",
                     timeout_seconds=60,
                 )
                 output = str((response.get("data") or {}).get("output") or "")
-                if "MODEL_SAVE_OK" not in output:
-                    raise ConsoleRuntimeError(f"Model save did not confirm: {output[:500]}")
-                saved_model = str(self.workdir / f"{safe_name}.sav")
+                if ("MODEL_SAVE_OK" not in output.splitlines() or target.is_symlink()
+                        or not target.is_file() or not target.stat().st_size):
+                    raise ConsoleRuntimeError(f"Model save did not confirm: {target}")
+                with target.open("rb") as stream:
+                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                saved_model = str(target)
             except Exception as exc:
                 if not allow_unsaved:
                     state["status"] = "READY_TO_VERIFY"
@@ -626,6 +632,7 @@ class ConsoleRuntime:
             "identity": identity,
             "interrupted_tasks": interrupted,
             "saved_model": saved_model,
+            "saved_model_sha256": digest if saved_model else None,
             "graceful_requested": graceful_requested,
             "method": termination_method,
             "native_graceful_exit_claimed": graceful_requested and not process_alive
