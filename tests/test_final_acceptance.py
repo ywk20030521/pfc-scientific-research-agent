@@ -52,3 +52,67 @@ class FinalAcceptanceTest(unittest.TestCase):
                     data = (out / entry["path"]).read_bytes()
                     self.assertEqual(entry["size_bytes"], len(data), entry["path"])
                     self.assertEqual(entry["sha256"], hashlib.sha256(data).hexdigest())
+
+
+class PublicationFigureGateTest(unittest.TestCase):
+    def test_missing_rendered_chart_fails_acceptance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "result"
+            pub = out / "06_publication_figures"
+            rendered = pub / "rendered"
+            rendered.mkdir(parents=True)
+            (out / "07_metadata").mkdir(parents=True)
+            (out / "report").mkdir(parents=True)
+            (out / "report/experiment_report.md").write_text("# Report\n")
+            (out / "07_metadata/output_contract.json").write_text(
+                '{"items": [{"id": "offline_viewer"}]}'
+            )
+            (pub / "figure_plan.json").write_text(json.dumps({
+                "figures": [{
+                    "panels": [
+                        {"chart_id": "case_0:motion_cracks"},
+                        {"chart_id": "case_0:fracture_rose"},
+                    ],
+                }],
+            }))
+            (pub / "figure_1.svg").write_text("<svg></svg>")
+            (rendered / "case_0_motion_cracks.svg").write_text(
+                '<svg><path d="M0 0"/></svg>'
+            )
+            args = [sys.executable, str(FINALIZE), "--result-root", str(out)]
+            inputs = {
+                "pfc-result": {"status": "COMPLETE", "data_boundary": "REAL_PFC",
+                               "engine": {"runtime_mode": "CONSOLE"}},
+                "capture-validation": {"status": "PASS"},
+                "payload-integrity": {"status": "PASS"},
+                "browser-acceptance": {"pass": True},
+            }
+            for name, payload in inputs.items():
+                file = root / name
+                file.write_text(json.dumps(payload))
+                args.extend(["--" + name, str(file)])
+
+            proc = subprocess.run(args, capture_output=True)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            report = json.loads((out / "07_metadata/verification_report.json").read_text())
+            self.assertEqual(report["status"], "FAIL")
+            self.assertEqual(
+                report["publication_figures"]["missing_charts"],
+                ["case_0:fracture_rose"],
+            )
+            self.assertIn(
+                "APPROVED_CHART_MISSING:case_0:fracture_rose",
+                report["publication_figures"]["issues"],
+            )
+            gate = [c for c in report["checks"] if c["name"] == "PUBLICATION FIGURES"]
+            self.assertEqual(gate[0]["status"], "FAIL")
+
+            (rendered / "case_0_fracture_rose.svg").write_text(
+                '<svg><path d="M0 0"/></svg>'
+            )
+            proc = subprocess.run(args, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            report = json.loads((out / "07_metadata/verification_report.json").read_text())
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(report["publication_figures"]["issues"], [])

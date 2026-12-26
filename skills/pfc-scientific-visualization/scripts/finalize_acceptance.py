@@ -22,6 +22,80 @@ def _gate(name: str, status: str, evidence: str) -> dict[str, str]:
     return {"name": name, "status": status, "evidence": evidence}
 
 
+def _chart_safe_name(chart_id: str) -> str:
+    return "".join(
+        character if character.isalnum() or character in {"-", "_"} else "_"
+        for character in chart_id
+    )
+
+
+def _svg_file_valid(path: Path) -> bool:
+    try:
+        if not path.is_file() or path.stat().st_size == 0:
+            return False
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    return "<svg" in text and "</svg>" in text
+
+
+def _publication_figures_gate(result_root: Path) -> tuple[dict[str, str], dict[str, Any]]:
+    """Reject acceptance when an approved chart has no rendered SVG artifact."""
+    pub_root = result_root / "06_publication_figures"
+    plan_path = pub_root / "figure_plan.json"
+    details: dict[str, Any] = {
+        "plan": str(plan_path),
+        "required_charts": [],
+        "missing_charts": [],
+        "invalid_artifacts": [],
+    }
+    if not plan_path.is_file():
+        return _gate("PUBLICATION FIGURES", "NOT_APPLICABLE", str(pub_root)), details
+    try:
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        details["issues"] = ["FIGURE_PLAN_UNREADABLE"]
+        gate = _gate("PUBLICATION FIGURES", "FAIL", str(plan_path))
+        gate["failures"] = "FIGURE_PLAN_UNREADABLE"
+        return gate, details
+    planned: list[str] = []
+    for figure in plan.get("figures") or []:
+        if not isinstance(figure, dict):
+            continue
+        for panel in figure.get("panels") or []:
+            if not isinstance(panel, dict):
+                continue
+            chart_id = panel.get("chart_id")
+            if chart_id and str(chart_id) not in planned:
+                planned.append(str(chart_id))
+    details["required_charts"] = planned
+    if not planned:
+        return _gate("PUBLICATION FIGURES", "NOT_APPLICABLE", str(pub_root)), details
+    rendered_dir = pub_root / "rendered"
+    issues: list[str] = []
+    for chart_id in planned:
+        chart_path = rendered_dir / (_chart_safe_name(chart_id) + ".svg")
+        if not chart_path.is_file():
+            details["missing_charts"].append(chart_id)
+            issues.append("APPROVED_CHART_MISSING:%s" % chart_id)
+        elif not _svg_file_valid(chart_path):
+            details["invalid_artifacts"].append(str(chart_path))
+            issues.append("APPROVED_CHART_INVALID:%s" % chart_id)
+    composed_path = pub_root / "figure_1.svg"
+    if not _svg_file_valid(composed_path):
+        details["invalid_artifacts"].append(str(composed_path))
+        issues.append("COMPOSED_FIGURE_MISSING:figure_1.svg")
+    details["issues"] = issues
+    gate = _gate(
+        "PUBLICATION FIGURES",
+        "PASS" if not issues else "FAIL",
+        str(pub_root),
+    )
+    if issues:
+        gate["failures"] = "; ".join(issues)
+    return gate, details
+
+
 def finalize_acceptance(
     result_root: Path,
     *,
@@ -53,6 +127,8 @@ def finalize_acceptance(
     capture_pass = validation.get("status") == "PASS"
     payload_pass = payload.get("status") == "PASS"
     browser_pass = bool(browser.get("pass"))
+    publication_gate, publication_details = _publication_figures_gate(result_root)
+    publication_pass = publication_gate["status"] in {"PASS", "NOT_APPLICABLE"}
     checks = [
         _gate("PFC CONSOLE EXECUTION", "PASS" if pfc_pass else "FAIL", str(pfc_result)),
         _gate(
@@ -62,6 +138,7 @@ def finalize_acceptance(
         ),
         _gate("PAYLOAD INTEGRITY", "PASS" if payload_pass else "FAIL", str(payload_integrity)),
         _gate("BROWSER INTERACTION", "PASS" if browser_pass else "FAIL", str(browser_acceptance)),
+        publication_gate,
         _gate(
             "FORCE REPORT",
             "GENERATED" if force_report and force_report.is_file() else "NOT_GENERATED",
@@ -78,7 +155,9 @@ def finalize_acceptance(
             str(cleanup_plan) if cleanup_plan else "not supplied",
         ),
     ]
-    mandatory_pass = all((pfc_pass, capture_pass, payload_pass, browser_pass))
+    mandatory_pass = all(
+        (pfc_pass, capture_pass, payload_pass, browser_pass, publication_pass)
+    )
     verification = {
         "status": "PASS" if mandatory_pass else "FAIL",
         "verified_utc": (
@@ -100,6 +179,7 @@ def finalize_acceptance(
         "capture_integrity": validation,
         "payload_integrity": payload,
         "browser_acceptance": browser,
+        "publication_figures": publication_details,
         "benchmark": performance,
         "cleanup": cleanup,
     }

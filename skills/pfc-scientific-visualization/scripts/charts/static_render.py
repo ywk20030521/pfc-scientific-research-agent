@@ -2,8 +2,9 @@
 
 The Viewer covers interaction; this module covers the non-browser case so a
 publication figure exists without a Playwright/SVG export step.  It renders the
-chart types the analyzer actually emits (line/scatter/area, histogram, heatmap,
-correlation matrix) from ``chart_specs.json`` data and never invents points.
+chart types the analyzer actually emits (line/scatter/area, dual-line, rose,
+histogram, heatmap, correlation matrix) from ``chart_specs.json`` data and never
+invents points.
 """
 from __future__ import annotations
 
@@ -438,10 +439,228 @@ def _correlation(spec: dict[str, Any], width: int, height: int) -> str | None:
     return _svg(width, height, parts)
 
 
+def _series_color(spec: dict[str, Any], series: dict[str, Any], index: int) -> str:
+    for candidate in (series.get("color"), spec.get("color")):
+        if isinstance(candidate, str) and candidate.startswith("#"):
+            return candidate
+    base = int(spec.get("case_id") or 0)
+    return PALETTE[(base + index) % len(PALETTE)]
+
+
+def _dual_line_chart(spec: dict[str, Any], width: int, height: int) -> str | None:
+    x_spec = spec.get("x") or {}
+    x = _finite(x_spec.get("data") or [])
+    entries = spec.get("series") if isinstance(spec.get("series"), list) else []
+    series: list[tuple[dict[str, Any], list[float], int]] = []
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue
+        values = _finite(entry.get("data") or [])
+        if values is None or x is None:
+            continue
+        axis = entry.get("axis", index)
+        try:
+            axis_index = 0 if int(axis) == 0 else 1
+        except (TypeError, ValueError):
+            axis_index = 0 if index == 0 else 1
+        series.append((entry, values[: len(x)], axis_index))
+    if x is None or len(series) < 2:
+        return None
+    for axis_index in (0, 1):
+        if not any(item[2] == axis_index for item in series):
+            return None
+
+    bounds: dict[int, tuple[float, float]] = {}
+    for axis_index in (0, 1):
+        values = [
+            value
+            for _, data, item_axis in series
+            if item_axis == axis_index
+            for value in data
+            if math.isfinite(value)
+        ]
+        if not values:
+            return None
+        bounds[axis_index] = _bounds([values])
+
+    ml, mr, mt, mb = 78, 72, 46, 54
+    pw, ph = width - ml - mr, height - mt - mb
+    xmin, xmax = _bounds([x])
+    xlabel = _axis_label(x_spec)
+
+    def sx(value: float) -> float:
+        return ml + (value - xmin) / (xmax - xmin) * pw
+
+    def sy(value: float, axis_index: int) -> float:
+        ymin, ymax = bounds[axis_index]
+        return mt + ph - (value - ymin) / (ymax - ymin) * ph
+
+    title = str(spec.get("title") or spec.get("id"))
+    parts = [
+        '<rect width="100%" height="100%" fill="#ffffff"/>',
+        f'<text x="{width / 2}" y="26" text-anchor="middle" '
+        f'font-family="Segoe UI,Arial" font-size="14">{_esc(title)}</text>',
+        f'<line x1="{ml}" y1="{mt + ph}" x2="{ml + pw}" y2="{mt + ph}" stroke="#333"/>',
+        f'<line x1="{ml}" y1="{mt}" x2="{ml}" y2="{mt + ph}" stroke="#333"/>',
+        f'<line x1="{ml + pw}" y1="{mt}" x2="{ml + pw}" y2="{mt + ph}" stroke="#333"/>',
+    ]
+    left_min, left_max = bounds[0]
+    for index in range(5):
+        value = left_min + (left_max - left_min) * index / 4
+        y = sy(value, 0)
+        parts.append(
+            f'<line x1="{ml}" y1="{y:.1f}" x2="{ml + pw}" y2="{y:.1f}" stroke="#eeeeee"/>'
+        )
+        parts.append(
+            f'<text x="{ml - 8}" y="{y + 4:.1f}" text-anchor="end" '
+            f'font-family="Consolas" font-size="10">{_esc(_tick(value))}</text>'
+        )
+    right_min, right_max = bounds[1]
+    for index in range(5):
+        value = right_min + (right_max - right_min) * index / 4
+        y = sy(value, 1)
+        parts.append(
+            f'<line x1="{ml + pw}" y1="{y:.1f}" x2="{ml + pw + 4}" y2="{y:.1f}" stroke="#333"/>'
+        )
+        parts.append(
+            f'<text x="{ml + pw + 8}" y="{y + 4:.1f}" text-anchor="start" '
+            f'font-family="Consolas" font-size="10">{_esc(_tick(value))}</text>'
+        )
+    for index in range(5):
+        value = xmin + (xmax - xmin) * index / 4
+        x_pos = sx(value)
+        parts.append(
+            f'<text x="{x_pos:.1f}" y="{mt + ph + 18}" text-anchor="middle" '
+            f'font-family="Consolas" font-size="10">{_esc(_tick(value))}</text>'
+        )
+    parts.append(
+        f'<text x="{ml + pw / 2}" y="{height - 12}" text-anchor="middle" '
+        f'font-family="Segoe UI,Arial" font-size="11">{_esc(xlabel)}</text>'
+    )
+    left_series = next(item for item in series if item[2] == 0)
+    right_series = next(item for item in series if item[2] == 1)
+    left_label = _axis_label(left_series[0])
+    right_label = _axis_label(right_series[0])
+    parts.append(
+        f'<text x="15" y="{mt + ph / 2}" text-anchor="middle" '
+        f'transform="rotate(-90 15 {mt + ph / 2})" '
+        f'font-family="Segoe UI,Arial" font-size="11">{_esc(left_label)}</text>'
+    )
+    parts.append(
+        f'<text x="{width - 14}" y="{mt + ph / 2}" text-anchor="middle" '
+        f'transform="rotate(90 {width - 14} {mt + ph / 2})" '
+        f'font-family="Segoe UI,Arial" font-size="11">{_esc(right_label)}</text>'
+    )
+    legend_y = mt + 12
+    for index, (entry, data, axis_index) in enumerate(series):
+        color = _series_color(spec, entry, index)
+        points = " ".join(
+            f"{sx(x[pos]):.2f},{sy(data[pos], axis_index):.2f}"
+            for pos in range(len(data))
+            if math.isfinite(x[pos]) and math.isfinite(data[pos])
+        )
+        if not points:
+            return None
+        parts.append(
+            f'<polyline fill="none" stroke="{color}" stroke-width="2" points="{points}"/>'
+        )
+        label = str(entry.get("name") or _axis_label(entry) or f"series {index + 1}")
+        unit = str(entry.get("unit") or "").strip()
+        if unit and unit not in {"1", "-"} and unit.lower() != label.lower():
+            label = "%s (%s)" % (label, unit)
+        legend_x = ml + 10 + index * 190
+        parts.append(
+            f'<line x1="{legend_x}" y1="{legend_y}" x2="{legend_x + 22}" y2="{legend_y}" '
+            f'stroke="{color}" stroke-width="2"/>'
+        )
+        parts.append(
+            f'<text x="{legend_x + 28}" y="{legend_y + 3.5}" '
+            f'font-family="Segoe UI,Arial" font-size="10" fill="#333">{_esc(label)}</text>'
+        )
+    return _svg(width, height, parts)
+
+
+def _rose_chart(spec: dict[str, Any], width: int, height: int) -> str | None:
+    angles = _finite(spec.get("angles") or [])
+    if angles is None:
+        return None
+    finite = [value % 360.0 for value in angles if math.isfinite(value)]
+    if not finite:
+        return None
+    bins = 12
+    bin_width = 360.0 / bins
+    counts = [0] * bins
+    for value in finite:
+        index = int(value // bin_width)
+        counts[min(index, bins - 1)] += 1
+    peak = max(counts)
+    if peak <= 0:
+        return None
+    cx, cy = width / 2, height / 2 + 12
+    radius = min(width, height) / 2 - 64
+    if radius <= 20:
+        return None
+    color = _series_color(spec, {}, 0)
+    title = str(spec.get("title") or spec.get("id"))
+    parts = [
+        '<rect width="100%" height="100%" fill="#ffffff"/>',
+        f'<text x="{width / 2}" y="26" text-anchor="middle" '
+        f'font-family="Segoe UI,Arial" font-size="14">{_esc(title)}</text>',
+    ]
+    for fraction in (0.25, 0.5, 0.75, 1.0):
+        ring = radius * fraction
+        parts.append(
+            f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{ring:.2f}" '
+            f'fill="none" stroke="#dddddd" stroke-width="1"/>'
+        )
+    for index in range(bins):
+        start_compass = index * bin_width
+        end_compass = (index + 1) * bin_width
+        start_rad = math.radians(90.0 - start_compass)
+        end_rad = math.radians(90.0 - end_compass)
+        parts.append(
+            f'<line x1="{cx:.2f}" y1="{cy:.2f}" '
+            f'x2="{cx + radius * math.cos(start_rad):.2f}" '
+            f'y2="{cy - radius * math.sin(start_rad):.2f}" '
+            f'stroke="#dddddd" stroke-width="1"/>'
+        )
+        count = counts[index]
+        if count <= 0:
+            continue
+        wedge_radius = radius * count / peak
+        x1 = cx + wedge_radius * math.cos(start_rad)
+        y1 = cy - wedge_radius * math.sin(start_rad)
+        x2 = cx + wedge_radius * math.cos(end_rad)
+        y2 = cy - wedge_radius * math.sin(end_rad)
+        parts.append(
+            f'<path d="M {cx:.2f} {cy:.2f} L {x1:.2f} {y1:.2f} '
+            f'A {wedge_radius:.2f} {wedge_radius:.2f} 0 0 1 {x2:.2f} {y2:.2f} Z" '
+            f'fill="{color}" fill-opacity="0.72" stroke="{color}" stroke-width="0.8"/>'
+        )
+    for compass, label in ((0, "0"), (90, "90"), (180, "180"), (270, "270")):
+        rad = math.radians(90.0 - compass)
+        lx = cx + (radius + 18) * math.cos(rad)
+        ly = cy - (radius + 18) * math.sin(rad)
+        parts.append(
+            f'<text x="{lx:.1f}" y="{ly + 3.5:.1f}" text-anchor="middle" '
+            f'font-family="Consolas" font-size="10">{label}</text>'
+        )
+    parts.append(
+        f'<text x="{width / 2}" y="{height - 12}" text-anchor="middle" '
+        f'font-family="Segoe UI,Arial" font-size="10" fill="#555">'
+        f'n = {len(finite)} · bin = {int(bin_width)}° · peak = {peak}</text>'
+    )
+    return _svg(width, height, parts)
+
+
 def render_chart_spec(spec: dict[str, Any], width: int = 640, height: int = 420) -> str | None:
     chart_type = str(spec.get("type") or "")
     if chart_type in {"line", "scatter", "area"}:
         return _xy_chart(spec, width, height)
+    if chart_type == "dual-line":
+        return _dual_line_chart(spec, width, height)
+    if chart_type == "rose":
+        return _rose_chart(spec, width, height)
     if chart_type == "histogram":
         return _histogram(spec, width, height)
     if chart_type == "heatmap":
