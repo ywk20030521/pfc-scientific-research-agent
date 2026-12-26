@@ -142,8 +142,13 @@ user-owned GUI.
 `config/policies/execution_boundary.json` is the standing authorization boundary.
 Project roots are denied by default; add each external workspace root to
 `PFC_PROJECT_ROOTS` before formal execution. Packaged acceptance fixtures are
-not implicitly authorized. Authorized runtime ids default to
-`pfc3d_9001` / `pfc2d_9001`; add your own instance ids there if needed.
+not implicitly authorized. Authorized runtime ids default to parallel `pfc3d_` / `pfc2d_` instances on ports
+`9001`–`9999` (`pfc3d_9001`, `pfc3d_9002`, `pfc3d_9003`, … plus the explicit `pfc_runtime` list);
+add custom instance ids to `pfc_runtime` (or adjust `pfc_runtime_port_ranges` port bounds) there if
+needed, keeping `execution_boundary.yaml` and `.json` identical. When a range-matched
+`<prefix><port>` id is started, `--port` must equal that port (one dedicated port per instance).
+This only relaxes the standing runtime pool: project roots still require `PFC_PROJECT_ROOTS`, and
+every formal operation still requires its own single-use `OPERATION_PERMIT` and signed execution credential.
 
 ### Codex / Agent Plugins 1.0 install (optional)
 

@@ -122,6 +122,16 @@ multiple engines are supported in two ways:
 Either way, headless Run evidence carries `instance_id` + `identity_fingerprint`,
 so two Runs on different bridges stay independent and verifiable.
 
+Standing authorization (`policies/execution_boundary.json`) allows parallel
+`pfc3d_<port>` / `pfc2d_<port>` instances on ports `9001`–`9999` by default, so
+independent bridges such as `pfc3d_9001`, `pfc3d_9002`, and `pfc3d_9003` can run
+concurrently without editing the policy per port. Custom instance ids belong in
+`authorized.pfc_runtime` (YAML and JSON mirrors must stay equal). Project roots
+(`PFC_PROJECT_ROOTS`) and per-run `OPERATION_PERMIT` credentials are unchanged.
+When running multiple engines in parallel, give each instance a distinct port
+and distinct project/instance state directory.
+
+
 ## Scripts
 
 ```powershell

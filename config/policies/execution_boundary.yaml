@@ -6,6 +6,11 @@ authorized:
   pfc_runtime:
     - pfc3d_9001
     - pfc2d_9001
+  pfc_runtime_port_ranges:
+    - prefix: pfc3d_
+      port_range: [9001, 9999]
+    - prefix: pfc2d_
+      port_range: [9001, 9999]
 
 project_roots: []
 project_root_env: PFC_PROJECT_ROOTS

@@ -11,9 +11,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, Optional
 
 from .common import CONFIG_ROOT, HeadlessError
 from .controlled_execution import (
@@ -138,6 +139,79 @@ def _audit(project_path: Path, operation: str, policy_hash: str, detail: Dict[st
         handle.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
 
 
+def _authorize_runtime(
+    instance_id: Optional[str],
+    auth_cfg: Dict[str, Any],
+    port_arg: Any = None,
+) -> set[str]:
+    """Validate a runtime id against explicit ids or bounded parallel port ranges.
+
+    Standing project boundary semantics (official multi-instance model):
+    - Exact ids in ``authorized.pfc_runtime`` remain allowed as declared; custom
+      ids should be listed there explicitly.
+    - ``authorized.pfc_runtime_port_ranges`` allows parallel instances named
+      ``<prefix><port>`` (e.g. ``pfc3d_9001``, ``pfc3d_9002``, ``pfc3d_9003``)
+      only when the numeric suffix is an exact port inside the declared range.
+    - When both a range-matched ``<prefix><port>`` id and ``--port`` are given,
+      they must agree (official rule: each instance owns one dedicated port).
+    - This never relaxes project-root checks or per-run signed execution
+      credentials (OPERATION_PERMIT).
+    """
+    explicit_raw = auth_cfg.get("pfc_runtime", [])
+    if not isinstance(explicit_raw, list):
+        raise HeadlessError("POLICY_INVALID: authorized.pfc_runtime must be a list")
+    explicit = {str(item) for item in explicit_raw}
+
+    raw_ranges = auth_cfg.get("pfc_runtime_port_ranges", [])
+    if not isinstance(raw_ranges, list):
+        raise HeadlessError("POLICY_INVALID: authorized.pfc_runtime_port_ranges must be a list")
+    ranges: list[tuple[str, int, int]] = []
+    for entry in raw_ranges:
+        if not isinstance(entry, dict):
+            raise HeadlessError("POLICY_INVALID: pfc_runtime_port_ranges entry must be a mapping")
+        prefix = str(entry.get("prefix") or "")
+        pr = entry.get("port_range")
+        if (
+            not prefix
+            or not isinstance(pr, (list, tuple))
+            or len(pr) != 2
+            or not all(isinstance(v, int) and not isinstance(v, bool) for v in pr)
+        ):
+            raise HeadlessError("POLICY_INVALID: malformed pfc_runtime_port_ranges entry")
+        start, end = int(pr[0]), int(pr[1])
+        if not (1024 <= start <= end <= 65535):
+            raise HeadlessError(f"POLICY_INVALID: invalid runtime port_range {pr}")
+        ranges.append((prefix, start, end))
+
+    if instance_id is None:
+        return explicit
+
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", instance_id):
+        raise HeadlessError(
+            f"POLICY_DENIED: runtime id must contain only letters, digits, '.', '_' or '-': {instance_id!r}"
+        )
+
+    if instance_id in explicit:
+        return explicit
+
+    for prefix, start, end in ranges:
+        m = re.fullmatch(re.escape(prefix) + r"(\d+)", instance_id)
+        if not m:
+            continue
+        suffix_port = int(m.group(1))
+        if start <= suffix_port <= end and 1 <= suffix_port <= 65535:
+            if port_arg is not None and int(port_arg) != suffix_port:
+                raise HeadlessError(
+                    f"POLICY_DENIED: runtime '{instance_id}' implies port {suffix_port}, "
+                    f"which does not match --port {port_arg} (one instance per dedicated port)"
+                )
+            return explicit
+
+    raise HeadlessError(
+        f"POLICY_DENIED: runtime '{instance_id}' is outside the standing boundary"
+    )
+
+
 def authorize(args: Any) -> Dict[str, Any]:
     policy, policy_hash, policy_path = _load_policy()
     operation = normalize_operation(
@@ -166,13 +240,15 @@ def authorize(args: Any) -> Dict[str, Any]:
             f"{project_path}; configure an explicit root via {env_name}"
         )
 
+    auth_cfg = policy.get("authorized") or {}
+    if not isinstance(auth_cfg, dict):
+        raise HeadlessError("POLICY_INVALID: authorized must be a mapping")
     instance_id = getattr(args, "instance_id", None)
-    runtimes = {str(item) for item in policy.get("authorized", {}).get("pfc_runtime", [])}
-    if instance_id and str(instance_id) not in runtimes:
-        raise HeadlessError(
-            f"POLICY_DENIED: runtime '{instance_id}' is outside the standing boundary"
-        )
-    if operation == "instance.start" and runtimes and not instance_id:
+    port_arg = getattr(args, "port", None)
+    if port_arg is not None and not (1 <= int(port_arg) <= 65535):
+        raise HeadlessError(f"POLICY_DENIED: invalid --port {port_arg}")
+    runtimes = _authorize_runtime(str(instance_id) if instance_id else None, auth_cfg, port_arg)
+    if operation == "instance.start" and not instance_id:
         raise HeadlessError(
             "POLICY_DENIED: instance.start requires an authorized --instance-id"
         )
@@ -183,6 +259,7 @@ def authorize(args: Any) -> Dict[str, Any]:
         "policy_path": str(policy_path),
         "policy_sha256": policy_hash,
         "instance_id": instance_id,
+        "port": int(port_arg) if port_arg is not None else None,
     }
 
 
