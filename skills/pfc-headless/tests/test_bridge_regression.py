@@ -77,7 +77,7 @@ class BridgeRegressionTests(unittest.TestCase):
 
             runtime.client.execute_code.side_effect = save
             receipt = runtime._save_model("test.sav")
-            self.assertEqual(Path(receipt["saved_model"]), target)
+            self.assertEqual(Path(receipt["saved_model"]), target.resolve())
             self.assertEqual(receipt["saved_model_sha256"], hashlib.sha256(b"demo").hexdigest())
             with self.assertRaises(ConsoleRuntimeError):
                 runtime._save_model("test")
