@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+- HL remediation PR1 (R01-R04): offline `script_compiler plan` now reads
+  `--spec-file` (with `--program_spec-file` kept as an alias) and rejects
+  missing, conflicting, invalid or non-object inputs with a non-zero exit and
+  no residue. `hl_prepare_run` declares `build_spec_file`, confines the file
+  to the approved project directory, forbids mixing it with `build_spec`,
+  rejects oversized inline plans with `BUILD_SPEC_INLINE_TOO_LARGE` (use the
+  file entry), and enforces `require_plan` before `execution_dispatch`.
+- HL remediation PR2 (R05-R07): added regression coverage for feedback
+  execution-plan sources and approval drift, connection-only MCP fallback with
+  no business-error replay, and documented rollback and L3 authorization.
+- Consolidated workflow stage ordering, receipt snapshots and pending statuses,
+  ledger persistence, calibration grouping and benchmark sampling, and
+  visualization output helpers. Existing entry points and output formats remain unchanged.
+- Repository cleanup: synced `plugin.yaml`, `manifest.yaml`, `pyproject.toml`,
+  `uv.lock` and the release metadata test to `plugin.json`; the Claude install
+  stage is now a self-hosted marketplace with a `.mcp.json` mirror and the
+  installer adds that stage instead of the repo root; removed the 38 MB
+  visualization reference case; moved historical reports to `docs/history/`
+  with ASCII filenames.
+- PR-E2E-02 generic experiment loop and cross-session recovery: stage plans
+  point at the producing tool and keep confirmed decisions; pending run
+  receipts are classified from evidence (running, completed, interrupted with
+  or without a recorded save) and never resubmitted before reconciliation;
+  post-processing can resume from trusted data without re-solving; upstream
+  model input changes mark downstream results stale; figure provenance,
+  report completeness and resource disposition are verified on delivery.
+
 ## 1.5.0 - 2026-12-17
 
 CV algorithm upgrade plan (R2) fully landed offline; CV skill version lock

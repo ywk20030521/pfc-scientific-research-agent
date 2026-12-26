@@ -508,5 +508,96 @@ class ManualUpstreamCompatTests(unittest.TestCase):
         self.assertIn("model solve", paths)
 
 
+class FeedbackExecutionPlanSourceTests(unittest.TestCase):
+    def test_recommended_execution_plan_is_third_source_and_blocks_approval_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project, root = _make_project(tmp)
+            _prepare_run(project, "orig_plan_run", build_triaxial_spec())
+
+            new_spec = build_triaxial_spec()
+            param_key = next(iter(new_spec["parameters"]))
+            orig_val = new_spec["parameters"][param_key]
+            new_spec["parameters"][param_key] = (
+                orig_val * 2 if isinstance(orig_val, (int, float)) else orig_val
+            )
+            new_plan = build_execution_plan(new_spec)
+            self.assertNotEqual(
+                new_plan["plan_hash"], build_execution_plan(build_triaxial_spec())["plan_hash"]
+            )
+
+            _write_approved_feedback(
+                root, "fb_plan_bad", "orig_plan_run",
+                recommended_execution_plan=new_plan,
+                review={"status": "APPROVED", "validated_plan_hash": "0" * 64},
+            )
+            with self.assertRaises(HeadlessError) as ctx:
+                prepare_feedback_run(project, "fb_plan_bad", run_id="bad_plan_run")
+            self.assertIn("FEEDBACK_PLAN_CHANGED_AFTER_APPROVAL", str(ctx.exception))
+            self.assertFalse((project.root / "runs" / "bad_plan_run").exists())
+
+            _write_approved_feedback(
+                root, "fb_plan_good", "orig_plan_run",
+                recommended_execution_plan=new_plan,
+                review={"status": "APPROVED", "validated_plan_hash": new_plan["plan_hash"]},
+            )
+            with mock.patch(
+                "pfc_headless.feedback.build_execution_plan",
+                side_effect=AssertionError("execution plan source must not recompile"),
+            ) as compile_spy:
+                created = prepare_feedback_run(
+                    project, "fb_plan_good", run_id="good_plan_run"
+                )
+            self.assertEqual(compile_spy.call_count, 0)
+            manifest = json.loads(
+                (project.run_root("good_plan_run") / "input" / "build_manifest.json")
+                .read_text(encoding="utf-8")
+            )
+            self.assertEqual(manifest["plan_hash"], new_plan["plan_hash"])
+            cfg = json.loads(Path(created["config_path"]).read_text(encoding="utf-8"))
+            self.assertEqual(cfg["setup"], new_plan["compiled"]["config_patch"]["setup"])
+            self.assertEqual(
+                project.get_run("good_plan_run")["build_provenance"]["plan_hash"],
+                new_plan["plan_hash"],
+            )
+
+
+class ExecutionFallbackTests(unittest.TestCase):
+    def test_connection_failure_falls_back_to_mcp_once(self) -> None:
+        from pfc_headless.runtime.bridge_http_client import call_execution_tool_with_fallback
+
+        bridge = mock.Mock()
+        bridge.call_tool.side_effect = ConnectionError("bridge down")
+        mcp = mock.Mock(return_value={"ok": True, "data": {"task_status": "running"}})
+        payload, transport = call_execution_tool_with_fallback(
+            "itasca_check_task_status",
+            {"task_id": "t1"},
+            bridge_client=bridge,
+            mcp_caller=mcp,
+        )
+        self.assertEqual(transport, "mcp_stdio")
+        self.assertEqual(bridge.call_tool.call_count, 1)
+        self.assertEqual(mcp.call_count, 1)
+        self.assertTrue(payload["ok"])
+
+    def test_business_error_is_not_replayed_on_mcp(self) -> None:
+        from pfc_headless.runtime.bridge_http_client import call_execution_tool_with_fallback
+        from pfc_headless.runtime.itasca_mcp_execution import UpstreamToolError
+
+        bridge = mock.Mock()
+        bridge.call_tool.side_effect = UpstreamToolError(
+            "itasca_check_task_status", "TASK_NOT_FOUND", "unknown task"
+        )
+        mcp = mock.Mock()
+        with self.assertRaises(UpstreamToolError):
+            call_execution_tool_with_fallback(
+                "itasca_check_task_status",
+                {"task_id": "t1"},
+                bridge_client=bridge,
+                mcp_caller=mcp,
+            )
+        self.assertEqual(bridge.call_tool.call_count, 1)
+        self.assertEqual(mcp.call_count, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

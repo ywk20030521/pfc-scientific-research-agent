@@ -265,9 +265,32 @@ scientific anomaly attribution; IT owns user notification and authorization.
 & "<python>" "<skill>\scripts\headless.py" run brake --project "<proj>" --run-id "<run>" --verdict verdict.json --json-out brake.json
 ```
 
+L3 classification only raises an alert; it never brakes the task
+automatically. Interruption requires its own `OPERATION_PERMIT` and a fresh
+single-use execution credential (`hl_interrupt_run`), and the terminal state
+plus preserved evidence must be recorded afterwards.
+
 The probe reads documented PFC Python APIs (`itasca.cycle`, `mech_age`,
 `ball.count`, `contact.count`, `ballarray.force_unbal`) via itasca-mcp's live
 REPL. All commands emit JSON operation descriptors (`AGENT_ACTION_REQUIRED`);
 the skill never calls MCP or another skill directly. Full design and
 verification: `reports/HL_ROLE_AND_MONITORING_PFCI_ARCH_6_0.md`.
+
+## Rollback
+
+Only perform a rollback with the deployment owner's written authorization and
+after confirming no in-flight tasks are bound to the instances being changed.
+
+1. Stop submitting new Runs; record the current installed path, version,
+   build manifest SHA-256 and host tool list.
+2. Preserve the failed candidate copy and its logs; do not edit the manifest
+   to mask differences.
+3. Restore the previous known-good package into the host install directory
+   and reload the host/gateway and MCP connection.
+4. Verify the restored file hashes against that release's manifest, confirm the
+   expected tool list and version fingerprint, then run the short controlled
+   smoke case.
+5. Record the rollback result and release resources. A successful rollback
+   still leaves the upgrade status as **not completed** until a new candidate
+   passes the full acceptance.
 
