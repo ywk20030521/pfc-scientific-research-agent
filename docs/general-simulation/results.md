@@ -15,7 +15,7 @@
 
 ## K6 口径修订（2026-12-27）
 
-负责人 Kai 于 2026-12-27 书面决定：**删除全部日期设置，不再设置到期项和到期日**。活动 K6 改为“已关闭且经复核的未闭合项 / 全部未闭合项 ≥95%”，阈值不变；`docs/general-simulation/test-plan.md` 更新为 V2.1，决定与派生台账见 `output/k6-20261227/owner_decision_20261227.md` 与 `output/k6-20261227/inputs_K6_no_due.json`。机器结果 `output/k6-20261227/check_final.json`：K1–K6 全部 PASS，T13 综合门 PASS（仅技术范围）。历史 V2.0 文本、原复核包与 A13 独立复核原件保持只读、未改写；A13 已对 7 项关闭与 K1–K5 签署，修订后的无日期口径未另获独立复核人新签署。
+负责人 Kai 于 2026-12-27 书面决定：**删除全部日期设置，不再设置到期项和到期日**。活动 K6 改为“已关闭且经复核的未闭合项 / 全部未闭合项 ≥95%”，阈值不变；`docs/general-simulation/test-plan.md` 更新为 V2.1，决定与派生台账见 `output/k6-20261227/owner_decision_20261227.md` 与 `output/k6-20261227/inputs_K6_no_due.json`。机器结果 `output/k6-20261227/check_final.json`：K1–K6 全部 PASS，T13 综合门 PASS（仅技术范围）。历史 V2.0 文本、原复核包与 A13 独立复核原件保持只读、未改写；A13 已对 7 项关闭与 K1–K5 签署，修订后的无日期口径未另获独立复核人新签署（授权启动的新独立 Codex 会话已运行只读校验并得到 7/7 PASS，但在生成签署报告前因 ChatGPT 额度上限中断，校验输出见 `output/independent-A13-nodue-20261227/check_final_2026-12-27.json`）。
 
 ## T01–T13 结论（候选 F，A13 独立复核范围）
 
