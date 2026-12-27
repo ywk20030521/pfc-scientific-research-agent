@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from pathlib import Path
 from typing import Any
 
@@ -234,7 +235,9 @@ def _validate_feedback_model_source(
                 "recommended_program_spec must be a program specification (program_spec schema or stages without recipe_id)"
             )
         try:
-            plan = build_execution_plan(new_spec)
+            # Review the exact key order atomic_write_json persists for prepare-run.
+            stored_spec = json.loads(json.dumps(new_spec, sort_keys=True, allow_nan=False))
+            plan = build_execution_plan(stored_spec)
         except ProgramCompileError as exc:
             raise HeadlessError(f"recommended_program_spec failed compile/preflight: {exc}") from exc
         model_source = "recommended_program_spec"

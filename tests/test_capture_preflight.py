@@ -135,6 +135,22 @@ class CapturePreflightTests(unittest.TestCase):
         })
         self.assertEqual(valid["status"], "PASS", valid)
 
+    def test_planar_segments_require_two_distinct_vertices_and_normal(self) -> None:
+        facet = {"id": 1, "vertex_ids": [10, 11], "normal": [0, -1, 0], "position": [0.5, 0, 0]}
+        wall = {"id": 1, "vertices": [{"id": 10, "position": [0, 0, 0]},
+                                      {"id": 11, "position": [1, 0, 0]}], "facets": [facet]}
+        data = {"dimension": 2, "walls": {"count": 1, "walls": [wall]},
+                "balls": {"count": 1, "balls": [{"id": 1, "x": 0, "y": 0, "z": 0, "radius": 0.01}]}}
+        result = validate_static_topology(data)
+        self.assertEqual(result["status"], "PASS", result)
+        for change in ({"vertex_ids": [10, 10]}, {"normal": [1, 0, 0]},
+                       {"position": [0.5, 1, 0]}, {"position": [0.5, 0, 1]}):
+            wall["facets"] = [dict(facet, **change)]
+            self.assertEqual(validate_static_topology(data)["status"], "FAIL", change)
+        wall["facets"] = [facet]
+        data["dimension"] = 3
+        self.assertEqual(validate_static_topology(data)["status"], "FAIL")
+
     def test_static_topology_rejects_missing_facets_and_ambiguous_vertices(self) -> None:
         result = validate_static_topology({
             "dimension": 3,

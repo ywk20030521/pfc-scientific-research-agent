@@ -178,6 +178,26 @@ class FeedbackModelInheritanceTests(unittest.TestCase):
             self.assertTrue(new_cfg.get("build_provenance"))
             self.assertTrue(project.get_run("fb_run_1").get("preflight"))
 
+    def test_feedback_review_hash_survives_sorted_json_storage(self) -> None:
+        from pfc_headless.common import atomic_write_json, read_json
+        from pfc_headless.feedback import _validate_feedback_model_source
+
+        with tempfile.TemporaryDirectory() as tmp:
+            project, root = _make_project(tmp)
+            spec = build_triaxial_spec()
+            _prepare_run(project, "parent", spec)
+            feedback = {"run_id": "parent", "recommended_program_spec": spec}
+            _, approved = _validate_feedback_model_source(project, feedback)
+            path = _write_approved_feedback(
+                root, "sorted_fb", "parent", recommended_program_spec=spec,
+                review={"status": "APPROVED", "validated_plan_hash": approved},
+            )
+            atomic_write_json(path, read_json(path))
+            stored = read_json(path)["recommended_program_spec"]
+            self.assertEqual(approved, build_execution_plan(stored)["plan_hash"])
+            prepare_feedback_run(project, "sorted_fb", run_id="sorted_child")
+            self.assertEqual(project.get_run("sorted_child")["run_id"], "sorted_child")
+
     def test_recommended_program_spec_retranscribes_and_checks_approved_hash(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project, root = _make_project(tmp)

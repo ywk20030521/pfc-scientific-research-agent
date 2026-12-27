@@ -4,7 +4,7 @@
   "version": "1.5.0",
   "capability_count": 5,
   "file_count": 605,
-  "sha256": "sha256:7f6bd5d706c4ae1d048926daf9d307df702a81de134935a22d4f1bade2f1bb1d",
+  "sha256": "sha256:691dd4ad790c241739c55d88ff0e6648802cdacbec0c54bbc84f8c8bdd1deecf",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -1233,8 +1233,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/capture_preflight.py",
-      "size_bytes": 13084,
-      "sha256": "22ea9b2301d040ac7c1d35638a6f19cf114fdcfc61ad1b403e15ceb835c2b012"
+      "size_bytes": 13530,
+      "sha256": "18d3a9f27e20435d69bc5ee619072717350b29c2f7a9422f92822e13c413f5a5"
     },
     {
       "path": "skills/pfc-headless/scripts/capture_store.py",
@@ -1323,8 +1323,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/feedback.py",
-      "size_bytes": 21213,
-      "sha256": "e8fbb43c9403c8ac9fa4ef8aff5873c5ef6c526d2fdf69f759d0090f92650eb2"
+      "size_bytes": 21405,
+      "sha256": "64ed57d4c17e4a343c7c76cb980bb5b45a29422299d7d2fc1601db3aff323971"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/final_delivery.py",
