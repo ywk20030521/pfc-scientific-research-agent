@@ -4,7 +4,7 @@
   "version": "1.5.0",
   "capability_count": 5,
   "file_count": 605,
-  "sha256": "sha256:691dd4ad790c241739c55d88ff0e6648802cdacbec0c54bbc84f8c8bdd1deecf",
+  "sha256": "sha256:e8bb5a8d260949d53cb8490ad7790b3548ab1a6d8f39dbd814f2f63fa05e3690",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -368,8 +368,8 @@
     },
     {
       "path": "scripts/hl_gateway_adapter.py",
-      "size_bytes": 24818,
-      "sha256": "3d7fe40264de41ba20040129130461829cea90c10912b3c3002f2d2b85a71050"
+      "size_bytes": 26108,
+      "sha256": "978598cf4c336c22ad52552f7cf1acf096301189a3161578d025957259cb5a23"
     },
     {
       "path": "scripts/host_official_install.py",

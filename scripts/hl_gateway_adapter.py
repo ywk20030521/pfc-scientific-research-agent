@@ -528,14 +528,36 @@ def interrupt(args: argparse.Namespace) -> dict[str, Any]:
     project_path = Path(args.project).resolve()
     project = Project.open(project_path)
     run = project.get_run(args.run_id)
-    operation = _operation_args(
-        domain="run",
-        command="interrupt",
-        project=project_path,
-        run_id=args.run_id,
-        instance_id=str(run.get("instance_id") or ""),
-    )
-    return execution_dispatch(args, lambda: interrupt_operation(project, args.run_id))
+    instance_id = str(run.get("instance_id") or "")
+    args.instance_id = instance_id
+
+    def execute() -> dict[str, Any]:
+        route = interrupt_operation(project, args.run_id)
+        task_id = str(route["task_id"])
+        if run.get("task_status") != "RUNNING" or task_id != run.get("mcp_task_id"):
+            raise HeadlessError("INTERRUPT_REQUIRES_CURRENT_RUNNING_TASK")
+        bridge = bridge_client_for_instance(project, instance_id)
+        current = bridge.check_task_status(task_id)["data"]
+        if (
+            current.get("task_status") != "running"
+            or not run.get("task_description")
+            or current.get("description") != run["task_description"]
+        ):
+            raise HeadlessError("INTERRUPT_TASK_IDENTITY_MISMATCH")
+        # A timeout can mean the signal already arrived. Never replay it.
+        reply = bridge.interrupt_task(task_id)
+        if not reply.get("ok") or not reply.get("data", {}).get("interrupt_requested"):
+            raise HeadlessError("INTERRUPT_NOT_ACKNOWLEDGED")
+        evidence = _evidence(
+            tool="itasca_interrupt_task", run=run, request={"task_id": task_id},
+            response=reply, task_id=task_id,
+        )
+        evidence["transport"] = "bridge_http"
+        path = project.run_root(args.run_id) / "metadata" / "gateway_interrupt.json"
+        path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return {"status": "PASS", **record_interrupt(project, args.run_id, evidence_path=path)}
+
+    return execution_dispatch(args, execute)
 
 
 def compile_model(args: argparse.Namespace) -> dict[str, Any]:

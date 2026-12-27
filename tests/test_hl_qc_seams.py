@@ -241,6 +241,44 @@ class FeedbackModelInheritanceTests(unittest.TestCase):
             self.assertEqual(project.get_run("good_fb_run")["build_provenance"]["plan_hash"], new_plan["plan_hash"])
 
 
+class InterruptGatewayTests(unittest.TestCase):
+    def test_interrupt_requires_identity_and_never_replays_on_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(adapter_mod.Project, "open") as opened, \
+             mock.patch.object(adapter_mod, "execution_dispatch", side_effect=lambda args, action: action()), \
+             mock.patch.object(adapter_mod, "interrupt_operation", return_value={"task_id": "t1"}), \
+             mock.patch.object(adapter_mod, "bridge_client_for_instance") as client, \
+             mock.patch.object(adapter_mod, "record_interrupt", return_value={}) as record:
+            args = argparse.Namespace(project=tmp, run_id="r1")
+            root = Path(tmp)
+            (root / "metadata").mkdir()
+            project = opened.return_value
+            project.run_root.return_value = root
+            project.get_run.return_value = {
+                "run_id": "r1", "instance_id": "pfc3d_9001", "task_status": "RUNNING",
+                "mcp_task_id": "t1", "task_description": "owned", "mcp_connection_id": "conn",
+                "instance_identity_fingerprint": "fingerprint",
+            }
+            bridge = client.return_value
+            status = {"task_status": "running", "description": "other"}
+            bridge.check_task_status.return_value = {"data": status}
+            with self.assertRaisesRegex(HeadlessError, "IDENTITY_MISMATCH"):
+                adapter_mod.interrupt(args)
+            bridge.interrupt_task.assert_not_called()
+            status["description"] = "owned"
+            bridge.interrupt_task.side_effect = TimeoutError()
+            with self.assertRaises(TimeoutError):
+                adapter_mod.interrupt(args)
+            bridge.interrupt_task.assert_called_once_with("t1")
+            record.assert_not_called()
+            bridge.interrupt_task.side_effect = None
+            bridge.interrupt_task.return_value = {"ok": True, "data": {"interrupt_requested": True}}
+            self.assertEqual(adapter_mod.interrupt(args)["status"], "PASS")
+            record.assert_called_once()
+            evidence = json.loads((root / "metadata/gateway_interrupt.json").read_text(encoding="utf8"))
+            self.assertEqual(evidence["task_id"], "t1")
+
+
 class RuntimeProbeClassificationTests(unittest.TestCase):
     def test_parse_probe_snapshot_and_classify_levels(self) -> None:
         payload = {"cycle": 1200, "max_unbalanced_force": 2.0e6, "mechanical_time": 0.01, "timestep": 1e-5}
