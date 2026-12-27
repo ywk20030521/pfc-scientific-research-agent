@@ -667,6 +667,13 @@ def load_legacy_case(case_dir: Path, *, fast_reader: bool = False, columnar: boo
         "source_format": source["format"],
         "input_files": file_records,
         "capture_config": result.get("config", {}),
+        "build_loading": (
+            result.get("config", {}).get("build_loading")
+            if isinstance(result.get("config"), dict)
+            else None
+        ),
+        "build_adjustment": result.get("build_adjustment"),
+        "solve_segmentation": result.get("solve_segmentation"),
         "engine_record": result.get("engine", {}),
         "physics_gate": result.get("physics_gate"),
         "bond_event_channel": result.get("bond_event_channel"),

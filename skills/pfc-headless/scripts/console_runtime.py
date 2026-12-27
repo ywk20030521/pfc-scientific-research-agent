@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from pfc_headless.common import append_audit
+from pfc_headless.common import append_audit, file_record
 from pfc_headless.controlled_execution import policy_execution_scope, require_any_token
 from pfc_headless.environment import classify_console_executable, find_console_engine
 
@@ -30,6 +30,10 @@ TERMINAL_STATES = {"completed", "failed", "error", "cancelled", "interrupted"}
 
 class ConsoleRuntimeError(RuntimeError):
     pass
+
+
+class ConsoleProcessMissing(ConsoleRuntimeError):
+    """The registered process no longer exists."""
 
 
 def utc_now() -> str:
@@ -239,7 +243,10 @@ class ConsoleRuntime:
             "import itasca_mcp_bridge\n"
             "port = int(os.environ['ITASCA_MCP_BRIDGE_PORT'])\n"
             "itasca_mcp_bridge.start(host='127.0.0.1', port=port, "
-            "mode='console', auto_upgrade=False)\n"
+            "mode='console', auto_upgrade=True)\n"
+            "if os.environ.get('PFC_HL_EXIT_REQUEST') == str(os.getpid()):\n"
+            "    import itasca\n"
+            "    itasca.command('program quit')\n"
         )
 
     def state(self) -> dict[str, Any] | None:
@@ -264,6 +271,10 @@ class ConsoleRuntime:
         with policy_execution_scope("runtime.preflight"):
             probe = self.client.execute_code(
                 "import json, os, sys, itasca\n"
+                "try:\n"
+                "    itasca.command('program list version')\n"
+                "except (ValueError, RuntimeError):\n"
+                "    pass\n"
                 "print('PFC_HEADLESS_PROBE=' + json.dumps({"
                 "'executable': sys.executable, 'pid': os.getpid(), "
                 "'cwd': os.getcwd(), 'dimension': int(itasca.dim()), "
@@ -282,6 +293,10 @@ class ConsoleRuntime:
             raise ConsoleRuntimeError(
                 f"Bridge PFC probe is malformed; output: {output[:500]}"
             ) from exc
+        version = re.search(r"(?im)^\s*PFC[23]D Version (\d+\.\d+) Release (\d+)", output)
+        if version:
+            details["engine_version"] = ".".join(version.groups())
+            details["version_source"] = "program list version"
         executable = Path(str(details.get("executable", ""))).resolve()
         if executable != self.engine.resolve():
             raise ConsoleRuntimeError(
@@ -315,7 +330,9 @@ class ConsoleRuntime:
                     "command_line": list(process.cmdline()),
                     "create_time": float(process.create_time()),
                 }
-        except (psutil.NoSuchProcess, psutil.AccessDenied, OSError) as exc:
+        except psutil.NoSuchProcess as exc:
+            raise ConsoleProcessMissing(f"Process {pid} no longer exists") from exc
+        except (psutil.AccessDenied, OSError) as exc:
             raise ConsoleRuntimeError(f"Cannot verify process {pid}: {exc}") from exc
 
     def process_identity(self, state: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -323,6 +340,10 @@ class ConsoleRuntime:
         if not state or not state.get("pid"):
             raise ConsoleRuntimeError("No registered PID to verify")
         details = self._process_details(int(state["pid"]))
+        if state.get("process_create_time") is not None and (
+            details["create_time"] != state["process_create_time"]
+        ):
+            raise ConsoleRuntimeError(f"PID {details['pid']} creation time mismatch")
         expected_engine = Path(str(state.get("engine") or self.engine)).resolve()
         if Path(details["executable"]) != expected_engine:
             raise ConsoleRuntimeError(
@@ -353,7 +374,7 @@ class ConsoleRuntime:
             "command_line": process["command_line"],
             "process_create_time": process["create_time"],
             "executable_sha256": self.engine_info["file"]["sha256"],
-            "engine_version": self.engine_info.get("engine_version"),
+            "engine_version": preflight["probe"].get("engine_version", self.engine_info.get("engine_version")),
             "attached_utc": utc_now(),
             "health": preflight["health"],
             "probe_output": preflight["probe_output"],
@@ -420,6 +441,7 @@ class ConsoleRuntime:
                 probe = self.preflight()
                 state = {
                     "status": "READY_TO_VERIFY",
+                    "console_pump_exit": True,
                     "instance_id": self.instance_id,
                     "engine": str(self.engine),
                     "dimension": self.dimension,
@@ -434,7 +456,7 @@ class ConsoleRuntime:
                         int(process.pid)
                     )["create_time"],
                     "executable_sha256": self.engine_info["file"]["sha256"],
-                    "engine_version": self.engine_info.get("engine_version"),
+                    "engine_version": probe["probe"].get("engine_version", self.engine_info.get("engine_version")),
                     "health": health,
                     "probe_output": probe["probe_output"],
                     "probe": probe["probe"],
@@ -504,6 +526,26 @@ class ConsoleRuntime:
                 )
         return results
 
+    def _save_model(self, name: str) -> dict[str, Any]:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
+            raise ConsoleRuntimeError(f"Unsafe model save name: {name!r}")
+        target = self.workdir / (name if name.lower().endswith(".sav") else name + ".sav")
+        if target.exists() or target.is_symlink():
+            raise ConsoleRuntimeError(f"Refusing to overwrite model: {target}")
+        command = "model save '{}'".format(target.as_posix().replace("'", "''"))
+        response = self.client.execute_code(
+            f"import itasca\nitasca.command({command!r})\nprint('MODEL_SAVE_OK')\n",
+            timeout_seconds=60,
+        )
+        output = str((response.get("data") or {}).get("output") or "")
+        if "MODEL_SAVE_OK" not in output.splitlines() or not target.is_file() or target.is_symlink():
+            raise ConsoleRuntimeError(f"Model save not verified at {target}: {output[:500]}")
+        record = file_record(target)
+        if not record["size_bytes"]:
+            raise ConsoleRuntimeError(f"Empty saved model: {target}")
+        return {"saved_model": record["path"], "saved_model_bytes": record["size_bytes"],
+                "saved_model_sha256": record["sha256"]}
+
     def stop(
         self,
         *,
@@ -517,7 +559,17 @@ class ConsoleRuntime:
         if not state or not state.get("pid"):
             return {"status": "NOT_RUNNING", "reason": "No registered instance PID"}
         pid = int(state["pid"])
-        identity = self.process_identity(state)
+        try:
+            identity = self.process_identity(state)
+        except ConsoleProcessMissing:
+            if _port_has_listener(self.port):
+                raise ConsoleRuntimeError(f"Missing PID {pid} but port {self.port} is still in use")
+            return self._record_stop(state, {
+                "status": "STOPPED", "pid": pid, "method": "already_exited",
+                "graceful_requested": False,
+                "native_graceful_exit_claimed": False, "interrupted_tasks": [],
+                "port_released": True,
+            }, {"saved_model": None})
         state["status"] = "STOPPING"
         _atomic_json(self.state_path, state)
         append_audit(
@@ -526,6 +578,7 @@ class ConsoleRuntime:
             instance_id=state.get("instance_id"),
             pid=pid,
         )
+        stop_started = time.monotonic()
         interrupted = []
         try:
             interrupted = self._interrupt_active_tasks()
@@ -542,22 +595,12 @@ class ConsoleRuntime:
                 f"Refusing to stop PID {pid}: active task check failed: {exc}"
             ) from exc
 
-        saved_model = None
+        save_started = time.monotonic()
+        receipt = {"saved_model": None}
         safe_name = save_name or f"pfc_headless_stop_{self.instance_id}"
-        if not re.fullmatch(r"[A-Za-z0-9_.-]+", safe_name):
-            raise ConsoleRuntimeError(f"Unsafe model save name: {safe_name!r}")
         if save_model:
             try:
-                response = self.client.execute_code(
-                    "import itasca\n"
-                    f"itasca.command(\"model save '{safe_name}'\")\n"
-                    "print('MODEL_SAVE_OK')\n",
-                    timeout_seconds=60,
-                )
-                output = str((response.get("data") or {}).get("output") or "")
-                if "MODEL_SAVE_OK" not in output:
-                    raise ConsoleRuntimeError(f"Model save did not confirm: {output[:500]}")
-                saved_model = str(self.workdir / f"{safe_name}.sav")
+                receipt = self._save_model(safe_name)
             except Exception as exc:
                 if not allow_unsaved:
                     state["status"] = "READY_TO_VERIFY"
@@ -574,11 +617,24 @@ class ConsoleRuntime:
 
         # Verify again immediately before requesting engine termination.
         identity = self.process_identity(state)
+        exit_started = time.monotonic()
+        receipt["save_seconds"] = exit_started - save_started
         termination_method = "PFC program stop via Bridge execute_code"
+        stop_code = "import itasca\nitasca.command('program stop')\n"
+        if state.get("console_pump_exit"):
+            # Console start() blocks in a Python pump until KeyboardInterrupt.
+            # Let the current reply finish first so bridge teardown runs idle.
+            stop_code = (
+                "import os, signal, threading, _thread\n"
+                "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
+                "os.environ['PFC_HL_EXIT_REQUEST'] = str(os.getpid())\n"
+                "threading.Timer(0.3, _thread.interrupt_main).start()\n"
+            )
+            termination_method = "Console pump exit and program quit"
         graceful_requested = False
         try:
             self.client.execute_code(
-                "import itasca\nitasca.command('program stop')\n",
+                stop_code,
                 timeout_seconds=10,
             )
             graceful_requested = True
@@ -589,13 +645,13 @@ class ConsoleRuntime:
         while time.monotonic() < deadline:
             try:
                 self._process_details(pid)
-            except ConsoleRuntimeError:
+            except ConsoleProcessMissing:
                 break
             time.sleep(0.25)
         try:
             self._process_details(pid)
             process_alive = True
-        except ConsoleRuntimeError:
+        except ConsoleProcessMissing:
             process_alive = False
         if process_alive:
             if not force_if_needed:
@@ -604,7 +660,7 @@ class ConsoleRuntime:
                     "pid": pid,
                     "graceful_requested": graceful_requested,
                     "method": termination_method,
-                    "saved_model": saved_model,
+                    **receipt,
                 }
                 _atomic_json(self.state_path, {**state, "status": "READY_TO_VERIFY"})
                 return result
@@ -618,20 +674,26 @@ class ConsoleRuntime:
                 raise ConsoleRuntimeError(
                     f"Verified PID {pid} did not terminate: {exc}"
                 ) from exc
-            termination_method = "verified PID process termination after program stop"
+            termination_method = "verified PID process termination after " + termination_method
 
         result = {
             "status": "STOPPED",
             "pid": pid,
             "identity": identity,
             "interrupted_tasks": interrupted,
-            "saved_model": saved_model,
             "graceful_requested": graceful_requested,
             "method": termination_method,
-            "native_graceful_exit_claimed": graceful_requested and not process_alive
-            and termination_method.startswith("PFC program stop"),
+            "native_graceful_exit_claimed": graceful_requested and not process_alive,
+            "exit_seconds": time.monotonic() - exit_started,
+            "stop_seconds": time.monotonic() - stop_started,
         }
         result["port_released"] = not _port_has_listener(self.port)
+        return self._record_stop(state, result, receipt)
+
+    def _record_stop(
+        self, state: dict[str, Any], result: dict[str, Any], receipt: dict[str, Any]
+    ) -> dict[str, Any]:
+        result.update(receipt)
         state["status"] = "STOPPED"
         state["stopped_utc"] = utc_now()
         state["port_released"] = result["port_released"]
@@ -641,9 +703,9 @@ class ConsoleRuntime:
             self.audit_path,
             "STOP_COMPLETED",
             instance_id=state.get("instance_id"),
-            pid=pid,
-            method=termination_method,
-            saved_model=saved_model,
+            pid=result["pid"],
+            method=result["method"],
+            **receipt,
             port_released=result["port_released"],
         )
         return result

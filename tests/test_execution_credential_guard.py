@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "skills" / "pfc-headless" / "scripts"))
 
-from pfc_plugin.runtime import WorkflowStore  # noqa: E402
+from pfc_plugin.execution_guard import workflow_snapshot_reasons  # noqa: E402
+from pfc_plugin.runtime import WorkflowStore, canonical_hash, file_sha256  # noqa: E402
 from pfc_plugin.workflow_integrity import sign_record  # noqa: E402
 from pfc_headless.execution_authorization import (  # noqa: E402
     verify_execution_authorization,
@@ -370,6 +371,45 @@ class ExecutionCredentialGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "EXECUTION_WORKFLOW_STAGE_INVALID"):
             self._issue()
         self.assertFalse(self.output.exists())
+
+    def test_instance_stop_snapshot_allows_post_delivery_state(self) -> None:
+        self._reach_simulation_ready()
+        record = self.store.load()
+        record["state"] = "EVIDENCE_REVIEW"
+        record["record_version"] = int(record.get("record_version") or 0) + 1
+        record.pop("integrity", None)
+        record = sign_record(record)
+        path = self.state_dir / "post_delivery_workflow.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        receipts = record.get("transition_receipts") or {}
+        receipt_id, receipt = next(
+            (key, value)
+            for key, value in receipts.items()
+            if value.get("from_state") == "CALIBRATION_READY"
+            and value.get("to_state") == "SIMULATION_READY"
+        )
+        credential = {
+            "workflow": {
+                "state": "EVIDENCE_REVIEW",
+                "record_path": str(path),
+                "record_version": record["record_version"],
+                "record_sha256": file_sha256(path),
+                "transition_receipt_id": receipt_id,
+                "transition_receipt_sha256": canonical_hash(receipt),
+            }
+        }
+        reasons, _ = workflow_snapshot_reasons(
+            credential,
+            expected_project_id="p1",
+            operation="instance.stop",
+        )
+        self.assertEqual(reasons, [])
+        other_reasons, _ = workflow_snapshot_reasons(
+            credential,
+            expected_project_id="p1",
+            operation="run.prepare",
+        )
+        self.assertIn("EXECUTION_WORKFLOW_STAGE_MISMATCH", other_reasons)
 
     def test_mutated_ledger_breaks_credential_issue(self) -> None:
         self._reach_simulation_ready()

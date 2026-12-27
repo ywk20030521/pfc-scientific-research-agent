@@ -61,10 +61,11 @@
   "dependencies": {
     "itasca-mcp": {
       "minimum": "0.8.1",
-      "maximum_exclusive": "0.12.0",
       "tested_versions": [
         "0.8.1",
-        "0.11.8"
+        "0.11.8",
+        "0.11.10",
+        "0.12.0"
       ]
     },
     "itasca-mcp-bridge": {

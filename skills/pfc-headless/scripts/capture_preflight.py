@@ -117,21 +117,27 @@ def _facet_geometry_error(
     fpos: list[float],
     normal: list[float],
 ) -> str | None:
-    a, b, c = positions
+    a, b = positions[:2]
     edge1 = [b[i] - a[i] for i in range(3)]
-    edge2 = [c[i] - a[i] for i in range(3)]
-    cross = [
-        edge1[1] * edge2[2] - edge1[2] * edge2[1],
-        edge1[2] * edge2[0] - edge1[0] * edge2[2],
-        edge1[0] * edge2[1] - edge1[1] * edge2[0],
-    ]
+    if len(positions) == 2:
+        # PFC2D facets are line segments. The third coordinate is padding.
+        if any(point[2] != 0 for point in (a, b, fpos, normal)):
+            return "STATIC_WALL_FACET_NONPLANAR:%s:%s" % (wall_id, facet_id)
+        cross = [-edge1[1], edge1[0], 0.0]
+        edge_scale = math.hypot(*edge1)
+        tolerance = 0.0
+    else:
+        edge2 = [positions[2][i] - a[i] for i in range(3)]
+        cross = [
+            edge1[1] * edge2[2] - edge1[2] * edge2[1],
+            edge1[2] * edge2[0] - edge1[0] * edge2[2],
+            edge1[0] * edge2[1] - edge1[1] * edge2[0],
+        ]
+        edge_scale = max(math.hypot(*edge1), math.hypot(*edge2))
+        tolerance = edge_scale * edge_scale * 1.0e-12
     cross_length = math.sqrt(sum(value * value for value in cross))
     normal_length = math.sqrt(sum(value * value for value in normal))
-    edge_scale = max(
-        math.sqrt(sum(value * value for value in edge))
-        for edge in (edge1, edge2)
-    )
-    if edge_scale == 0 or cross_length <= edge_scale * edge_scale * 1.0e-12:
+    if cross_length <= tolerance:
         return "STATIC_WALL_FACET_DEGENERATE:%s:%s" % (wall_id, facet_id)
     if normal_length == 0:
         return "STATIC_WALL_FACET_NORMAL_INVALID:%s:%s" % (wall_id, facet_id)
@@ -261,15 +267,16 @@ def validate_static_topology(static: dict[str, Any]) -> dict[str, Any]:
                 continue
             facet_id = facet.get("id", facet_index + 1)
             vertex_ids = facet.get("vertex_ids")
+            expected_vertices = 2 if dimension == 2 else 3
             if (
                 not isinstance(vertex_ids, list)
-                or len(vertex_ids) != 3
+                or len(vertex_ids) != expected_vertices
                 or any(
                     isinstance(vertex_id, bool)
                     or not isinstance(vertex_id, int)
                     for vertex_id in vertex_ids
                 )
-                or len(set(vertex_ids)) != 3
+                or len(set(vertex_ids)) != expected_vertices
             ):
                 errors.append(
                     "STATIC_WALL_FACET_VERTICES_INVALID:%s:%s"

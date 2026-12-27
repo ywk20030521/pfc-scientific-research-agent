@@ -101,6 +101,9 @@ class ModelBuildCompilerTests(unittest.TestCase):
             any(command.startswith("wall generate name 'top' polygon") for command in commands)
         )
         self.assertEqual(compiled["config_patch"]["solve"], "model solve time 100")
+        for wall, z in (("bottom", "-0.002"), ("top", "0.102")):
+            line = next(c for c in commands if c.startswith(f"wall generate name '{wall}'"))
+            self.assertEqual(line.count(f",{z})"), 4)
         self.assertEqual(compiled["config_patch"]["solve_segment_cycles"], 5000)
         self.assertEqual(compiled["config_patch"]["capture_engine"], "python")
         self.assertEqual(compiled["manifest"]["status"], "COMPILED")

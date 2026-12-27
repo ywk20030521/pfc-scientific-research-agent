@@ -12,12 +12,14 @@ Own the workflow from verified PFC Console discovery to an immutable,
 scientifically consumable experiment package. This Skill is the management
 layer; `itasca-mcp` and `itasca-mcp-bridge` remain the execution layer, while
 `pfc-scientific-visualization` owns analysis, charts, Viewer and publication.
-The upstream MCP command defaults to `uvx itasca-mcp@0.11.8`; operators may
-override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command line). An explicit
-`MCPStdioTransport(command=...)` still takes precedence. Formal Runs append
-`--bridge-port` from the registered instance, so a second instance on another
-port is routed without a global `ITASCA_MCP_BRIDGE_URL`. The first formal call
-also validates `tools/list` against the frozen contract and fails closed on an
+The upstream MCP command defaults to unpinned `uvx itasca-mcp` (latest release);
+operators may pin or override it with `PFC_ITASCA_MCP_COMMAND` (shell-like command
+line). An explicit `MCPStdioTransport(command=...)` still takes precedence. Formal
+Runs append `--bridge-port` from the registered instance, so a second instance on
+another port is routed without a global `ITASCA_MCP_BRIDGE_URL`. The first formal
+call validates `tools/list` by exact fingerprint when pinned to a known frozen
+version, or by execution-tool/documentation capability contract when unpinned,
+and fails closed on an
 untested upstream version.
 
 ## Non-negotiable rules
@@ -288,7 +290,8 @@ user's GUI.
 - [references/pfc3d9_command_pitfalls.md](references/pfc3d9_command_pitfalls.md) — live-verified PFC3D 9.0 command/API spellings (pb_fa vs pb_fric, ball radius attribute/Python setter, contact introspection, compact-and-cure specimen forming, large-strain/wall/ballarray differences). Read before authoring any PFC3D model command.
 
 For specimen generation, do not hand-author PFC commands. Supply a
-`ModelBuildSpec` to `hl_prepare_run` (`build_spec`) or inspect the compiled
+`ModelBuildSpec` to `hl_prepare_run` (`build_spec`, or `build_spec_file` with a
+plan JSON file inside the approved project) or inspect the compiled
 commands first with `hl_compile_model`. The compiler owns the verified
 compact-and-cure sequence (cubic packing, cylinder trim, matched platens,
 bonded contact network, segmented loading) and records the spec hash, recipe

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import hashlib
 import json
 import os
 import signal
@@ -34,6 +35,7 @@ from pfc_headless.instance import load_instance  # noqa: E402
 from pfc_headless.policy_authorization import policy_dispatch  # noqa: E402
 from pfc_headless.project import Project  # noqa: E402
 from pfc_headless.runtime.itasca_mcp_execution import (  # noqa: E402
+    ItascaMCPClient,
     MCPStdioTransport,
     UpstreamToolError,
     unwrap_upstream_reply,
@@ -356,6 +358,31 @@ def cmd_connect(args: argparse.Namespace) -> dict[str, Any]:
     ))
 
 
+def cmd_positions(args: argparse.Namespace) -> dict[str, Any]:
+    """Read one diagnostic snapshot without printing large arrays to MCP."""
+    project = Path(args.project).resolve()
+    output = Path(args.output).resolve()
+    output.relative_to(project)
+    operation = _operation_args(domain="bridge", command="execute_code",
+                                project=project, instance_id=args.instance_id)
+
+    def execute() -> dict[str, Any]:
+        if not _verify(project, args.instance_id, Path(args.evidence)):
+            raise RuntimeError("Refresh instance evidence with bridge_session.py connect")
+        client = ItascaMCPClient(_connect_transport(project, args.instance_id))
+        try:
+            data = client.read_ball_positions().encode("utf-8")
+        finally:
+            client.close()
+        count = len(json.loads(data))
+        with output.open("xb") as stream:
+            stream.write(data)
+        return {"status": "PASS", "path": str(output), "balls": count,
+                "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+    return _label_setup_result(policy_dispatch(operation, execute))
+
+
 def cmd_status(args: argparse.Namespace) -> dict[str, Any]:
     project = Path(args.project).resolve()
     run = _run_id_from_project(project, args.run_id)
@@ -455,11 +482,14 @@ def cmd_watch(args: argparse.Namespace) -> dict[str, Any]:
                     request_id += 1
                     last = _task_status(reply)
                     status = str(last["task_status"])
+                    # Keep terminal=false until the final update below writes the
+                    # terminal state together with terminal=true, so readers never
+                    # observe terminal=true with state still RUNNING.
                     _update_status(
                         status_path,
                         task_status=status,
                         reconnects=reconnects,
-                        terminal=status.lower() in terminal_states,
+                        terminal=False,
                     )
                     print(
                         json.dumps(
@@ -684,6 +714,12 @@ def build_parser() -> argparse.ArgumentParser:
     connect.add_argument("--output", required=True)
     connect.add_argument("--task-id")
 
+    positions = sub.add_parser("positions", help="Export a verified ball coordinate snapshot")
+    positions.add_argument("--project", required=True)
+    positions.add_argument("--instance-id", default="pfc3d_9001")
+    positions.add_argument("--evidence", required=True)
+    positions.add_argument("--output", required=True)
+
     status = sub.add_parser("status")
     status.add_argument("--project", required=True)
     status.add_argument("--run-id", required=True)
@@ -727,6 +763,7 @@ def main() -> int:
     args = build_parser().parse_args()
     handlers = {
         "connect": cmd_connect,
+        "positions": cmd_positions,
         "status": cmd_status,
         "watch": cmd_watch,
         "watch-start": cmd_watch_start,

@@ -23,8 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import _host  # noqa: E402  host-agnostic path discovery
 import scope_gate  # noqa: E402  shared PFC task-scope gate
 import bridge_probe  # noqa: E402  pure-stdlib bridge connection probe
-import readiness  # noqa: E402  modelling-readiness checklist ("ask slow, model fast")
-from pfc_plugin import stage_policy  # noqa: E402
+from pfc_plugin import readiness, stage_policy  # noqa: E402
 from pfc_plugin.runtime import OperationReceiptStore  # noqa: E402
 from pfc_plugin.workflow_integrity import (  # noqa: E402
     WorkflowIntegrityError,
