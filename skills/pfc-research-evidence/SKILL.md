@@ -59,21 +59,21 @@ when changing architecture or resolving a conflict.
 
 | Current task | Read |
 |---|---|
-| Research lifecycle, module duties or status families | [01_RE总体架构与科研验证工作流强制规范.md](references/specs/01_RE总体架构与科研验证工作流强制规范.md) |
-| Shared objects, IDs, hashes, envelopes or G1–G6 gaps | [02_RE共享科研对象与数据契约强制规范.md](references/specs/02_RE共享科研对象与数据契约强制规范.md) |
-| Hypotheses, criteria or evidence requirements | [03_RE研究假设与证据需求强制规范.md](references/specs/03_RE研究假设与证据需求强制规范.md) |
-| Model, Run or Dataset trust review | [04_RE模型运行与数据可信度验证强制规范.md](references/specs/04_RE模型运行与数据可信度验证强制规范.md) |
-| CalibrationRecord or independent-validation review | [05_RE标定结果与独立验证证据审查强制规范.md](references/specs/05_RE标定结果与独立验证证据审查强制规范.md) |
-| Research-level uncertainty or robustness | [06_RE不确定性与研究稳健性评价强制规范.md](references/specs/06_RE不确定性与研究稳健性评价强制规范.md) |
-| Evidence/Finding synthesis or conclusion ruling | [07_RE证据账本与科研结论裁定强制规范.md](references/specs/07_RE证据账本与科研结论裁定强制规范.md) |
-| Evidence gaps or next-round recommendation | [08_RE科研反馈与下一轮研究建议强制规范.md](references/specs/08_RE科研反馈与下一轮研究建议强制规范.md) |
-| Acceptance, release or audit governance | [09_RE质量验收与发布治理强制规范.md](references/specs/09_RE质量验收与发布治理强制规范.md) |
-| Responsibility boundary or full hierarchy | [RE_BOUNDARIES.md](references/specs/RE_BOUNDARIES.md) or [00_PFC-RE强制技术规范总索引.md](references/specs/00_PFC-RE强制技术规范总索引.md) |
+| Research lifecycle, module duties or status families | [01_RE-architecture-validation-workflow.md](references/specs/01_RE-architecture-validation-workflow.md) |
+| Shared objects, IDs, hashes, envelopes or G1–G6 gaps | [02_RE-shared-objects-data-contract.md](references/specs/02_RE-shared-objects-data-contract.md) |
+| Hypotheses, criteria or evidence requirements | [03_RE-hypotheses-evidence-requirements.md](references/specs/03_RE-hypotheses-evidence-requirements.md) |
+| Model, Run or Dataset trust review | [04_RE-model-run-data-trust.md](references/specs/04_RE-model-run-data-trust.md) |
+| CalibrationRecord or independent-validation review | [05_RE-calibration-validation-evidence-review.md](references/specs/05_RE-calibration-validation-evidence-review.md) |
+| Research-level uncertainty or robustness | [06_RE-uncertainty-robustness.md](references/specs/06_RE-uncertainty-robustness.md) |
+| Evidence/Finding synthesis or conclusion ruling | [07_RE-evidence-ledger-conclusion.md](references/specs/07_RE-evidence-ledger-conclusion.md) |
+| Evidence gaps or next-round recommendation | [08_RE-feedback-next-study.md](references/specs/08_RE-feedback-next-study.md) |
+| Acceptance, release or audit governance | [09_RE-quality-acceptance-release-governance.md](references/specs/09_RE-quality-acceptance-release-governance.md) |
+| Responsibility boundary or full hierarchy | [RE_BOUNDARIES.md](references/specs/RE_BOUNDARIES.md) or [00_PFC-RE-spec-index.md](references/specs/00_PFC-RE-spec-index.md) |
 
 1. 五大 Skill 职责边界与共享数据契约总规范（上位约束 V2.0）；
-2. `00_PFC-RE强制技术规范总索引.md`；
+2. `00_PFC-RE-spec-index.md`；
 3. `RE_BOUNDARIES.md`（职责边界裁定）；
-4. `01_RE总体架构与科研验证工作流强制规范.md`；
+4. `01_RE-architecture-validation-workflow.md`；
 5. `02`–`09` 专项强制规范；
 6. Skill 内部实现文档、PR 设计与开发计划；
 7. 代码当前行为。
@@ -83,7 +83,7 @@ For a large spec, grep for the relevant section instead of loading it whole. `re
 ## Working procedure
 
 1. Read the direct specialist route for the current task; use
-   `references/specs/00_PFC-RE强制技术规范总索引.md` only for architecture
+   `references/specs/00_PFC-RE-spec-index.md` only for architecture
    changes or conflict resolution. Obey the 12 强制原则: 唯一大脑/职能不互调、RE 唯一账本、引用不复制数据、判据来源明确、禁止伪 PASS、测试不等于真实环境、拟合不等于机制、标定不等于独立验证、证据不足保留 UNKNOWN、历史不可静默覆盖。
 2. Classify each action with `RE_BOUNDARIES.md`. If it is PFC execution (HL), calibration computation (CV), statistics/rendering (SV) or user interaction/orchestration (IT), return it to IT — do not implement it here.
 3. Use `scripts/pfc_re/` for deterministic contract operations. Add `scripts/` to `sys.path`; register objects with stable IDs and explicit source references via `ResearchLedger.add(..., dedupe_key=...)`.

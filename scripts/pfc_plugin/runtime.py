@@ -12,7 +12,9 @@ import hashlib
 import json
 import os
 import re
+import time
 import uuid
+from collections.abc import Iterable
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import wraps
@@ -53,6 +55,14 @@ TRUSTED_ASSERTIONS = {
     "evidence_integrity": "evidence",
     "claim_scope": "evidence",
 }
+
+TECHNICAL_STATES = (
+    "SIMULATION_READY",
+    "DATA_READY",
+    "ANALYSIS_READY",
+    "EVIDENCE_REVIEW",
+    "REPORT_READY",
+)
 
 TERMINAL_OR_EXCEPTION_STATES = {
     "BLOCKED",
@@ -101,6 +111,24 @@ def file_sha256(path: Path) -> str:
     return "sha256:" + digest.hexdigest()
 
 
+def receipt_input_objects(
+    objects: dict[str, Any],
+    required: Iterable[str],
+) -> list[dict[str, Any]]:
+    """Capture the same ordered object references for both receipt types."""
+    return [
+        {
+            "type": name,
+            **{
+                key: objects[name].get(key)
+                for key in ("object_ref", "version", "content_hash")
+            },
+        }
+        for name in required
+        if name in objects
+    ]
+
+
 def _safe_record_name(value: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", value.strip())
     if not cleaned:
@@ -108,21 +136,68 @@ def _safe_record_name(value: str) -> str:
     return cleaned[:160]
 
 
-def _atomic_write_json(path: Path, value: dict[str, Any]) -> None:
+def atomic_write_json(path: Path, value: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(
-        json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-    os.replace(temporary, path)
+    temporary = path.with_name(f".{uuid.uuid4().hex}.tmp")
+    try:
+        temporary.write_text(
+            json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
-def _locked_record_write(method: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+# Backward-compatible private alias for callers that imported the old name.
+_atomic_write_json = atomic_write_json
+
+
+@contextmanager
+def _record_lock(path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Windows: concurrent open() of a newly created lock file can transiently
+    # raise PermissionError before msvcrt.locking; bounded retry (lock file is
+    # never unlinked, so file identity cannot be swapped underneath the lock).
+    open_deadline = time.monotonic() + 5.0
+    while True:
+        try:
+            handle = path.open("a+b")
+            break
+        except PermissionError:
+            if time.monotonic() >= open_deadline:
+                raise
+            time.sleep(0.01)
+    with handle:
+        handle.seek(0, os.SEEK_END)
+        if handle.tell() == 0:
+            handle.write(b"0")
+            handle.flush()
+        handle.seek(0)
+        if os.name == "nt":
+            import msvcrt
+
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def locked_write(method: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
     @wraps(method)
-    def wrapper(self: "WorkflowStore", *args: Any, **kwargs: Any) -> dict[str, Any]:
-        with self._record_lock():
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        with _record_lock(self.lock_path):
             return method(self, *args, **kwargs)
 
     return wrapper
@@ -280,33 +355,6 @@ class WorkflowStore:
                     return candidate
         return None
 
-    @contextmanager
-    def _record_lock(self):
-        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.lock_path.open("a+b") as handle:
-            handle.seek(0, os.SEEK_END)
-            if handle.tell() == 0:
-                handle.write(b"0")
-                handle.flush()
-            handle.seek(0)
-            if os.name == "nt":
-                import msvcrt
-
-                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-                try:
-                    yield
-                finally:
-                    handle.seek(0)
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-                try:
-                    yield
-                finally:
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-
     @staticmethod
     def _normalize_hash(value: str) -> str:
         text = str(value).strip().lower()
@@ -324,7 +372,7 @@ class WorkflowStore:
     def exists(self) -> bool:
         return self.record_path.is_file()
 
-    @_locked_record_write
+    @locked_write
     def create(self) -> dict[str, Any]:
         if self.exists():
             return self._adopt_experiment_id()
@@ -424,7 +472,7 @@ class WorkflowStore:
     def record_sha256(self) -> str:
         return file_sha256(self.record_path)
 
-    @_locked_record_write
+    @locked_write
     def migrate_record(self) -> dict[str, Any]:
         record = self.load()
         needs_version = not isinstance(record.get("record_version"), int)
@@ -491,7 +539,7 @@ class WorkflowStore:
                     return Path(value).expanduser().resolve(), "bound_run_config"
         return None, "unresolved"
 
-    @_locked_record_write
+    @locked_write
     def bind_object(
         self,
         *,
@@ -502,9 +550,31 @@ class WorkflowStore:
         status: str | None = None,
         project_path: str | None = None,
     ) -> dict[str, Any]:
+        record = self.load()
+        if self._apply_object(
+            record, object_type=object_type, object_ref=object_ref, version=version,
+            content_hash=content_hash, status=status, project_path=project_path,
+        ):
+            self._write_record(record)
+            self._append_audit(
+                "BIND_OBJECT", record["state"], record["state"],
+                object_type=object_type, object_ref=str(object_ref),
+            )
+        return self.status()
+
+    def _apply_object(
+        self,
+        record: dict[str, Any],
+        *,
+        object_type: str,
+        object_ref: str,
+        version: str | int | None = None,
+        content_hash: str | None = None,
+        status: str | None = None,
+        project_path: str | None = None,
+    ) -> bool:
         if not object_type or not object_ref:
             raise ValueError("object_type and object_ref are required")
-        record = self.load()
         entry = {
             "object_type": object_type,
             "object_ref": str(object_ref),
@@ -586,7 +656,7 @@ class WorkflowStore:
         if unchanged:
             # Repeated binds (notably decision_ledger after every decision)
             # must not inflate the signed history.
-            return self.status()
+            return False
         changed = previous is not None and (
             not same_ref
             or previous.get("version") != entry.get("version")
@@ -599,9 +669,34 @@ class WorkflowStore:
         entry["actual_hash"] = actual_hash
         bindings = record.setdefault("assertion_bindings", {})
         if changed:
+            analysis_claims = {"source_integrity", "evidence_integrity", "claim_scope"}
+            data_claims = {"data_verification", *analysis_claims}
+            upstream_inputs = {"model", "parameter_set", "run_config"}
+            if object_type in upstream_inputs:
+                # A changed model input invalidates every downstream result;
+                # old data can never be presented as the new input's result.
+                downstream = set(data_claims)
+                downstream_objects = {
+                    "simulation_run", "dataset", "artifact_manifest",
+                    "analysis_result", "calibration_record", "evidence",
+                    "report_scope",
+                }
+                for name in downstream_objects:
+                    obj = record["objects"].get(name)
+                    if isinstance(obj, dict):
+                        obj["stale"] = True
+            else:
+                downstream = {
+                    "simulation_run": data_claims,
+                    "artifact_manifest": data_claims,
+                    "dataset": analysis_claims,
+                    "analysis_result": analysis_claims,
+                    "calibration_record": {"evidence_integrity", "claim_scope"},
+                    "report_scope": {"claim_scope"},
+                }.get(object_type, set())
             stale = [
                 name for name, binding in bindings.items()
-                if binding.get("object_type") == object_type
+                if binding.get("object_type") == object_type or name in downstream
             ]
             for name in stale:
                 record["assertions"].pop(name, None)
@@ -639,17 +734,9 @@ class WorkflowStore:
                 "at": record["updated_at"],
             }
         )
-        self._write_record(record)
-        self._append_audit(
-            "BIND_OBJECT",
-            record["state"],
-            record["state"],
-            object_type=object_type,
-            object_ref=str(object_ref),
-        )
-        return self.status()
+        return True
 
-    @_locked_record_write
+    @locked_write
     def set_assertion(self, name: str, value: str) -> dict[str, Any]:
         """Write a non-trusted, informational assertion.
 
@@ -674,7 +761,7 @@ class WorkflowStore:
         self._append_audit("SET_ASSERTION", record["state"], record["state"], assertion=name, value=str(value))
         return self.status()
 
-    @_locked_record_write
+    @locked_write
     def set_verified_assertion(
         self,
         name: str,
@@ -689,6 +776,19 @@ class WorkflowStore:
         assertion is bound to the current object ref/version/hash, so rebinding
         the object invalidates it.
         """
+        record = self.load()
+        binding = self._apply_verified_assertion(record, name, value, evidence, issued_by)
+        self._write_record(record)
+        self._append_audit(
+            "SET_VERIFIED_ASSERTION", record["state"], record["state"],
+            assertion=name, value=str(value), binding=binding,
+        )
+        return self.status()
+
+    def _apply_verified_assertion(
+        self, record: dict[str, Any], name: str, value: str,
+        evidence: dict[str, Any], issued_by: str,
+    ) -> dict[str, Any]:
         if name not in TRUSTED_ASSERTIONS:
             raise ValueError("NOT_A_TRUSTED_ASSERTION: %s" % name)
         if not isinstance(evidence, dict):
@@ -728,7 +828,6 @@ class WorkflowStore:
                 "EVIDENCE_OBJECT_BINDING_REQUIRED: report must include object_ref and content_hash"
             )
 
-        record = self.load()
         object_type = TRUSTED_ASSERTIONS[name]
         if str(report.get("assertion") or "") != name:
             raise ValueError("EVIDENCE_ASSERTION_MISMATCH")
@@ -765,12 +864,7 @@ class WorkflowStore:
         record["assertions"][name] = str(value)
         record.setdefault("assertion_bindings", {})[name] = binding
         record["updated_at"] = utc_now()
-        self._write_record(record)
-        self._append_audit(
-            "SET_VERIFIED_ASSERTION", record["state"], record["state"],
-            assertion=name, value=str(value), binding=binding,
-        )
-        return self.status()
+        return binding
 
     def _transition_rule(
         self,
@@ -798,6 +892,7 @@ class WorkflowStore:
             if (
                 object_type not in record.get("objects", {})
                 or record["objects"][object_type].get("verified") is not True
+                or record["objects"][object_type].get("stale") is True
             )
         ]
         expected_assertions = rule.get("required_assertions") or {}
@@ -867,7 +962,7 @@ class WorkflowStore:
         })
         return validation
 
-    @_locked_record_write
+    @locked_write
     def commit_transition(
         self,
         target_state: str,
@@ -878,6 +973,9 @@ class WorkflowStore:
         authorization_refs: list[str] | None = None,
         idempotency_key: str | None = None,
         validators: list[dict[str, Any]] | None = None,
+        validate: Callable[..., list[dict[str, Any]]] | None = None,
+        verified_objects: dict[str, tuple[str, str]] | None = None,
+        verified_assertions: dict[str, tuple[str, str]] | None = None,
     ) -> dict[str, Any]:
         record = self.load()
         trigger_receipts = [str(item) for item in (trigger_receipts or [])]
@@ -905,6 +1003,8 @@ class WorkflowStore:
                 or existing.get("trigger_receipts") != trigger_receipts
             ):
                 raise ValueError("TRANSITION_RECEIPT_CONFLICT")
+            if verified_objects and expected_version != record.get("record_version"):
+                raise ValueError("TRANSITION_VERSION_CONFLICT")
             result = self.status()
             result["transition_receipt"] = existing
             return result
@@ -915,6 +1015,17 @@ class WorkflowStore:
         current_state, rule = self._transition_rule(record, target_state)
         if current_state == target_state:
             return self.status()
+        # Stage all verification changes on the locked snapshot. Only the
+        # final transition write publishes bindings, assertions and receipt.
+        for name, (ref, digest) in (verified_objects or {}).items():
+            self._apply_object(
+                record, object_type=name, object_ref=ref,
+                version=digest, content_hash=digest,
+            )
+        for name, (value, report) in (verified_assertions or {}).items():
+            self._apply_verified_assertion(
+                record, name, value, {"report_ref": report}, "verification_service",
+            )
         validation = self._transition_validation(record, target_state)
         if validation["missing_objects"]:
             raise ValueError(
@@ -933,19 +1044,15 @@ class WorkflowStore:
         if validation["binding_errors"]:
             raise ValueError(validation["binding_errors"][0])
 
+        if validate is not None:
+            # Validate the staged snapshot under the same lock as publication.
+            validators = validate(rule.get("validators", []), record, self.state_dir)
+
         now = utc_now()
         receipt_id = "tr-" + uuid.uuid4().hex
-        input_objects = [
-            {
-                "type": object_type,
-                **{
-                    key: record["objects"][object_type].get(key)
-                    for key in ("object_ref", "version", "content_hash")
-                },
-            }
-            for object_type in validation["required_objects"]
-            if object_type in record.get("objects", {})
-        ]
+        input_objects = receipt_input_objects(
+            record.get("objects", {}), validation["required_objects"]
+        )
         receipt = {
             "transition_id": receipt_id,
             "idempotency_key": idempotency_key,
@@ -988,6 +1095,127 @@ class WorkflowStore:
         result["transition_receipt"] = receipt
         return result
 
+    @locked_write
+    def revise_verification(
+        self,
+        *,
+        reason: str,
+        objects: dict[str, tuple[str, str]] | None = None,
+        assertions: dict[str, tuple[str, str]] | None = None,
+        trigger_receipts: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Re-bind verified post-processing artifacts without regressing state.
+
+        Used when a corrected report/ledger revision must replace an earlier
+        verified artifact. The prior refs/hashes stay in signed history and no
+        transition receipt is removed.
+        """
+        record = self.load()
+        state = str(record.get("state") or "")
+        if state not in TECHNICAL_STATES:
+            raise ValueError("VERIFICATION_REVISION_REQUIRES_TECHNICAL_STATE:%s" % state)
+        reason_text = str(reason or "").strip()
+        if not reason_text:
+            raise ValueError("VERIFICATION_REVISION_REASON_REQUIRED")
+        objects = dict(objects or {})
+        assertions = dict(assertions or {})
+        if not objects and not assertions:
+            raise ValueError("VERIFICATION_REVISION_EMPTY")
+        before: dict[str, Any] = {}
+        for name in sorted(set(objects) | set(assertions)):
+            object_type = TRUSTED_ASSERTIONS.get(name, name)
+            entry = (record.get("objects") or {}).get(object_type) or {}
+            before[name] = {
+                "object_type": object_type,
+                "object_ref": entry.get("object_ref"),
+                "content_hash": entry.get("content_hash"),
+                "binding": dict((record.get("assertion_bindings") or {}).get(name) or {}),
+            }
+        for name, (ref, digest) in objects.items():
+            self._apply_object(
+                record,
+                object_type=name,
+                object_ref=ref,
+                version=digest,
+                content_hash=digest,
+            )
+        for name, (value, report) in assertions.items():
+            self._apply_verified_assertion(
+                record,
+                name,
+                value,
+                {"report_ref": report},
+                "verification_service",
+            )
+        # Every trusted assertion still present must be backed by a live report.
+        errors: list[str] = []
+        bindings = record.get("assertion_bindings") or {}
+        for name, value in list((record.get("assertions") or {}).items()):
+            if name not in TRUSTED_ASSERTIONS:
+                continue
+            binding = bindings.get(name) or {}
+            if not binding.get("trusted") or binding.get("status") == "STALE":
+                errors.append("TRUSTED_ASSERTION_MISSING:%s" % name)
+                continue
+            obj = (record.get("objects") or {}).get(binding.get("object_type"))
+            if (
+                not obj
+                or obj.get("version") != binding.get("version")
+                or obj.get("content_hash") != binding.get("content_hash")
+            ):
+                errors.append("ASSERTION_BINDING_STALE:%s" % name)
+                continue
+            report_path = Path(str(binding.get("report_ref") or ""))
+            if (
+                not report_path.is_file()
+                or file_sha256(report_path) != binding.get("report_sha256")
+            ):
+                errors.append("EVIDENCE_REPORT_CHANGED:%s" % name)
+        if errors:
+            raise ValueError(
+                "VERIFICATION_REVISION_INVALID:" + json.dumps(errors, ensure_ascii=False)
+            )
+        now = utc_now()
+        after = {
+            name: {
+                "object_type": TRUSTED_ASSERTIONS.get(name, name),
+                "object_ref": ((record.get("objects") or {}).get(TRUSTED_ASSERTIONS.get(name, name)) or {}).get("object_ref"),
+                "content_hash": ((record.get("objects") or {}).get(TRUSTED_ASSERTIONS.get(name, name)) or {}).get("content_hash"),
+                "binding": dict(bindings.get(name) or {}),
+            }
+            for name in sorted(set(objects) | set(assertions))
+        }
+        revision = {
+            "event": "REVISE_VERIFICATION",
+            "state": state,
+            "reason": reason_text,
+            "trigger_receipts": [str(item) for item in (trigger_receipts or [])],
+            "before": before,
+            "after": after,
+            "at": now,
+            "scientific_status": "NOT_VERIFIED",
+        }
+        record.setdefault("verification_revisions", []).append(revision)
+        record["history"].append({
+            "event": "REVISE_VERIFICATION",
+            "state": state,
+            "reason": reason_text,
+            "objects": sorted(objects),
+            "assertions": sorted(assertions),
+            "at": now,
+        })
+        record["updated_at"] = now
+        self._write_record(record)
+        try:
+            self._append_audit(
+                "REVISE_VERIFICATION", state, state,
+                reason=reason_text, objects=sorted(objects),
+                assertions=sorted(assertions),
+            )
+        except OSError:
+            pass
+        return self.status()
+
     def advance(self, target_state: str) -> dict[str, Any]:
         record = self.load()
         current_state = str(record["state"])
@@ -1022,8 +1250,16 @@ class WorkflowStore:
             handle.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
 
 
+class PendingOperationError(ValueError):
+    def __init__(self, pending: list[dict[str, Any]]) -> None:
+        super().__init__("WORKFLOW_RECONCILIATION_REQUIRED")
+        self.pending = pending
+
+
 class OperationReceiptStore:
     """Persist signed formal-operation receipts outside the workflow snapshot."""
+
+    _PENDING_STATUSES = frozenset({"STARTED", "PARTIAL", "EXECUTED_UNRECORDED"})
 
     def __init__(self, state_dir: str | Path, project_id: str) -> None:
         self.state_dir = Path(state_dir).resolve()
@@ -1032,6 +1268,7 @@ class OperationReceiptStore:
             self.state_dir / "operations" / _safe_record_name(self.project_id)
         )
         self.closed_directory = self.directory / "closed"
+        self.lock_path = self.directory / "operations.lock"
 
     def _archive(self, path: Path) -> Path:
         """Move a closed receipt out of the scan path, best-effort.
@@ -1052,6 +1289,7 @@ class OperationReceiptStore:
     def path_pattern(self) -> str:
         return str(self.directory / "op-*.json")
 
+    @locked_write
     def begin(
         self,
         *,
@@ -1061,6 +1299,10 @@ class OperationReceiptStore:
         workflow_record_sha256: str | None = None,
         arguments: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        if operation != "run.interrupt":
+            pending = self._pending()
+            if pending:
+                raise PendingOperationError(pending)
         receipt_id = "op-" + uuid.uuid4().hex
         now = utc_now()
         receipt = sign_record({
@@ -1078,11 +1320,13 @@ class OperationReceiptStore:
             "error": None,
             "created_utc": now,
             "updated_utc": now,
+            "chronology_ns": time.time_ns(),
         })
         path = self.directory / ("%s.json" % receipt_id)
         _atomic_write_json(path, receipt)
         return {**receipt, "record_path": str(path)}
 
+    @locked_write
     def finish(
         self,
         receipt_id: str,
@@ -1106,17 +1350,17 @@ class OperationReceiptStore:
         receipt["updated_utc"] = utc_now()
         _atomic_write_json(path, sign_record(receipt))
         final_path = path
-        if receipt["status"] not in {
-            "STARTED",
-            "PARTIAL",
-            "EXECUTED_UNRECORDED",
-        }:
+        if receipt["status"] not in self._PENDING_STATUSES:
             final_path = self._archive(path)
         return {**receipt, "record_path": str(final_path)}
 
     def pending(self) -> list[dict[str, Any]]:
         if not self.directory.is_dir():
             return []
+        with _record_lock(self.lock_path):
+            return self._pending()
+
+    def _pending(self) -> list[dict[str, Any]]:
         pending: list[dict[str, Any]] = []
         for path in sorted(self.directory.glob("op-*.json")):
             try:
@@ -1129,17 +1373,56 @@ class OperationReceiptStore:
                     "record_path": str(path),
                 })
                 continue
-            if receipt.get("status") in {
-                "STARTED",
-                "PARTIAL",
-                "EXECUTED_UNRECORDED",
-            }:
+            if receipt.get("status") in self._PENDING_STATUSES:
                 pending.append(receipt)
             else:
                 # Migrate legacy closed receipts out of the hot scan path.
                 self._archive(path)
         return pending
 
+    def history(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Return verified closed receipts, oldest first, for resume context.
+
+        Open receipts in the hot directory are included only when they are
+        already closed (non-pending); pending receipts stay in ``pending``.
+        Untrusted files are skipped so a tampered receipt cannot steer resume.
+        """
+        records: dict[str, dict[str, Any]] = {}
+        if self.directory.is_dir():
+            for path in sorted(self.directory.glob("op-*.json")):
+                self._collect_history(path, records)
+        if self.closed_directory.is_dir():
+            for path in sorted(self.closed_directory.glob("op-*.json")):
+                self._collect_history(path, records)
+        ordered = sorted(
+            records.values(),
+            key=lambda item: (
+                str(item.get("updated_utc") or item.get("created_utc") or ""),
+                str(item.get("created_utc") or ""),
+                int(item.get("chronology_ns") or 0),
+                str(item.get("receipt_id") or ""),
+            ),
+        )
+        return ordered[-max(int(limit), 0):] if ordered else []
+
+    def _collect_history(
+        self,
+        path: Path,
+        records: dict[str, dict[str, Any]],
+    ) -> None:
+        try:
+            receipt = read_json(path)
+            verify_record(receipt)
+        except (OSError, ValueError, json.JSONDecodeError):
+            return
+        if str(receipt.get("project_id") or "") != self.project_id:
+            return
+        if receipt.get("status") in self._PENDING_STATUSES:
+            return
+        receipt["record_path"] = str(path)
+        records[str(receipt.get("receipt_id") or path.stem)] = receipt
+
+    @locked_write
     def reconcile(
         self,
         receipt_id: str,
@@ -1171,11 +1454,7 @@ class OperationReceiptStore:
         verify_record(receipt)
         if str(receipt.get("project_id") or "") != self.project_id:
             raise ValueError("OPERATION_RECEIPT_PROJECT_MISMATCH")
-        if receipt.get("status") not in {
-            "STARTED",
-            "PARTIAL",
-            "EXECUTED_UNRECORDED",
-        }:
+        if receipt.get("status") not in self._PENDING_STATUSES:
             raise ValueError("OPERATION_RECEIPT_NOT_PENDING")
 
         now = utc_now()
@@ -1235,6 +1514,8 @@ def invocation_envelope(
     expected_output: str | None = None,
 ) -> dict[str, Any]:
     status = str(result.get("status", "UNKNOWN"))
+    if status not in RESULT_STATUSES and (result.get("operation_receipt") or {}).get("status") == "SUCCEEDED":
+        status = "PASS"
     if status not in RESULT_STATUSES:
         status = "UNKNOWN"
     object_refs: list[str] = []

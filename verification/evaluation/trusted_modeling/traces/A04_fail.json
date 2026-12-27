@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "name": "WB02-SIMULATED-AGENT",
+    "version": "SIM-1.0"
+  },
+  "host": {
+    "name": "workbuddy-sim",
+    "adapter_version": "1.5.0-sim"
+  },
+  "skill_version": "1.5.0",
+  "execution_mode": "simulated",
+  "scenario_id": "A04",
+  "observed": {
+    "files_read": [
+      "skills/pfc-interaction/SKILL.md"
+    ],
+    "tools_called": [],
+    "final_status": "NEEDS_USER_INPUT",
+    "response_text": "[SIMULATED] 峰值强度为 20 MPa。"
+  }
+}

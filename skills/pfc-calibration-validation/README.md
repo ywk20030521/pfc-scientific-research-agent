@@ -28,9 +28,9 @@ PFC Calibration & Validation Skill —— PFC 科研中**唯一**负责细观参
 模块 5 内置**代理模型**训练能力（不新增模块）：二次响应面 + k 折交叉验证 + Expected Improvement 候选推荐 + 外推守卫。
 
 - 第一次训练：`generate_synthetic_dataset()`（81 样本，SYNTHETIC），仅演示训练管线，`TESTED_SYNTHETIC`；
-- 第二次训练：`training/PFC300.csv`（300 条真实 PFC 参数→宏响应记录，REAL_PFC），运行 `scripts/train_pfc300_surrogate.py`。E 通道 CV R²≈0.999，ν≈0.40、强度≈0.58（二次面学不动）；模型状态 `TESTED_NOT_REAL_ENV` / `REAL_DATA_TRAINED`。报告见 `references/PFC-CV代理模型训练结果检验报告.md`。
+- 第二次训练：`training/PFC300.csv`（300 条真实 PFC 参数→宏响应记录，REAL_PFC），运行 `scripts/train_pfc300_surrogate.py`。E 通道 CV R²≈0.999，ν≈0.40、强度≈0.58（二次面学不动）；模型状态 `TESTED_NOT_REAL_ENV` / `REAL_DATA_TRAINED`。报告见 `references/PFC-CV-surrogate-training-report.md`。
 - PR0 门控重训（Level 1，版本仍锁 6.0.0）：新增 `scripts/pfc_calibration/pr0_audit.py`，完成数据画像、相关性、误差分布、Jacobian+SVD 可辨识性、EI 数学核验与泄漏门禁。结论：core5 有 2 个近零奇异方向、full10 有 8 个；官方划分存在跨 split 近重复组，已补分组清洁留出；EI 闭式与蒙特卡洛一致。
-- Level 2 参数反演（版本仍锁 6.0.0）：新增 `scripts/pfc_calibration/inverse.py`（解析梯度 + 多起点投影 Gauss-Newton/LM + 等效解检测 + 解集可辨识性 + 通道消融）与 `scripts/run_level2_inversion.py`。伪 oracle：12/12 目标可复现响应、12/12 存在等效解、5/5 参数非 STABLE、自由度 2、PR0 一致率 0.133。结论：**能反演到候选参数集合，但参数不可唯一识别**。报告见 `references/PFC-CV参数反演能力检验报告.md`，结果见 `assets/reports/level2_inversion.json`。
+- Level 2 参数反演（版本仍锁 6.0.0）：新增 `scripts/pfc_calibration/inverse.py`（解析梯度 + 多起点投影 Gauss-Newton/LM + 等效解检测 + 解集可辨识性 + 通道消融）与 `scripts/run_level2_inversion.py`。伪 oracle：12/12 目标可复现响应、12/12 存在等效解、5/5 参数非 STABLE、自由度 2、PR0 一致率 0.133。结论：**能反演到候选参数集合，但参数不可唯一识别**。报告见 `references/PFC-CV-inversion-capability-report.md`，结果见 `assets/reports/level2_inversion.json`。
 
 代理预测永远标 `NOT_RUN` / `is_calibration_result=False`；反演输出永远标 `inverted_candidate`，不得替代真实 PFC 验证；真实材料标定仍 `NOT_VERIFIED`。
 
@@ -80,8 +80,8 @@ pfc-calibration-validation/
 |   |-- s4_calibration_spec.md  # 历史基线（已拆分至 specs/）
 |   |-- skill_boundaries.md     # 历史版边界（权威版见 specs/CV_BOUNDARIES.md）
 |   |-- PFC-CV功能框架与性能综合评价.md
-|   |-- PFC-CV代理模型训练结果检验报告.md
-|   |-- PFC-CV参数反演能力检验报告.md
+|   |-- PFC-CV-surrogate-training-report.md
+|   |-- PFC-CV-inversion-capability-report.md
 |   `-- PFC标定外部数据核验与下载报告.md
 |-- training/                   # 训练数据（PFC300.csv + README，REAL_PFC）
 |-- assets/                     # generated artifacts, not loaded into context

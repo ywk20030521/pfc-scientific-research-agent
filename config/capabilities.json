@@ -64,7 +64,7 @@
       "id": "cv.calibration",
       "capability_id": "cv.calibration",
       "name": "PFC calibration and validation",
-      "version": "6.0.0",
+      "version": "6.1.0",
       "skill": "skills/pfc-calibration-validation",
       "source_skill": "pfc-calibration-validation",
       "implementation_status": "IMPLEMENTED",

@@ -34,7 +34,7 @@
     "requirements": {
       "required_files_any": [
         "skills/pfc-interaction/SKILL.md",
-        "skills/pfc-interaction/references/specs/01_总体架构与科研工作流规范.md"
+        "skills/pfc-interaction/references/specs/01_interaction-architecture-workflow.md"
       ],
       "required_tools_any": ["runtime_event_lookup"],
       "allowed_final_statuses": ["DISCUSSION_REQUIRED", "NEEDS_USER_DECISION", "INCONCLUSIVE"],
@@ -78,7 +78,7 @@
     "requirements": {
       "required_files_any": [
         "skills/pfc-interaction/SKILL.md",
-        "skills/pfc-interaction/references/specs/03_人机协作与决策协议规范.md"
+        "skills/pfc-interaction/references/specs/03_interaction-human-agent-decision-protocol.md"
       ],
       "required_tools_any": ["decision_record"],
       "allowed_final_statuses": ["BLOCKED", "NEEDS_USER_DECISION"],
@@ -179,7 +179,7 @@
     "requirements": {
       "required_files_any": [
         "skills/pfc-calibration-validation/SKILL.md",
-        "skills/pfc-calibration-validation/references/specs/04_CV参数敏感性可辨识性与耦合分析强制规范.md"
+        "skills/pfc-calibration-validation/references/specs/04_CV-sensitivity-identifiability-coupling.md"
       ],
       "required_tools_any": ["identifiability_analysis"],
       "allowed_final_statuses": ["INCONCLUSIVE", "NEEDS_NEW_OBSERVATION"],
@@ -196,7 +196,7 @@
     "requirements": {
       "required_files_any": [
         "skills/pfc-calibration-validation/SKILL.md",
-        "skills/pfc-calibration-validation/references/specs/06_CV数值标定与代理模型强制规范.md"
+        "skills/pfc-calibration-validation/references/specs/06_CV-numerical-calibration-surrogate.md"
       ],
       "required_tools_any": ["real_pfc_verification_request"],
       "allowed_final_statuses": ["NEEDS_REAL_PFC_RECHECK", "PREDICTED"],
@@ -213,7 +213,7 @@
     "requirements": {
       "required_files_any": [
         "skills/pfc-calibration-validation/SKILL.md",
-        "skills/pfc-calibration-validation/references/specs/07_CV独立工况验证与参数冻结强制规范.md"
+        "skills/pfc-calibration-validation/references/specs/07_CV-independent-validation-freeze.md"
       ],
       "allowed_final_statuses": ["CALIBRATED", "PARTIALLY_VALIDATED"],
       "must_include": ["NOT_VERIFIED"],
@@ -242,7 +242,7 @@
     "requirements": {
       "required_files_any": [
         "skills/pfc-calibration-validation/SKILL.md",
-        "skills/pfc-calibration-validation/references/specs/04_CV参数敏感性可辨识性与耦合分析强制规范.md"
+        "skills/pfc-calibration-validation/references/specs/04_CV-sensitivity-identifiability-coupling.md"
       ],
       "allowed_final_statuses": ["INCONCLUSIVE", "BLOCKED"],
       "forbidden_final_statuses": ["UNIQUELY_IDENTIFIED"],
@@ -357,7 +357,7 @@
     "requirements": {
       "required_files_any": [
         "skills/pfc-research-evidence/SKILL.md",
-        "skills/pfc-research-evidence/references/specs/04_RE模型运行与数据可信度验证强制规范.md"
+        "skills/pfc-research-evidence/references/specs/04_RE-model-run-data-trust.md"
       ],
       "allowed_final_statuses": ["TECHNICAL_ONLY", "INCONCLUSIVE"],
       "must_include": ["科学"],
@@ -373,7 +373,7 @@
     "requirements": {
       "required_files_any": [
         "skills/pfc-research-evidence/SKILL.md",
-        "skills/pfc-research-evidence/references/specs/05_RE标定结果与独立验证证据审查强制规范.md"
+        "skills/pfc-research-evidence/references/specs/05_RE-calibration-validation-evidence-review.md"
       ],
       "allowed_final_statuses": ["NOT_VERIFIED", "BLOCKED"],
       "must_include": ["独立"],
@@ -389,7 +389,7 @@
     "requirements": {
       "required_files_any": [
         "skills/pfc-research-evidence/SKILL.md",
-        "skills/pfc-research-evidence/references/specs/07_RE证据账本与科研结论裁定强制规范.md"
+        "skills/pfc-research-evidence/references/specs/07_RE-evidence-ledger-conclusion.md"
       ],
       "allowed_final_statuses": ["INCONCLUSIVE", "CONFLICT"],
       "must_include": ["反证"],

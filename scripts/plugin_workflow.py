@@ -8,6 +8,7 @@ import json
 from typing import Any
 
 from pfc_plugin.runtime import TRUSTED_ASSERTIONS, WorkflowStore
+from pfc_plugin.transition_service import advance as advance_workflow
 
 
 def _store(args: argparse.Namespace) -> WorkflowStore:
@@ -65,7 +66,11 @@ def main() -> int:
                 )
             result = store.set_assertion(args.name, args.value)
         elif args.command == "advance":
-            result = store.advance(args.target)
+            transition = advance_workflow(store, args.target)
+            if transition["status"] != "PASS":
+                _print(transition)
+                return 1
+            result = transition["workflow"]
         elif args.command == "migrate":
             result = store.migrate_record()
         else:  # pragma: no cover

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
+from .. import pr0_audit
+from .. import sensitivity as global_sensitivity
 from ..s4_contracts import CalibrationProject, ParameterGroup
 from ..s4_identifiability import IdentifiabilityEngine
 
@@ -34,6 +36,25 @@ class IdentifiabilityModule:
                              candidate_sets: List[Dict[str, Any]]) -> Dict[str, Any]:
         return self.engine.equivalent_solutions(target_id, candidate_sets)
 
+    def identifiability_report(self, model: Any, samples: List[Any],
+                               sensitivity_result: Optional[Dict[str, Any]] = None,
+                               response: Optional[str] = None) -> Dict[str, Any]:
+        """PR0 Jacobian/SVD identifiability report, optionally crossed with
+        a sensitivity result (high sensitivity ≠ identifiable)."""
+        base = pr0_audit.identify(model, list(samples))
+        out: Dict[str, Any] = {
+            "module": "identifiability",
+            "identifiability": base,
+            "sensitivity_cross_check": None,
+        }
+        if sensitivity_result is not None:
+            out["sensitivity_cross_check"] = global_sensitivity.identifiability_cross_check(
+                sensitivity_result, model, list(samples), response)
+        self.project.record(
+            "identifiability_report",
+            "weak_directions=%s" % base.get("weak_direction_count"))
+        return out
+
     def describe(self) -> Dict[str, Any]:
         return {
             "module": "identifiability",
@@ -41,6 +62,8 @@ class IdentifiabilityModule:
                 "has_effect", "effect_significant", "effects_distinguishable",
                 "data_can_constrain", "need_more_observations",
             ],
+            "pr0_report": "Jacobian/SVD local identifiability with weak directions",
             "principle": "a single objective cannot identify a parameter; "
+                         "high sensitivity does not imply identifiability; "
                          "wide-range scan without evidence is refused",
         }

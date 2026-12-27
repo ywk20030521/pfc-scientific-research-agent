@@ -53,6 +53,42 @@ def _load_capture_case(*, mech_age: float = 0.0):
     return module, commands, log
 
 
+class PhysicsGateTests(unittest.TestCase):
+    def test_gate_inputs_declared_before_first_use(self):
+        capture, commands, _ = _load_capture_case()
+        capture.install_physics_gate()
+        body = commands[0].split("fish define _pfc_physics_gate", 1)[1]
+        for name in ("_pfc_gate_top_id", "_pfc_gate_bottom_id", "_pfc_gate_axis"):
+            self.assertIn("global " + name + "\n", body.split("local wt", 1)[0])
+
+    def test_gate_fish_locals_are_unique_per_function(self):
+        capture, commands, _ = _load_capture_case()
+        capture.install_physics_gate()
+        body = commands[0]
+        for block in body.split("fish define ")[1:]:
+            lines = block.splitlines()
+            seen = []
+            for line in lines:
+                stripped = line.strip()
+                if stripped.startswith("local "):
+                    seen.append(stripped.split()[1])
+            self.assertEqual(len(seen), len(set(seen)), seen)
+
+    def test_gate_checks_bonds_after_reading_walls(self):
+        capture, _, log = _load_capture_case()
+        metrics = {"_pfc_gate_bonded": 1}
+        capture.itasca.fish.get = lambda key: metrics.get(key, 0)
+        args = ({"setup": ["model linearpbond"]}, {"top": 2, "bottom": 1, "axis": "x"}, {"walls": []})
+        self.assertEqual(capture.check_physics_gate(*args)["status"], "PASS")
+        self.assertEqual(log, [
+            ("fish.set", "_pfc_gate_top_id"), ("fish.set", "_pfc_gate_bottom_id"),
+            ("fish.set", "_pfc_gate_axis"), ("fish.call", "_pfc_physics_gate"),
+        ])
+        metrics["_pfc_gate_bonded"] = 0
+        with self.assertRaisesRegex(RuntimeError, "BOND_MODEL_WITHOUT_BONDED_CONTACTS"):
+            capture.check_physics_gate(*args)
+
+
 class PythonCaptureFractureObserverTests(unittest.TestCase):
     """Regression: the Python capture path must define every FISH helper the
     bond-break callback calls.  In PFC3D 9.0 a call to a not-yet-defined symbol
@@ -99,6 +135,74 @@ class PythonCaptureFractureObserverTests(unittest.TestCase):
                 stripped = line.strip()
                 if stripped.startswith("exit ") and stripped != "exit":
                     self.fail("PFC3D 9.0 rejects `exit <value>`: %r" % stripped)
+
+
+class BondEventChannelTests(unittest.TestCase):
+    """B06 offline regression: non-zero bond-break events with matching
+    callback and spool row counts must classify as CONSISTENT."""
+
+    def _record(self, **kwargs):
+        capture, _, _ = _load_capture_case()
+        return capture.bond_event_channel_record(**kwargs)
+
+    def test_bond_loss_with_matching_callback_and_file_rows_is_consistent(self):
+        record = self._record(
+            bond_callback_events=7,
+            event_file_rows=7,
+            initial_bonds=10248,
+            final_bonds=10241,
+        )
+        self.assertEqual(record["status"], "CONSISTENT")
+        self.assertEqual(record["lost_bonded_contacts"], 7)
+        self.assertEqual(record["callback_events"], 7)
+        self.assertEqual(record["event_file_rows"], 7)
+
+    def test_callback_events_with_lost_spool_rows_is_file_write_mismatch(self):
+        record = self._record(
+            bond_callback_events=7,
+            event_file_rows=6,
+            initial_bonds=10248,
+            final_bonds=10241,
+        )
+        self.assertEqual(record["status"], "FILE_WRITE_MISMATCH")
+
+    def test_callback_events_with_empty_spool_is_file_write_mismatch(self):
+        record = self._record(
+            bond_callback_events=1,
+            event_file_rows=0,
+            initial_bonds=10248,
+            final_bonds=10247,
+        )
+        self.assertEqual(record["status"], "FILE_WRITE_MISMATCH")
+
+    def test_lost_bonds_without_callback_is_event_channel_inconsistent(self):
+        record = self._record(
+            bond_callback_events=0,
+            event_file_rows=0,
+            initial_bonds=10248,
+            final_bonds=10241,
+        )
+        self.assertEqual(record["status"], "EVENT_CHANNEL_INCONSISTENT")
+        self.assertEqual(record["lost_bonded_contacts"], 7)
+
+    def test_no_lost_bonds_and_no_callback_is_no_bond_breaks(self):
+        record = self._record(
+            bond_callback_events=0,
+            event_file_rows=0,
+            initial_bonds=10248,
+            final_bonds=10248,
+        )
+        self.assertEqual(record["status"], "NO_BOND_BREAKS")
+
+    def test_missing_bond_counts_without_callback_is_no_events(self):
+        record = self._record(
+            bond_callback_events=0,
+            event_file_rows=0,
+            initial_bonds=-1,
+            final_bonds=-1,
+        )
+        self.assertEqual(record["status"], "NO_EVENTS")
+        self.assertIsNone(record["lost_bonded_contacts"])
 
 
 class SegmentedSolveBudgetTests(unittest.TestCase):

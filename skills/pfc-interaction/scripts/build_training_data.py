@@ -1,6 +1,6 @@
 """Build the spec-07 V1.0 case-library training data.
 
-Source of truth: references/specs/07_仿真模拟实验各环节提问能力训练规范与案例库.md
+Source of truth: references/specs/07_interaction-experiment-question-training-cases.md
 The case library lives in §8A and uses the §8.2 nested schema:
 
   case_id / case_name / research_stage / difficulty / source / case_type
@@ -142,7 +142,7 @@ def validate(c: dict) -> list[str]:
 def main() -> None:
     root = Path(__file__).resolve().parents[1]
     p = argparse.ArgumentParser()
-    p.add_argument("--source", type=Path, default=root / "references/specs/07_仿真模拟实验各环节提问能力训练规范与案例库.md")
+    p.add_argument("--source", type=Path, default=root / "references/specs/07_interaction-experiment-question-training-cases.md")
     p.add_argument("--out-dir", type=Path, default=root / "training")
     args = p.parse_args()
 

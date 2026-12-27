@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -125,6 +128,94 @@ class WorkBuddyInstallTests(unittest.TestCase):
             self.assertTrue(
                 any("changed:capabilities.json" in item for item in tampered["errors"])
             )
+
+    def test_blocked_merge_writes_nothing_before_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            stage = base / "stage"
+            (stage / "hooks").mkdir(parents=True)
+            (stage / "a_new.txt").write_text("new\n", encoding="utf-8")
+            (stage / "hooks" / "prompt_gate.py").write_text("new\n", encoding="utf-8")
+            config_dir = base / "workbuddy"
+            config_dir.mkdir()
+            installer = Installer(stage, config_dir, force=False)
+            installer.target.mkdir(parents=True)
+            (installer.target / "hooks").mkdir()
+            (installer.target / "hooks" / "prompt_gate.py").write_text(
+                "old\n", encoding="utf-8"
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "BLOCKED"):
+                installer.merge_tree()
+            self.assertFalse((installer.target / "a_new.txt").exists())
+            self.assertEqual(
+                (installer.target / "hooks" / "prompt_gate.py").read_text(
+                    encoding="utf-8"
+                ),
+                "old\n",
+            )
+
+    def test_hook_record_rebound_before_later_install_failure(self) -> None:
+        modules_before = dict(sys.modules)
+        path_before = list(sys.path)
+        try:
+            with tempfile.TemporaryDirectory() as temp:
+                base = Path(temp)
+                stage = make_stage(base)
+                prompt_gate = stage / "hooks" / "prompt_gate.py"
+                prompt_gate.write_text(
+                    prompt_gate.read_text(encoding="utf-8") + "\n# updated\n",
+                    encoding="utf-8",
+                )
+                manifest_path = stage / ".workbuddy-plugin" / "plugin.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                manifest["name"] = "not-the-plugin"
+                manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+                config_dir = base / "workbuddy"
+                target = (
+                    config_dir
+                    / "plugins"
+                    / "marketplaces"
+                    / "workbuddy-plugins-local"
+                    / "pfc-scientific-research-agent"
+                )
+                target.mkdir(parents=True)
+                venv.EnvBuilder(with_pip=False).create(target / ".venv")
+
+                installer = Installer(stage, config_dir, force=True)
+                with self.assertRaisesRegex(ValueError, "identity mismatch"):
+                    installer.run()
+
+                record = json.loads(
+                    (target / "hooks" / ".pfc_hook_install.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
+                self.assertEqual(
+                    record["scripts"]["hooks/prompt_gate.py"],
+                    hashlib.sha256(prompt_gate.read_bytes()).hexdigest(),
+                )
+                config = json.loads(
+                    (target / "hooks" / "hooks.json").read_text(encoding="utf-8")
+                )
+                command = config["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"]
+                process = subprocess.run(
+                    shlex.split(command, posix=True),
+                    input=json.dumps({"prompt": "你好", "user_prompt": "你好"}),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=20,
+                )
+                self.assertEqual(process.returncode, 0, process.stderr)
+                self.assertEqual(json.loads(process.stdout), {"decision": "allow"})
+        finally:
+            sys.path[:] = path_before
+            for name in list(sys.modules):
+                if name not in modules_before:
+                    del sys.modules[name]
+            sys.modules.update(modules_before)
 
     def test_install_scripts_finalize_workbuddy_hooks(self) -> None:
         powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")

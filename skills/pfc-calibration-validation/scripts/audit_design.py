@@ -19,7 +19,6 @@ Stdlib only; writes assets/reports/design_audit_2026-12-12.json.
 from __future__ import annotations
 
 import csv
-import hashlib
 import json
 import math
 import os
@@ -38,9 +37,7 @@ META = os.path.join(t.ROOT, "training", "PFC300_metadata_v1_0.csv")
 SPLIT = os.path.join(t.ROOT, "training", "split_membership_5runs.csv")
 
 
-def _sha256(path: str) -> str:
-    with open(path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
+_sha256 = t._sha256
 
 
 def _solve(a: List[List[float]], b: List[float]) -> List[float]:

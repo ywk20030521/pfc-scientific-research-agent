@@ -401,6 +401,8 @@ class CapturePreflightTests(unittest.TestCase):
         self.assertEqual(result["mode"], "time")
         self.assertEqual(len(calls), 3)
         self.assertEqual(result["cycles"], 3 * module.DEFAULT_SOLVE_SEGMENT_CYCLES)
+        self.assertEqual([cmd.split()[3] for cmd in calls], ["3", "2", "1"])
+        self.assertEqual(result["time_error"], 0)
 
 
 if __name__ == "__main__":

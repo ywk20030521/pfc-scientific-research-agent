@@ -108,6 +108,23 @@ class WorkflowIntegrityRecoveryTests(unittest.TestCase):
             record["integrity"]["digest"],
         )
 
+    def test_legacy_record_without_key_id_survives_explicit_rotation(self) -> None:
+        legacy = sign_record({"project_id": "p", "state": "DATA_READY"})
+        legacy["integrity"].pop("key_id")  # record signed before key_id existed
+        verify_record(legacy)
+        _load_key()
+        _key_path().write_bytes(os.urandom(32))
+        mark_key_rotation()
+        verify_record(legacy)
+
+    def test_verification_does_not_create_a_missing_key(self) -> None:
+        record = sign_record({"project_id": "p", "state": "PROJECT_READY"})
+        _key_path().unlink()
+        with self.assertRaises(ValueError) as raised:
+            verify_record(record)
+        self.assertIn("workflow integrity key is missing", str(raised.exception))
+        self.assertFalse(_key_path().exists())
+
 
 if __name__ == "__main__":
     unittest.main()

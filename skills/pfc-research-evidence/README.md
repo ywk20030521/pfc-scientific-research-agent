@@ -20,7 +20,7 @@ PFC Research Evidence Skill（RE-Skill）——PFC2D/PFC3D 科研验证与证据
 
 ## Mandatory specifications
 
-`references/specs/` 下的 11 份文件构成 RE 强制技术规范体系 **6.0**（承袭 V1.0）：总索引 + 九份专项规范 + 独立边界文件。先读 `00_PFC-RE强制技术规范总索引.md`，再按任务读取对应专项规范。设计层能力不自动视为已实现；实现状态按 `TESTED / TESTED（契约层/协议层）/ NOT_IMPLEMENTED / NOT_VERIFIED` 如实记录。九份规范是九个强制约束层级，代码以 `scripts/pfc_re/` 契约层为基线，M1–M6 尚未实现。规范关键语义已落成可执行协议层 `scripts/pfc_re/spec_contracts.py`（TESTED，不代表科研验证）。
+`references/specs/` 下的 11 份文件构成 RE 强制技术规范体系 **6.0**（承袭 V1.0）：总索引 + 九份专项规范 + 独立边界文件。先读 `00_PFC-RE-spec-index.md`，再按任务读取对应专项规范。设计层能力不自动视为已实现；实现状态按 `TESTED / TESTED（契约层/协议层）/ NOT_IMPLEMENTED / NOT_VERIFIED` 如实记录。九份规范是九个强制约束层级，代码以 `scripts/pfc_re/` 契约层为基线，M1–M6 尚未实现。规范关键语义已落成可执行协议层 `scripts/pfc_re/spec_contracts.py`（TESTED，不代表科研验证）。
 
 ## Layout
 
@@ -40,16 +40,16 @@ pfc-research-evidence/
 |       `-- spec_contracts.py   # RE 6.0 规范契约层（协议层）
 |-- references/
 |   |-- specs/                       # 11 份强制规范 6.0（00 总索引 + 01–09 + 边界）
-|   |   |-- 00_PFC-RE强制技术规范总索引.md
-|   |   |-- 01_RE总体架构与科研验证工作流强制规范.md
-|   |   |-- 02_RE共享科研对象与数据契约强制规范.md
-|   |   |-- 03_RE研究假设与证据需求强制规范.md
-|   |   |-- 04_RE模型运行与数据可信度验证强制规范.md
-|   |   |-- 05_RE标定结果与独立验证证据审查强制规范.md
-|   |   |-- 06_RE不确定性与研究稳健性评价强制规范.md
-|   |   |-- 07_RE证据账本与科研结论裁定强制规范.md
-|   |   |-- 08_RE科研反馈与下一轮研究建议强制规范.md
-|   |   |-- 09_RE质量验收与发布治理强制规范.md
+|   |   |-- 00_PFC-RE-spec-index.md
+|   |   |-- 01_RE-architecture-validation-workflow.md
+|   |   |-- 02_RE-shared-objects-data-contract.md
+|   |   |-- 03_RE-hypotheses-evidence-requirements.md
+|   |   |-- 04_RE-model-run-data-trust.md
+|   |   |-- 05_RE-calibration-validation-evidence-review.md
+|   |   |-- 06_RE-uncertainty-robustness.md
+|   |   |-- 07_RE-evidence-ledger-conclusion.md
+|   |   |-- 08_RE-feedback-next-study.md
+|   |   |-- 09_RE-quality-acceptance-release-governance.md
 |   |   `-- RE_BOUNDARIES.md
 |   |-- data_contract.md             # 历史基线；冲突以 specs/ 为准
 |   |-- skill_boundaries.md          # 历史基线；正式边界见 RE_BOUNDARIES.md

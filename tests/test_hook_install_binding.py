@@ -35,9 +35,17 @@ def make_fixture(parent: Path) -> Path:
 class HookInstallBindingTests(unittest.TestCase):
     def test_source_package_has_no_directly_deployable_hook_template(self) -> None:
         source_config = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
-        self.assertEqual(source_config["_binding"], "unmaterialized")
+        self.assertEqual(set(source_config), {"description", "hooks"})
         self.assertEqual(source_config["hooks"], {})
         self.assertEqual(list((ROOT / "hooks" / "variants").glob("*.json")), [])
+
+    def test_codex_accepts_only_description_and_hooks_at_top_level(self) -> None:
+        config = hook_config.build_config("codex", ROOT)
+        self.assertEqual(set(config), {"description", "hooks"})
+        for field in ("_host", "_binding"):
+            with self.subTest(field=field):
+                errors = hook_config.validate_config({**config, field: "extra"}, "codex", ROOT)
+                self.assertTrue(any(field in error for error in errors), errors)
 
     def test_every_host_pins_the_absolute_isolated_interpreter(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -276,6 +284,37 @@ class HookInstallBindingTests(unittest.TestCase):
                     Path(report["preflight"]["layout_root"]).resolve(),
                     (output / nested).resolve(),
                 )
+
+    def test_claude_stage_is_a_self_hosted_marketplace(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = make_fixture(root / "source")
+            output = root / "host-claude"
+            process = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "host_official_install.py"),
+                    "--host", "claude",
+                    "--source", str(source),
+                    "--output", str(output),
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=30,
+            )
+            self.assertEqual(process.returncode, 0, process.stderr + process.stdout)
+            marketplace = json.loads(
+                (output / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(marketplace["name"], "pfc-local")
+            self.assertEqual(marketplace["plugins"][0]["name"], "pfc-scientific-research-agent")
+            self.assertEqual(marketplace["plugins"][0]["source"], "./")
+            self.assertTrue((output / ".claude-plugin" / "plugin.json").is_file())
+            self.assertEqual(
+                json.loads((output / ".mcp.json").read_text(encoding="utf-8")),
+                json.loads((output / "mcp.json").read_text(encoding="utf-8")),
+            )
 
     def test_every_host_materializes_agent_question_handoff(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

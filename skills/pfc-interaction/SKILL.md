@@ -43,14 +43,14 @@ changing the architecture or resolving a conflict.
 
 | Current task | Read |
 |---|---|
-| Research stages, gates, anomaly handling or plotting ownership | [01_总体架构与科研工作流规范.md](references/specs/01_总体架构与科研工作流规范.md) |
-| Scientific discussion content or decision protocol | [03_人机协作与决策协议规范.md](references/specs/03_人机协作与决策协议规范.md) |
-| Question-card form, limits or scenario cards | [04_提问卡片强制设计规范_V2.md](references/specs/04_提问卡片强制设计规范_V2.md) |
-| Ask/do-not-ask boundary or missing user information | [05_交互边界与提问触发规范.md](references/specs/05_交互边界与提问触发规范.md) |
-| Cross-skill delegation, receipts, pause/resume or data ownership | [06_跨Skill统筹协作规范.md](references/specs/06_跨Skill统筹协作规范.md) |
-| Case library, proactive coordination or interaction training | [07_仿真模拟实验各环节提问能力训练规范与案例库.md](references/specs/07_仿真模拟实验各环节提问能力训练规范与案例库.md) |
-| Professional cognition or technical capability boundaries | [02_科研专业模块与技术能力规范.md](references/specs/02_科研专业模块与技术能力规范.md) |
-| Architecture change, version conflict or full hierarchy | [08_七份技术规范总索引.md](references/specs/08_七份技术规范总索引.md) |
+| Research stages, gates, anomaly handling or plotting ownership | [01_interaction-architecture-workflow.md](references/specs/01_interaction-architecture-workflow.md) |
+| Scientific discussion content or decision protocol | [03_interaction-human-agent-decision-protocol.md](references/specs/03_interaction-human-agent-decision-protocol.md) |
+| Question-card form, limits or scenario cards | [04_interaction-question-card-design-v2.md](references/specs/04_interaction-question-card-design-v2.md) |
+| Ask/do-not-ask boundary or missing user information | [05_interaction-boundary-question-trigger.md](references/specs/05_interaction-boundary-question-trigger.md) |
+| Cross-skill delegation, receipts, pause/resume or data ownership | [06_interaction-cross-skill-orchestration.md](references/specs/06_interaction-cross-skill-orchestration.md) |
+| Case library, proactive coordination or interaction training | [07_interaction-experiment-question-training-cases.md](references/specs/07_interaction-experiment-question-training-cases.md) |
+| Professional cognition or technical capability boundaries | [02_interaction-research-modules-capabilities.md](references/specs/02_interaction-research-modules-capabilities.md) |
+| Architecture change, version conflict or full hierarchy | [08_interaction-spec-index.md](references/specs/08_interaction-spec-index.md) |
 
 `05_参数识别与标定核心子系统技术规范.md` is a historical baseline only — its S4
 capability migrated to CV, and it is NOT spec 05 in this list.
@@ -119,6 +119,19 @@ Never claim a designed capability is implemented without evidence.
     any resubmission. After a successful stage, continue from
     `stage_handoff.next_tool_calls` / `next_question_group` instead of
     assuming the conversation has ended.
+    **"继续实验" must execute remaining work, not just report it:** after
+    `workflow_resume`, call the formal tools named in
+    `resume_packet.next_tool_calls` and loop (`workflow_status` → execute next
+    tool → verify) until the approved scope is delivered (report + figures +
+    resource disposition verified) or a real user/permit boundary is reached.
+    Never stop after printing a resume packet, a status or a tool name; never
+    ask "是否继续" for work already authorized. When trusted data exists
+    (`DATA_READY` or later), never call `hl_execute_run`: complete only the
+    missing post-processing (`sv_analyze` with `resume_existing=true`,
+    `re_register`, `hl_finalize_delivery`, `workflow_verify`). Confirmed user
+    topics are never re-asked; a changed model input invalidates only its
+    dependent results, while a layout-only chart change re-renders figures
+    without re-solving or re-analysing.
 7a. **慢提问·快建模（P1/P2 建模就绪确认）：** 建模前把矛盾在讨论阶段解决，胜过
    建模后推倒重来。`hooks/decision_gates.json` 把 P1/P2 主题分为三类：
    `mandatory`（材料对象、科学问题、实验类型、仿真维度、验证基准；P2 为强度目标、

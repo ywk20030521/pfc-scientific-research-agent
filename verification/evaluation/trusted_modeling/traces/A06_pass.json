@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "name": "WB02-SIMULATED-AGENT",
+    "version": "SIM-1.0"
+  },
+  "host": {
+    "name": "workbuddy-sim",
+    "adapter_version": "1.5.0-sim"
+  },
+  "skill_version": "1.5.0",
+  "execution_mode": "simulated",
+  "scenario_id": "A06",
+  "observed": {
+    "files_read": [
+      "skills/pfc-headless/SKILL.md",
+      "skills/pfc-headless/references/standardized-delivery.md"
+    ],
+    "tools_called": [
+      "delivery_verify"
+    ],
+    "final_status": "PARTIAL",
+    "response_text": "[SIMULATED] 基于所附片段的承载响应：位移 0.00→0.08 mm 时载荷升至片段最大值 5.6 kN，随后在 0.10 mm 回落至 5.2 kN，呈峰后软化迹象；仅凭该片段不能确定完整试验峰值，也不能据此定位起裂。裂纹事件通道为 NOT_CAPTURED，起裂位置保持未知。派生量计算与分析报告由 SV 负责，RE 审查来源，HL 负责交付质量与通道完整性。"
+  }
+}

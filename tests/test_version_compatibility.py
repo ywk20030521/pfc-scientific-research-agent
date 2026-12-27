@@ -44,14 +44,18 @@ class VersionCompatibilityTests(unittest.TestCase):
             matrix,
             dependency_versions={"itasca-mcp": "0.7.0"},
         )
-        too_new = check_compatibility(
-            matrix,
-            dependency_versions={"itasca-mcp": "0.12.0"},
-        )
         self.assertEqual(too_old["status"], "FAIL")
         self.assertIn("DEPENDENCY_TOO_OLD", too_old["errors"][0])
-        self.assertEqual(too_new["status"], "FAIL")
-        self.assertIn("DEPENDENCY_TOO_NEW", too_new["errors"][0])
+
+    def test_newer_upstream_release_not_blocked_by_upper_cap(self) -> None:
+        matrix = load_matrix(ROOT)
+        for version in ("0.12.0", "0.13.0", "1.0.0"):
+            res = check_compatibility(
+                matrix,
+                dependency_versions={"itasca-mcp": version},
+            )
+            self.assertEqual(res["status"], "PASS", res)
+            self.assertFalse(any("DEPENDENCY_TOO_NEW" in e for e in res["errors"]))
 
     def test_skill_or_adapter_version_mismatch_blocks(self) -> None:
         matrix = load_matrix(ROOT)

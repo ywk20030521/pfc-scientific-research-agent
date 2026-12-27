@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
-import os
 import uuid
 from pathlib import Path
 from typing import Any
 
-from .runtime import WorkflowStore, utc_now
+from .runtime import WorkflowStore, atomic_write_json, locked_write, utc_now
 from .workflow_integrity import sign_record, verify_record
 
 SCHEMA_VERSION = "1.1.0"
@@ -54,6 +53,7 @@ class DecisionLedgerStore:
         self.state_dir = Path(state_dir).resolve()
         self.project_id = _clean_text(project_id, "project_id", limit=160)
         self.path = self.state_dir / "state" / "decision_ledger.json"
+        self.lock_path = self.path.with_suffix(".lock")
         self.workflow = WorkflowStore(self.state_dir, project_id=self.project_id)
 
     def _empty(self) -> dict[str, Any]:
@@ -141,15 +141,8 @@ class DecisionLedgerStore:
         payload["research_task"]["updated_at"] = now
         self._validate_shape(payload)
         signed = sign_record(payload)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         previous = self.path.read_bytes() if self.path.is_file() else None
-        temporary = self.path.with_suffix(".json.tmp")
-        temporary.write_text(
-            json.dumps(signed, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        os.replace(temporary, self.path)
+        atomic_write_json(self.path, signed)
         if self.workflow.exists():
             try:
                 self.workflow.bind_object(
@@ -164,6 +157,7 @@ class DecisionLedgerStore:
                 raise
         return signed
 
+    @locked_write
     def propose(
         self,
         *,
@@ -235,6 +229,7 @@ class DecisionLedgerStore:
         self._write(payload)
         return {"status": "PASS", "decision": decision, "idempotent": False}
 
+    @locked_write
     def answer(
         self,
         *,
@@ -284,6 +279,7 @@ class DecisionLedgerStore:
         self._write(payload)
         return {"status": "PASS", "decision": decision, "idempotent": False}
 
+    @locked_write
     def authorize(
         self,
         *,
@@ -426,6 +422,7 @@ class DecisionLedgerStore:
             "integrity": payload.get("integrity"),
         }
 
+    @locked_write
     def migrate(self) -> dict[str, Any]:
         if not self.path.is_file():
             raise DecisionLedgerError("DECISION_LEDGER_NOT_FOUND")

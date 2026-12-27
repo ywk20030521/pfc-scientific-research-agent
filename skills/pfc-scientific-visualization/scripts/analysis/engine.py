@@ -892,7 +892,9 @@ def analyze_experiment(
         derived_cases[int(case["case_id"])] = derived
         case_output = output_root / f"case_{case['case_id']}"
         case_output.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(case_output / "analysis_arrays.npz", **derived)
+        # Uncompressed npz is a standard zip-of-npy readable identically by np.load;
+        # deflate costs seconds on high-entropy float arrays and slows every read back.
+        np.savez(case_output / "analysis_arrays.npz", **derived)
         _json_dump(case_output / "analysis.json", result)
         analyses.append(result)
     comparison = _case_comparison(analyses)

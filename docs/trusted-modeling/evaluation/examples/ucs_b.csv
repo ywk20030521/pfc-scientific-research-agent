@@ -1,0 +1,14 @@
+frame,specimen_id,initial_diameter_mm,displacement_mm,axial_load,load_channel,compression_sign,record_scope,synthetic_flag
+0,SYN-UCS-CYL-01,50.0,0.000,0.000,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC
+1,SYN-UCS-CYL-01,50.0,0.005,12.400,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC
+2,SYN-UCS-CYL-01,50.0,0.010,28.900,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC
+3,SYN-UCS-CYL-01,50.0,0.015,47.300,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC
+4,SYN-UCS-CYL-01,50.0,0.020,68.100,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC
+5,SYN-UCS-CYL-01,50.0,0.025,91.700,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC
+6,SYN-UCS-CYL-01,50.0,0.030,116.200,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC
+7,SYN-UCS-CYL-01,50.0,0.035,138.600,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC
+8,SYN-UCS-CYL-01,50.0,0.040,131.400,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC
+9,SYN-UCS-CYL-01,50.0,0.045,118.900,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC
+10,SYN-UCS-CYL-01,50.0,0.050,102.500,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC
+11,SYN-UCS-CYL-01,50.0,0.055,88.300,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC
+12,SYN-UCS-CYL-01,50.0,0.060,74.100,single_axial_load_cell,positive_is_compression,complete_record,SYNTHETIC

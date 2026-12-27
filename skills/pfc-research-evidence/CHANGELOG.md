@@ -11,7 +11,7 @@
 
 ## 0.3.0 — 2026-11-28
 
-- **建立 RE 强制技术规范体系 V1.0（11 份文件）**：新建 `references/specs/`，含 `00_PFC-RE强制技术规范总索引.md`、`01`–`09` 九份专项强制规范与独立 `RE_BOUNDARIES.md`。
+- **建立 RE 强制技术规范体系 V1.0（11 份文件）**：新建 `references/specs/`，含 `00_PFC-RE-spec-index.md`、`01`–`09` 九份专项强制规范与独立 `RE_BOUNDARIES.md`。
 - 六模块重新定义：M1 假设与证据需求、M2 模型运行数据验证、M3 标定与独立验证**证据审查**（不再负责参数标定计算）、M4 研究层不确定性与稳健性（不再重复 CV 参数敏感性计算）、M5 证据账本与结论裁定、M6 科研反馈与下一轮建议。
 - 边界冻结：`RE_BOUNDARIES.md` 明确 RE×CV / SV / Headless / Interaction 唯一职责矩阵、关键对象归属、十二条证据红线与冲突裁定顺序；CV 生产技术标定结果，RE 登记/审查/裁定。
 - 契约差距 G1–G6 在 RE-02 显式登记；九份规范逐份如实标注实现状态（契约层 TESTED / M1–M6 NOT_IMPLEMENTED / 真实 PFC E2E NOT_VERIFIED），不把设计能力写成已实现。

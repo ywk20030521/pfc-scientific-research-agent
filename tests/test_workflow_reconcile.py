@@ -4,7 +4,9 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
@@ -58,7 +60,7 @@ class WorkflowReconcileTests(unittest.TestCase):
             )
             self.assertEqual(
                 packet["next_tool_calls"],
-                ["workflow_reconcile"],
+                ["hl_run_status", "workflow_reconcile"],
             )
             self.assertEqual(
                 packet["pending_operation_receipts"][0]["receipt_id"],
@@ -82,6 +84,19 @@ class WorkflowReconcileTests(unittest.TestCase):
                 "RUN_STATUS_QUERY_REQUIRED",
             )
             self.assertIn("hl_run_status", inspected["next_tool_calls"])
+
+    def test_partial_receipt_stays_pending_until_reconciled(self) -> None:
+        with tempfile.TemporaryDirectory() as temp, isolated_environment(temp):
+            store = OperationReceiptStore(temp, "p1")
+            receipt_id = self._pending_receipt(temp)["receipt_id"]
+            store.finish(receipt_id, status="PARTIAL", verification_status="FAILED")
+            self.assertEqual(
+                [(r["receipt_id"], r["status"]) for r in store.pending()],
+                [(receipt_id, "PARTIAL")],
+            )
+            result = store.reconcile(receipt_id, disposition="MARK_FAILED", note="incomplete")
+            self.assertEqual(result["status"], "FAIL")
+            self.assertEqual(store.pending(), [])
 
     def test_record_closes_the_receipt_and_allows_the_next_operation(self) -> None:
         with tempfile.TemporaryDirectory() as temp, isolated_environment(temp):
@@ -179,6 +194,28 @@ class WorkflowReconcileTests(unittest.TestCase):
                 "OPERATION_RECEIPT_NOT_PENDING",
                 second["error"],
             )
+
+    def test_concurrent_gateways_cannot_both_start_a_formal_operation(self) -> None:
+        with tempfile.TemporaryDirectory() as temp, isolated_environment(temp):
+            base = {"state_dir": temp, "project_id": "p1"}
+            pfc_gateway.Gateway().workflow_create(base)
+            barrier = threading.Barrier(2, timeout=10)
+
+            def start(_):
+                gateway = pfc_gateway.Gateway()
+                barrier.wait()
+                return gateway._guarded_formal_operation(
+                    base, operation="run.prepare", expected_states={"PROJECT_READY"},
+                    credential_required=False,
+                )
+
+            with ThreadPoolExecutor(2) as pool:
+                results = list(pool.map(start, range(2)))
+            self.assertCountEqual(
+                [item.get("error", item["status"]) for item in results],
+                ["PASS", "WORKFLOW_RECONCILIATION_REQUIRED"],
+            )
+            self.assertEqual(len(OperationReceiptStore(temp, "p1").pending()), 1)
 
     def test_formal_operation_and_verification_are_blocked_while_pending(self) -> None:
         with tempfile.TemporaryDirectory() as temp, isolated_environment(temp):

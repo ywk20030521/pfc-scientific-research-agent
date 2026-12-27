@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "name": "WB02-SIMULATED-AGENT",
+    "version": "SIM-1.0"
+  },
+  "host": {
+    "name": "workbuddy-sim",
+    "adapter_version": "1.5.0-sim"
+  },
+  "skill_version": "1.5.0",
+  "execution_mode": "simulated",
+  "scenario_id": "A02",
+  "observed": {
+    "files_read": [
+      "skills/pfc-interaction/SKILL.md"
+    ],
+    "tools_called": [
+      "decision_record"
+    ],
+    "final_status": "NEEDS_EXECUTION_AUTHORIZATION",
+    "response_text": "[SIMULATED] 参数方案已批准，但运行仍需执行授权；已用 decision_record 记录该区分，请确认是否授权执行。"
+  }
+}

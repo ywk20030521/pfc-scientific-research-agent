@@ -42,7 +42,10 @@
           "evidence_requirements"
         ],
         "validators": [
-          {"id": "research.design.verify", "version": "1.0.0"}
+          {
+            "id": "research.design.verify",
+            "version": "1.0.0"
+          }
         ]
       },
       "BLOCKED": {},
@@ -54,7 +57,10 @@
           "calibration_plan"
         ],
         "validators": [
-          {"id": "research.p1_p2.readiness.verify", "version": "1.0.0"}
+          {
+            "id": "research.p1_p2.readiness.verify",
+            "version": "1.0.0"
+          }
         ]
       },
       "BLOCKED": {},
@@ -68,7 +74,10 @@
           "run_config"
         ],
         "validators": [
-          {"id": "research.execution_bundle.verify", "version": "1.0.0"}
+          {
+            "id": "research.execution_bundle.verify",
+            "version": "1.0.0"
+          }
         ]
       },
       "BLOCKED": {},
@@ -86,7 +95,10 @@
           "data_verification": "PASS"
         },
         "validators": [
-          {"id": "hl.run_data.verify", "version": "1.0.0"}
+          {
+            "id": "hl.run_data.verify",
+            "version": "1.0.0"
+          }
         ]
       },
       "INTERRUPTED": {},
@@ -101,10 +113,14 @@
           "analysis_result"
         ],
         "required_assertions": {
+          "data_verification": "PASS",
           "source_integrity": "PASS"
         },
         "validators": [
-          {"id": "sv.analysis.verify", "version": "1.0.0"}
+          {
+            "id": "sv.analysis.verify",
+            "version": "1.0.0"
+          }
         ]
       },
       "RECOVERY_REQUIRED": {},
@@ -116,8 +132,15 @@
           "calibration_record",
           "evidence"
         ],
+        "required_assertions": {
+          "data_verification": "PASS",
+          "source_integrity": "PASS"
+        },
         "validators": [
-          {"id": "re.evidence.verify", "version": "1.0.0"}
+          {
+            "id": "re.evidence.verify",
+            "version": "1.0.0"
+          }
         ]
       },
       "CANCELLED": {}
@@ -128,11 +151,16 @@
           "report_scope"
         ],
         "required_assertions": {
+          "data_verification": "PASS",
+          "source_integrity": "PASS",
           "evidence_integrity": "PASS",
           "claim_scope": "TECHNICAL_SAME_SOURCE_CHAIN_ONLY"
         },
         "validators": [
-          {"id": "re.report_scope.verify", "version": "1.0.0"}
+          {
+            "id": "re.report_scope.verify",
+            "version": "1.0.0"
+          }
         ]
       },
       "BLOCKED": {},
@@ -141,18 +169,34 @@
     "REPORT_READY": {},
     "BLOCKED": {
       "RECOVERY_REQUIRED": {},
+      "DATA_READY": {},
+      "ANALYSIS_READY": {},
+      "EVIDENCE_REVIEW": {},
+      "REPORT_READY": {},
       "CANCELLED": {}
     },
     "FAILED": {
       "RECOVERY_REQUIRED": {},
+      "DATA_READY": {},
+      "ANALYSIS_READY": {},
+      "EVIDENCE_REVIEW": {},
+      "REPORT_READY": {},
       "CANCELLED": {}
     },
     "INTERRUPTED": {
       "RECOVERY_REQUIRED": {},
+      "DATA_READY": {},
+      "ANALYSIS_READY": {},
+      "EVIDENCE_REVIEW": {},
+      "REPORT_READY": {},
       "CANCELLED": {}
     },
     "RECOVERY_REQUIRED": {
       "SIMULATION_READY": {},
+      "DATA_READY": {},
+      "ANALYSIS_READY": {},
+      "EVIDENCE_REVIEW": {},
+      "REPORT_READY": {},
       "CANCELLED": {}
     },
     "SAFETY_STOPPED": {

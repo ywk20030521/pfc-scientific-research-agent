@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "skills" / "pfc-headless" / "scripts"))
 
-from pfc_plugin.runtime import WorkflowStore  # noqa: E402
+from pfc_plugin.execution_guard import workflow_snapshot_reasons  # noqa: E402
+from pfc_plugin.runtime import WorkflowStore, canonical_hash, file_sha256  # noqa: E402
 from pfc_plugin.workflow_integrity import sign_record  # noqa: E402
 from pfc_headless.execution_authorization import (  # noqa: E402
     verify_execution_authorization,
@@ -370,6 +371,111 @@ class ExecutionCredentialGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "EXECUTION_WORKFLOW_STAGE_INVALID"):
             self._issue()
         self.assertFalse(self.output.exists())
+
+    def test_instance_stop_snapshot_allows_post_delivery_state(self) -> None:
+        self._reach_simulation_ready()
+        record = self.store.load()
+        record["state"] = "EVIDENCE_REVIEW"
+        record["record_version"] = int(record.get("record_version") or 0) + 1
+        record.pop("integrity", None)
+        record = sign_record(record)
+        path = self.state_dir / "post_delivery_workflow.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        receipts = record.get("transition_receipts") or {}
+        receipt_id, receipt = next(
+            (key, value)
+            for key, value in receipts.items()
+            if value.get("from_state") == "CALIBRATION_READY"
+            and value.get("to_state") == "SIMULATION_READY"
+        )
+        credential = {
+            "workflow": {
+                "state": "EVIDENCE_REVIEW",
+                "record_path": str(path),
+                "record_version": record["record_version"],
+                "record_sha256": file_sha256(path),
+                "transition_receipt_id": receipt_id,
+                "transition_receipt_sha256": canonical_hash(receipt),
+            }
+        }
+        reasons, _ = workflow_snapshot_reasons(
+            credential,
+            expected_project_id="p1",
+            operation="instance.stop",
+        )
+        self.assertEqual(reasons, [])
+        other_reasons, _ = workflow_snapshot_reasons(
+            credential,
+            expected_project_id="p1",
+            operation="run.prepare",
+        )
+        self.assertIn("EXECUTION_WORKFLOW_STAGE_MISMATCH", other_reasons)
+
+    def test_gateway_precheck_allows_stop_after_delivery(self) -> None:
+        import pfc_gateway
+
+        self._reach_simulation_ready()
+        self._write_signed_ledger()
+        record = self.store.load()
+        record["state"] = "DATA_READY"
+        record["record_version"] = int(record.get("record_version") or 0) + 1
+        record.pop("integrity", None)
+        record = sign_record(record)
+        path = self.state_dir / "post_delivery_workflow.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        receipts = record.get("transition_receipts") or {}
+        receipt_id, receipt = next(
+            (key, value)
+            for key, value in receipts.items()
+            if value.get("from_state") == "CALIBRATION_READY"
+            and value.get("to_state") == "SIMULATION_READY"
+        )
+        expiry = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        credential = sign_record({
+            "schema_version": "1.0.0",
+            "authorization_id": "a1",
+            "decision_id": "d1",
+            "nonce": "n-stop",
+            "expires_utc": expiry,
+            "decision_ledger": {
+                "path": str(self.ledger_path),
+                "snapshot_sha256": file_sha256(self.ledger_path),
+            },
+            "workflow": {
+                "state": "DATA_READY",
+                "record_path": str(path),
+                "record_version": record["record_version"],
+                "record_sha256": file_sha256(path),
+                "transition_receipt_id": receipt_id,
+                "transition_receipt_sha256": canonical_hash(receipt),
+            },
+            "authorization": {
+                "authorization_id": "a1",
+                "decision_id": "d1",
+                "operation": "instance.stop",
+                "project_id": "p1",
+                "experiment_id": "exp1",
+                "expires_utc": expiry,
+            },
+            "binding": {
+                "operation": "instance.stop",
+                "project_path": str(self.project),
+            },
+        })
+        credential_path = self.state_dir / "credentials" / "stop.json"
+        credential_path.parent.mkdir(parents=True, exist_ok=True)
+        credential_path.write_text(json.dumps(credential), encoding="utf-8")
+        gateway = pfc_gateway.Gateway()
+        result = gateway._credential_precheck(
+            {"authorization_credential": str(credential_path), "project_id": "p1"},
+            operation="instance.stop",
+        )
+        self.assertIsNone(result)
+        rejected = gateway._credential_precheck(
+            {"authorization_credential": str(credential_path), "project_id": "p1"},
+            operation="run.prepare",
+        )
+        self.assertIn("EXECUTION_WORKFLOW_STAGE_MISMATCH", rejected["reason_codes"])
 
     def test_mutated_ledger_breaks_credential_issue(self) -> None:
         self._reach_simulation_ready()

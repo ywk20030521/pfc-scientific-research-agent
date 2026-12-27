@@ -194,6 +194,8 @@ def _execution_bundle(record: dict[str, Any]) -> dict[str, Any]:
 def _technical_objects(record: dict[str, Any], names: list[str]) -> dict[str, Any]:
     objects = _require_objects(record, names)
     return {
+        "source": "verification_service",
+        "note": "artifact contract and hash checks passed; scientific interpretation remains NOT_VERIFIED",
         "objects": {
             name: {
                 "path": str(objects[name]["path"]),
@@ -250,14 +252,14 @@ def run_validators(
         validator_id = str(spec.get("id") or "")
         version = spec.get("version")
         runner = _RUNNERS.get(validator_id)
-        if runner is None:
+        if runner is None or version != VALIDATOR_VERSION:
             results.append(
                 {
                     "id": validator_id,
                     "version": version,
                     "status": "NOT_IMPLEMENTED",
                     "verification": "NOT_VERIFIED",
-                    "note": "no runnable implementation is registered",
+                    "note": "no implementation registered for this validator ID and version",
                 }
             )
             continue
@@ -294,4 +296,4 @@ def run_validators(
 
 
 def failed(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [item for item in results if item.get("status") == "FAIL"]
+    return [item for item in results if item.get("status") != "PASS"]

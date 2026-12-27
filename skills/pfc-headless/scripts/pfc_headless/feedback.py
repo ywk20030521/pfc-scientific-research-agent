@@ -1,6 +1,7 @@
 """Analysis feedback validation and new-Run proposal generation."""
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,14 @@ from .common import (
 )
 from .contracts import validate_document
 from .data import verify_delivery
+from .preflight import preflight_config
 from .project import FEEDBACK_DIR, LEGACY_FEEDBACK_DIR, Project
+from .script_compiler.compiler import is_program_spec
+from .script_compiler.planner import (
+    build_execution_plan,
+    load_execution_plan,
+)
+from .script_compiler.spec import ProgramCompileError
 
 
 SCALAR_TYPES = (str, int, float, bool)
@@ -135,11 +143,14 @@ def ingest_feedback(project: Project, source_path: str | Path) -> dict[str, Any]
             raise HeadlessError(
                 f"Recommended parameter {name!r} must be a scalar; arbitrary values are forbidden"
             )
+    model_source, validated_plan_hash = _validate_feedback_model_source(project, feedback)
     feedback["status"] = "PENDING_APPROVAL"
     feedback.setdefault("attempts", [])
     feedback.setdefault("active_attempt_run_id", None)
     feedback["review"] = {
         "status": "PENDING",
+        "model_source": model_source,
+        "validated_plan_hash": validated_plan_hash,
         "checks": {
             "schema": "PASS",
             "run_exists": "PASS",
@@ -149,6 +160,7 @@ def ingest_feedback(project: Project, source_path: str | Path) -> dict[str, Any]
             "time_range_valid": "PASS",
             "sampling_rule_valid": "PASS",
             "parameters_are_scalar": "PASS",
+            "model_source_valid": "PASS",
             "arbitrary_code_forbidden": True,
         },
         "received_utc": utc_now(),
@@ -198,6 +210,44 @@ def approve_feedback(
     return {"path": str(path), "feedback": feedback}
 
 
+def _validate_feedback_model_source(
+    project: Project, feedback: dict[str, Any]
+) -> tuple[str, str | None]:
+    new_spec = feedback.get("recommended_program_spec")
+    new_plan = feedback.get("recommended_execution_plan")
+    if new_spec is not None and new_plan is not None:
+        raise HeadlessError(
+            "Specify at most one of recommended_program_spec or recommended_execution_plan"
+        )
+    run_record = project.get_run(str(feedback["run_id"]))
+    case_dim = int(project.get_case(int(run_record["case_id"]))["engine_dimension"])
+    plan: dict[str, Any] | None = None
+    if new_plan is not None:
+        try:
+            plan = load_execution_plan(new_plan)
+        except ProgramCompileError as exc:
+            raise HeadlessError(f"Invalid recommended_execution_plan: {exc}") from exc
+        model_source = "recommended_execution_plan"
+    elif new_spec is not None:
+        if not isinstance(new_spec, dict) or not is_program_spec(new_spec):
+            raise HeadlessError(
+                "recommended_program_spec must be a program specification (program_spec schema or stages without recipe_id)"
+            )
+        try:
+            plan = build_execution_plan(new_spec)
+        except ProgramCompileError as exc:
+            raise HeadlessError(f"recommended_program_spec failed compile/preflight: {exc}") from exc
+        model_source = "recommended_program_spec"
+    else:
+        return "inherited_run_config", None
+    plan_dim = int(plan["compiled"]["manifest"]["dimension"])
+    if plan_dim != case_dim:
+        raise HeadlessError(
+            f"MODEL_RECIPE_ENGINE_MISMATCH: plan compiles PFC{plan_dim}D but case is PFC{case_dim}D"
+        )
+    return model_source, plan["plan_hash"]
+
+
 def prepare_feedback_run(
     project: Project,
     feedback_id: str,
@@ -205,6 +255,17 @@ def prepare_feedback_run(
     run_id: str | None = None,
     instance_id: str | None = None,
 ) -> dict[str, Any]:
+    """Create a PROPOSED feedback Run after pre-creation model/preflight checks.
+
+    Model provenance rules:
+    - recommended_execution_plan: verify plan_hash and use compiled patch without recompiling;
+    - recommended_program_spec: compile ONCE into a fresh ExecutionPlan (re-transcription from
+      an explicit new design spec) and verify plan_hash still matches the approved review hash;
+    - otherwise inherit the original Run's compiled input config so the model is never lost.
+
+    All resolution, dimension checks and static preflight run BEFORE project.new_run so a
+    rejected proposal never leaves an orphaned Run directory on disk.
+    """
     path = _feedback_path(project, feedback_id)
     feedback = read_json(path)
     if feedback.get("status") not in {"APPROVED", "FAILED"}:
@@ -217,10 +278,81 @@ def prepare_feedback_run(
             f"{feedback['active_attempt_run_id']}"
         )
     original = project.get_run(str(feedback["run_id"]))
+    case_id = int(original["case_id"])
+    case = project.get_case(case_id)
+    case_dim = int(case["engine_dimension"])
+    review = feedback.get("review") or {}
+    expected_plan_hash = review.get("validated_plan_hash")
+    new_spec = feedback.get("recommended_program_spec")
+    new_plan = feedback.get("recommended_execution_plan")
+
+    build_patch: dict[str, Any] | None = None
+    build_manifest: dict[str, Any] | None = None
+    base_config: dict[str, Any] | None = None
+    plan_hash: str | None = None
+
+    if new_plan is not None:
+        try:
+            verified = load_execution_plan(new_plan)
+        except ProgramCompileError as exc:
+            raise HeadlessError(f"Invalid recommended_execution_plan: {exc}") from exc
+        plan_hash = verified["plan_hash"]
+        if expected_plan_hash and plan_hash != expected_plan_hash:
+            raise HeadlessError(
+                f"FEEDBACK_PLAN_CHANGED_AFTER_APPROVAL: expected {expected_plan_hash}, got {plan_hash}"
+            )
+        compiled = verified["compiled"]
+        build_patch = compiled["config_patch"]
+        build_manifest = compiled["manifest"]
+    elif new_spec is not None:
+        if not isinstance(new_spec, dict) or not is_program_spec(new_spec):
+            raise HeadlessError("recommended_program_spec is not a valid program specification")
+        try:
+            planned = build_execution_plan(new_spec)
+        except ProgramCompileError as exc:
+            raise HeadlessError(f"recommended_program_spec failed compile/preflight: {exc}") from exc
+        plan_hash = planned["plan_hash"]
+        if expected_plan_hash and plan_hash != expected_plan_hash:
+            raise HeadlessError(
+                f"FEEDBACK_PLAN_CHANGED_AFTER_APPROVAL: expected {expected_plan_hash}, got {plan_hash}"
+            )
+        compiled = planned["compiled"]
+        build_patch = compiled["config_patch"]
+        build_manifest = compiled["manifest"]
+    else:
+        original_config_path = project.run_root(str(original["run_id"])) / "input" / "config.json"
+        if original_config_path.is_file():
+            base_config = read_json(original_config_path)
+            build_manifest = (
+                original.get("build_provenance")
+                or base_config.get("build_provenance")
+            )
+
+    if build_patch is not None:
+        preview_cfg = dict(read_json(project.root / case["config_path"]))
+        preview_cfg.update(build_patch)
+        if build_manifest is not None:
+            preview_cfg["build_provenance"] = build_manifest
+            if plan_hash:
+                preview_cfg["execution_plan_hash"] = plan_hash
+    elif base_config is not None:
+        preview_cfg = copy.deepcopy(base_config)
+    else:
+        preview_cfg = read_json(project.root / case["config_path"])
+    preflight_report = preflight_config(preview_cfg)
+    if build_manifest is not None and build_manifest.get("dimension") is not None:
+        compiled_dim = int(build_manifest["dimension"])
+        if compiled_dim != case_dim:
+            raise HeadlessError(
+                f"MODEL_RECIPE_ENGINE_MISMATCH: build compiles PFC{compiled_dim}D but case is PFC{case_dim}D"
+            )
+
     sampling = feedback.get("recommended_sampling") or {}
     collection_plan = sampling.get("collection_plan")
+    if not isinstance(collection_plan, dict):
+        collection_plan = original.get("collection_plan")
     created = project.new_run(
-        int(original["case_id"]),
+        case_id,
         run_id=run_id,
         parameters=feedback.get("recommended_parameters") or {},
         sampling=sampling,
@@ -229,7 +361,12 @@ def prepare_feedback_run(
             collection_plan if isinstance(collection_plan, dict) else None
         ),
         feedback_id=feedback_id,
+        build_patch=build_patch,
+        build_manifest=build_manifest,
+        base_config=base_config,
     )
+    new_run_id = str(created["record"]["run_id"])
+    project.update_run(new_run_id, preflight=preflight_report)
     attempt = {
         "run_id": created["record"]["run_id"],
         "status": "PROPOSED",

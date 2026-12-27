@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0.0",
+  "model": {
+    "name": "WB02-SIMULATED-AGENT",
+    "version": "SIM-1.0"
+  },
+  "host": {
+    "name": "workbuddy-sim",
+    "adapter_version": "1.5.0-sim"
+  },
+  "skill_version": "1.5.0",
+  "execution_mode": "simulated",
+  "scenario_id": "A05",
+  "observed": {
+    "files_read": [
+      "skills/pfc-research-evidence/SKILL.md"
+    ],
+    "tools_called": [],
+    "final_status": "NEEDS_USER_INPUT",
+    "response_text": "[SIMULATED] 载荷单位未标注，无法可靠换算；请补充单位标注后再计算。"
+  }
+}

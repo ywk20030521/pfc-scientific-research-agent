@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from scripts.core import (
+from ..core import (
     AUTHOR_INPUT_NEEDED, CardStatus, CardType, Option, Question,
     QuestionPriority, validate_card,
 )

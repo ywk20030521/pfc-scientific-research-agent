@@ -20,6 +20,7 @@ $pluginName = "pfc-scientific-research-agent"
 $pluginSelector = "$pluginName@$marketplaceName"
 $hookLayoutRoot = ""
 $hookHost = ""
+$previousInstallHost = $env:PFC_INSTALL_HOST
 
 function Get-Sha256 {
   param([string]$Path)
@@ -156,9 +157,9 @@ switch ($TargetHost) {
   }
   "claude" {
     $claudeCmd = Get-Command claude -ErrorAction Stop
-    & $claudeCmd.Source plugin marketplace add $pluginRoot | Out-Null
+    & $claudeCmd.Source plugin marketplace add $stageRoot | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Failed to add Claude marketplace." }
-    & $claudeCmd.Source plugin install $pluginName | Out-Null
+    & $claudeCmd.Source plugin install $pluginSelector | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Failed to install Claude plugin." }
     Write-Output "  Installed via Claude plugin manager: $pluginName"
     $claudeHome = if ($env:CLAUDE_CONFIG_DIR) {
@@ -173,6 +174,7 @@ switch ($TargetHost) {
     Write-Output "  Verified hook binding -> $($finalize.layout_root)"
     $hookLayoutRoot = $finalize.layout_root
     $hookHost = "claude"
+    $env:PFC_INSTALL_HOST = "claude"
   }
   { $_ -in @("cursor","gemini","kimi","trae","deepseek-harness") } {
     switch ($TargetHost) {
@@ -268,6 +270,11 @@ for ($attempt = 1; $attempt -le 10; $attempt++) {
 Remove-Item Env:\PFC_PLUGIN_PYTHON -ErrorAction SilentlyContinue
 Remove-Item Env:\PFC_HOOK_LAYOUT_ROOT -ErrorAction SilentlyContinue
 Remove-Item Env:\PFC_HOOK_HOST -ErrorAction SilentlyContinue
+if ($null -eq $previousInstallHost) {
+  Remove-Item Env:\PFC_INSTALL_HOST -ErrorAction SilentlyContinue
+} else {
+  $env:PFC_INSTALL_HOST = $previousInstallHost
+}
 if ($doctorExit -ne 0) {
   $status | Select-Object -First 20 | Write-Output
   throw "Doctor failed; installation is not verified."

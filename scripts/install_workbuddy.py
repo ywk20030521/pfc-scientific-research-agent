@@ -94,6 +94,7 @@ class Installer:
     def merge_tree(self) -> None:
         if not self.source.is_dir():
             raise ValueError("staged package not found: %s" % self.source)
+        pending: list[tuple[Path, Path]] = []
         for source_file in sorted(path for path in self.source.rglob("*") if path.is_file()):
             relative = source_file.relative_to(self.source)
             destination = self.target / relative
@@ -106,6 +107,15 @@ class Installer:
                     raise RuntimeError(
                         "BLOCKED: installed file differs; pass --force: %s" % destination
                     )
+            pending.append((source_file, destination))
+        # Validate everything before the first write so a blocked install
+        # cannot leave a half-merged tree. Copy hook files last so the install
+        # record stays consistent with the hook scripts for as long as possible.
+        pending.sort(
+            key=lambda item: item[1].relative_to(self.target).parts[0] == "hooks"
+        )
+        for source_file, destination in pending:
+            if destination.exists():
                 self.backup(destination)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source_file, destination)
@@ -190,7 +200,6 @@ class Installer:
 
     def run(self) -> dict[str, Any]:
         self.merge_tree()
-        self.update_registries()
         hooks_dir = self.target / "hooks"
         sys.path.insert(0, str(hooks_dir))
         sys.path.insert(0, str(self.target / "scripts"))
@@ -204,13 +213,16 @@ class Installer:
             self.target,
             str(installed_python),
         )
-        mcp_config.materialize(self.target, runtime_python)
-        global_mcp_path = self.update_mcp_registry(runtime_python)
+        # Rebind immediately after the merge: a later install failure must not
+        # leave updated hook scripts paired with a stale install record.
         binding = hook_config.materialize(
             self.target,
             "workbuddy",
             python_executable=runtime_python,
         )
+        self.update_registries()
+        mcp_config.materialize(self.target, runtime_python)
+        global_mcp_path = self.update_mcp_registry(runtime_python)
         preflight = hook_preflight.preflight(
             self.target,
             "workbuddy",

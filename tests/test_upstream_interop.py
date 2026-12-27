@@ -129,6 +129,10 @@ class EvidenceUnwrapTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "reports failure"):
             self._validate(self._evidence(response))
 
+    def test_truncated_evidence_is_rejected(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "OUTPUT_TRUNCATED"):
+            self._validate(self._evidence({"ok": True, "data": {"_truncated": True}}))
+
     def test_nested_error_is_extracted(self) -> None:
         evidence = self._evidence({
             "result": {

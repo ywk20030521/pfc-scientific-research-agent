@@ -54,6 +54,9 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+_HASH_CACHE: dict[tuple[str, int, int], str] = {}
+
+
 def materialize_output_contract(
     output_root: Path,
     *,
@@ -72,10 +75,18 @@ def materialize_output_contract(
         if "07_metadata" in path.parts and path.name == "output_index.json":
             continue
         rel = path.relative_to(output_root).as_posix()
+        stat = path.stat()
+        size_bytes = int(stat.st_size)
+        mtime_ns = int(stat.st_mtime_ns)
+        cache_key = (str(path), size_bytes, mtime_ns)
+        digest = _HASH_CACHE.get(cache_key)
+        if digest is None:
+            digest = _sha256(path)
+            _HASH_CACHE[cache_key] = digest
         record = {
             "path": rel,
-            "size_bytes": path.stat().st_size,
-            "sha256": _sha256(path),
+            "size_bytes": size_bytes,
+            "sha256": digest,
             "file_role": _file_role(rel),
             "required_for_scientific_package": _required_for(rel, "scientific"),
             "required_for_display_package": _required_for(rel, "display"),

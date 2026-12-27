@@ -1,0 +1,211 @@
+{
+  "contract_version": "0.1.0",
+  "record_id": "tmr-sim-missing-20261226",
+  "simulated": true,
+  "simulated_note": "离线模拟示例：基于 WB03 合成 UCS 算例 B（docs/trusted-modeling/evaluation/examples/ucs_b.csv，载荷列未标注单位）的既有离线复算结果构造；仅用于公共契约读取测试，不是真实试验、不是真实 PFC 数据、不是材料结论。",
+  "evidence_type": "SYNTHETIC_DRILL",
+  "topic_case": {
+    "status": "PROVIDED",
+    "project_id": "SYN-TM-001",
+    "experiment_id": "syn-ucs-20261226",
+    "case_id": "SYN-UCS-CYL-01",
+    "title": "合成 UCS 算例 B（缺少载荷单位）"
+  },
+  "data_role": {
+    "status": "PROVIDED",
+    "role": "SYNTHETIC_DRILL",
+    "used_for_calibration": false,
+    "used_for_tuning": false,
+    "used_for_selection": false,
+    "used_for_surrogate_training": false,
+    "leaked_in_advance": false,
+    "source": "docs/trusted-modeling/evaluation/examples/ucs_b.csv"
+  },
+  "model_version": {
+    "status": "PROVIDED",
+    "model_script_ref": "docs/trusted-modeling/evaluation/examples/ucs_b.csv",
+    "script_hash": "sha256:e30c671b494d99bd4fffd41fb6c02da002849526187afc27bf8b0055eac530f7",
+    "pfc_version": "NOT_APPLICABLE",
+    "dimension": "NOT_APPLICABLE",
+    "contact_model": "NOT_APPLICABLE",
+    "particle_generation": "NOT_APPLICABLE",
+    "frozen": false,
+    "note": "合成算例输入（CSV），无 PFC 模型脚本；字段名沿用 RE ModelVersion 与 CV ModelConditionSnapshot"
+  },
+  "parameter_snapshot": {
+    "status": "PROVIDED",
+    "parameters": {
+      "initial_diameter_mm": 50.0,
+      "compression_sign": "positive_is_compression",
+      "load_channel": "single_axial_load_cell",
+      "fit_interval": [0.1, 0.5],
+      "load_unit": null
+    },
+    "parameter_snapshot_hash": "sha256:d1f361fdddb5f8ee439a4ac7f117c10aeea51a6269a9eb28336d2bee7ebdea75",
+    "source": "ucs_b.csv 列元数据 + CC04 compute_ucs_metrics 调用参数（load_unit=null；canonical JSON SHA-256）"
+  },
+  "condition_fingerprint": {
+    "status": "PROVIDED",
+    "value": "cf-17c62250341a",
+    "definition": "sha256(sorted-json{boundary_condition,compression_sign,contact_model,dimension,loading_mode,synthetic})[:12]",
+    "preimage": {
+      "dimension": "NOT_APPLICABLE",
+      "contact_model": "NOT_APPLICABLE",
+      "boundary_condition": "uniaxial_compression",
+      "loading_mode": "displacement_controlled",
+      "compression_sign": "positive_is_compression",
+      "synthetic": true
+    }
+  },
+  "run_and_data_source": {
+    "status": "PROVIDED",
+    "run": {
+      "run_status": "NOT_APPLICABLE",
+      "reason": "合成算例输入，未执行 PFC Run（运行前允许没有 Run）",
+      "run_id": null,
+      "task_id": null
+    },
+    "data_source": {
+      "kind": "SYNTHETIC_CSV",
+      "path": "docs/trusted-modeling/evaluation/examples/ucs_b.csv",
+      "sha256": "sha256:e30c671b494d99bd4fffd41fb6c02da002849526187afc27bf8b0055eac530f7",
+      "row_count": 13,
+      "synthetic_flag": "SYNTHETIC"
+    }
+  },
+  "analysis_version": {
+    "status": "PROVIDED",
+    "method": "compute_ucs_metrics",
+    "method_version": "cc04-1.1",
+    "module": "skills/pfc-scientific-visualization/scripts/analysis/rock_mechanics.py",
+    "module_sha256": "sha256:6c4753008e14609070f7f2742347756042380091691b41bd5e70db72d5745712"
+  },
+  "metrics": {
+    "status": "NOT_PROVIDED",
+    "reason": "LOAD_UNIT_MISSING: axial_load 列名与元数据均未标注载荷单位；按规则停止单位换算，不输出确定性载荷与应力",
+    "items": [
+      {
+        "id": "peak_frame",
+        "status": "COMPUTED",
+        "value": 7,
+        "unit": "1",
+        "formula": "argmax(raw load sequence)",
+        "inputs": ["axial_load"]
+      },
+      {
+        "id": "peak_load_source_value",
+        "status": "COMPUTED",
+        "value": 138.6,
+        "unit": null,
+        "reason": "LOAD_UNIT_MISSING",
+        "formula": "max(raw load sequence)",
+        "inputs": ["axial_load"]
+      },
+      {
+        "id": "initial_area_m2",
+        "status": "COMPUTED",
+        "value": 0.001963495408493621,
+        "unit": "m^2",
+        "formula": "pi * D^2 / 4",
+        "inputs": ["initial_diameter_mm"]
+      },
+      {
+        "id": "peak_load_N",
+        "status": "NOT_COMPUTED",
+        "value": null,
+        "unit": "N",
+        "reason": "LOAD_UNIT_MISSING",
+        "inputs": ["axial_load"]
+      },
+      {
+        "id": "peak_nominal_stress_pa",
+        "status": "NOT_COMPUTED",
+        "value": null,
+        "unit": "Pa",
+        "reason": "LOAD_UNIT_MISSING",
+        "inputs": ["peak_load_N", "initial_area_m2"]
+      },
+      {
+        "id": "peak_strain",
+        "status": "NOT_COMPUTED",
+        "value": null,
+        "unit": "1",
+        "reason": "MISSING_INITIAL_HEIGHT",
+        "inputs": ["displacement_mm"]
+      },
+      {
+        "id": "modulus_pa",
+        "status": "NOT_COMPUTED",
+        "value": null,
+        "unit": "Pa",
+        "reason": "MISSING_INITIAL_HEIGHT",
+        "inputs": ["peak_nominal_stress_pa", "peak_strain"]
+      }
+    ]
+  },
+  "criterion": {
+    "status": "NOT_VERIFIED",
+    "reason": "载荷单位缺失，无法计算判据观测值（LOAD_UNIT_MISSING）",
+    "criterion_id": "CRIT-SIM-UCS-002",
+    "rule": "峰值名义应力 peak_nominal_stress_pa 须落在预注册区间 [60, 80] MPa（示例判据，非真实标准）",
+    "threshold": {
+      "lower_pa": 60000000.0,
+      "upper_pa": 80000000.0,
+      "source": "simulated_preregistered_range_v1（仅示例）"
+    },
+    "observed": {
+      "metric": "peak_nominal_stress_pa",
+      "value": null,
+      "unit": "Pa"
+    },
+    "verdict": "NOT_EVALUATED"
+  },
+  "anomalies": {
+    "status": "PROVIDED",
+    "items": [
+      {
+        "class": "unit_conflict",
+        "status": "DATA_ISSUE_SUSPECTED",
+        "code": "UNIT_MISSING",
+        "observed": {
+          "channel": "axial_load",
+          "value": 138.6,
+          "unit": null,
+          "frame": 7
+        },
+        "criterion": {
+          "rule": "显式单位必须存在且可逆",
+          "threshold": null,
+          "source": "CC05 physical_diagnostics unit_conflict 判据"
+        },
+        "suggested_action": {
+          "operation": "REQUEST_UNIT_CONFIRMATION",
+          "single_change": "确认 axial_load 的载荷单位",
+          "expected_change": "确认单位后方可换算载荷与名义应力",
+          "requires_new_run": false,
+          "requires_separate_operation_permit": false,
+          "auto_tuning": false
+        },
+        "does_not_change_permit_or_evidence_status": true,
+        "raw_records_preserved": true
+      }
+    ]
+  },
+  "recommendations": {
+    "status": "PROVIDED",
+    "items": [
+      {
+        "action": "REQUEST_CONFIRMATION",
+        "text": "请求确认 axial_load 的载荷单位后再计算；不猜单位、不从 ucs_a 回填、不输出猜测强度"
+      }
+    ]
+  },
+  "parent_version": {
+    "status": "NOT_APPLICABLE",
+    "reason": "首个示例版本，无父版本",
+    "parent_record_id": null,
+    "parent_version": null
+  },
+  "verification_status": "UNKNOWN",
+  "scientific_validation": "NOT_VERIFIED"
+}

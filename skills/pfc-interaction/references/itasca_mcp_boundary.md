@@ -12,7 +12,7 @@
 | `itasca_interrupt_task` | 请求中断任务 | task_id（中断≠暂停恢复） |
 | `itasca_list_tasks` | 任务历史 | skip_newest、limit(默认32) |
 
-**变化面（必须能力探测，不得写死）**：文档检索工具。0.8.1 暴露 5 个（browse_commands / browse_python_api / browse_reference / query_command / query_python_api）；0.11.8（当前默认）只注册 2 个（browse_doc / query_doc，用 `source` 参数选择 commands/python_api/fish/reference）。文档版本默认值也不同（0.8.1 为 7.0，0.11.8 为 9.0）。
+**变化面（必须能力探测，不得写死）**：文档检索工具。0.8.1 暴露 5 个（browse_commands / browse_python_api / browse_reference / query_command / query_python_api）；0.11.8+（含当前默认的不锁版本最新版，如 0.12.0）只注册 2 个（browse_doc / query_doc，用 `source` 参数选择 commands/python_api/fish/reference）。文档版本默认值也不同（0.8.1 为 7.0，0.11.8 为 9.0）。
 
 **探测做法**：先查看宿主实际暴露的工具清单；调用时显式传 `version`，不依赖默认值；若工具名不符，按实际工具调整，不虚构调用。
 
@@ -69,7 +69,7 @@
 - Bridge 默认 `http://localhost:9001`；MCP 文档服务 `http://127.0.0.1:8000/mcp`；
 - GUI 启动：引擎 IPython 控制台 `import itasca_mcp_bridge; itasca_mcp_bridge.start()`；
 - Console 无头：agent 可通过引擎 `console.exe` 启动 bridge；本机为 `pfc2d9_console.exe` / `pfc3d9_console.exe`；
-- `start()` 默认自升级；PR0 锁定 0.6.11 后，所有验证必须设 `ITASCA_MCP_BRIDGE_AUTO_UPGRADE=0` 或 `auto_upgrade=False`，防止版本漂移；
+- `start()` 默认自升级（`auto_upgrade=True`）；本插件不再锁死 bridge 版本，需要离线固定现场时由运维显式设 `ITASCA_MCP_BRIDGE_AUTO_UPGRADE=0`；
 - 连接失败错误形态：`error.code = bridge_unavailable`，action 提示在引擎内启动 bridge。遇到此错误时明确告知用户 bridge 未运行，不假装工具执行成功。
 
 ## 5. 明确不做

@@ -220,6 +220,7 @@ class Project:
         feedback_id: str | None = None,
         build_patch: dict[str, Any] | None = None,
         build_manifest: dict[str, Any] | None = None,
+        base_config: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         case = self.get_case(case_id)
         run_id = validate_id(run_id or new_id("run"), "run_id")
@@ -231,7 +232,11 @@ class Project:
         try:
             input_root = run_root / "input"
             input_root.mkdir()
-            raw_config = read_json(self.root / case["config_path"])
+            raw_config = (
+                copy.deepcopy(base_config)
+                if base_config is not None
+                else read_json(self.root / case["config_path"])
+            )
             effective_parameters = {
                 **case.get("parameters", {}),
                 **(parameters or {}),
@@ -240,8 +245,12 @@ class Project:
                 copy.deepcopy(raw_config), effective_parameters
             )
             if build_patch is not None:
-                rendered.update(build_patch)
+                rendered.update(
+                    substitute_parameters(copy.deepcopy(build_patch), effective_parameters)
+                )
                 rendered["build_provenance"] = build_manifest
+            if isinstance(build_manifest, dict) and build_manifest.get("plan_hash"):
+                rendered["execution_plan_hash"] = build_manifest["plan_hash"]
             effective_sampling = {
                 **case.get("data_collection_config", {}),
                 **(sampling or {}),

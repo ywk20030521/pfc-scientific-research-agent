@@ -1,0 +1,24 @@
+{
+  "contract_version": "0.1.0",
+  "note": "三份离线示例的预期读取判定（供 test_read_contract.py 断言）。reading_verdict 只是契约读取结论，不是科学验证结论；scientific_validation 恒为 NOT_VERIFIED。",
+  "cases": {
+    "normal": {
+      "file": "examples/normal.simulated.json",
+      "reading_verdict": "PASS",
+      "missing_fields": [],
+      "reason_code": null
+    },
+    "missing": {
+      "file": "examples/missing.simulated.json",
+      "reading_verdict": "MISSING_EVIDENCE",
+      "missing_fields": ["metrics", "criterion"],
+      "reason_code": "LOAD_UNIT_MISSING"
+    },
+    "failed": {
+      "file": "examples/failed.simulated.json",
+      "reading_verdict": "FAILED",
+      "missing_fields": [],
+      "reason_code": "OBSERVED_ABOVE_UPPER_BOUND"
+    }
+  }
+}
