@@ -4,7 +4,7 @@
   "version": "1.5.0",
   "capability_count": 5,
   "file_count": 605,
-  "sha256": "sha256:e8bb5a8d260949d53cb8490ad7790b3548ab1a6d8f39dbd814f2f63fa05e3690",
+  "sha256": "sha256:efb763523c0f6e1a622e3fe143aebab0ad2937b4f2337180420127ae29cbe493",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -368,8 +368,8 @@
     },
     {
       "path": "scripts/hl_gateway_adapter.py",
-      "size_bytes": 26108,
-      "sha256": "978598cf4c336c22ad52552f7cf1acf096301189a3161578d025957259cb5a23"
+      "size_bytes": 27219,
+      "sha256": "84f7cd6ff5debbf0ee4bad8d6f30954e2428fb3b4d8f1bf10b36ef5a02e77d69"
     },
     {
       "path": "scripts/host_official_install.py",
@@ -1228,8 +1228,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/capture_case.py",
-      "size_bytes": 69666,
-      "sha256": "07d7ee42c68bd1e7caddd0c679a003b3d89b9bbf190ed806222dac20e1beed16"
+      "size_bytes": 71008,
+      "sha256": "4104ae5411e3739ae20ebedfce840ad836bd2c06a9bb855d55de096ef0adfd58"
     },
     {
       "path": "skills/pfc-headless/scripts/capture_preflight.py",
@@ -1318,8 +1318,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/execution_authorization.py",
-      "size_bytes": 13938,
-      "sha256": "a6927346a4167034c8b5c3602e13babdf710c845de6142f81aca53893dd3cc4b"
+      "size_bytes": 14391,
+      "sha256": "d7f869afaea1f4a449c0e6635e000834f7066d10fbb7591c6d8b124997b1e57b"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/feedback.py",
@@ -1458,8 +1458,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/simulation.py",
-      "size_bytes": 32801,
-      "sha256": "44521acd65cf9fbae2aaeba461e42542d4219714c24329b121ddbe837dcac7d3"
+      "size_bytes": 33063,
+      "sha256": "cefe087633e01469d18b81e03abe17b318e8ecb164bd10ea445eaf12fb5e2dc0"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/task_watchdog.py",
@@ -1518,8 +1518,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/standardize/converter.py",
-      "size_bytes": 65544,
-      "sha256": "8104daad49a5366c1619034d4b870328a907ae618c06025ec40a67f0c812b92b"
+      "size_bytes": 65627,
+      "sha256": "713172b4dc00486535b8cadf71cdbf2e56b53feee33049dd05efb04b03cea6d5"
     },
     {
       "path": "skills/pfc-headless/scripts/standardize/legacy.py",

@@ -1,6 +1,7 @@
 """Convert captured cases into a stable, variable-length NumPy representation."""
 from __future__ import annotations
 
+from array import array
 import csv
 import hashlib
 import json
@@ -308,34 +309,33 @@ def _native_history_channels(case: dict[str, Any], case_root: Path) -> tuple[dic
             if path in seen:
                 continue
             seen.add(path)
+            combined = path.name == "native_histories.csv"
+            grouped: dict[str, tuple[array, array]] = {}
             with path.open(encoding="utf-8", newline="") as handle:
-                rows = list(csv.DictReader(handle))
-            if not rows:
+                for row in csv.DictReader(handle):
+                    name = row["history_id"] if combined else path.stem
+                    if name not in grouped:
+                        grouped[name] = (array("d"), array("d"))
+                    cycles, values = grouped[name]
+                    cycles.append(float(row["cycle" if combined else "cycle_or_step"]))
+                    values.append(float(row["value"]))
+            if not grouped:
                 continue
-            if path.name == "native_histories.csv":
-                definitions = (
-                    case.get("static", {})
-                    .get("source", {})
-                    .get("histories", {})
-                )
-                grouped: dict[str, list[dict[str, str]]] = {}
-                for row in rows:
-                    grouped.setdefault(str(row["history_id"]), []).append(row)
-                for history_id, history_rows in sorted(grouped.items()):
-                    history_rows.sort(key=lambda row: float(row["cycle"]))
+            if combined:
+                definitions = case.get("static", {}).get("source", {}).get("histories", {})
+                for history_id, (cycles, values) in sorted(grouped.items()):
                     safe_name = re.sub(
                         r"[^A-Za-z0-9_.-]+", "_", history_id
                     ).lower()
                     key = f"native_{safe_name}_value"
                     definition = definitions.get(history_id, {})
-                    arrays[f"{key}_abscissa"] = np.asarray(
-                        [float(row["cycle"]) for row in history_rows],
-                        dtype=np.float64,
-                    )
-                    arrays[key] = np.asarray(
-                        [float(row["value"]) for row in history_rows],
-                        dtype=np.float64,
-                    )
+                    x = np.frombuffer(cycles, dtype=np.float64)
+                    y = np.frombuffer(values, dtype=np.float64)
+                    if np.any(x[1:] < x[:-1]):
+                        order = np.argsort(x, kind="stable")
+                        x, y = x[order], y[order]
+                    arrays[f"{key}_abscissa"] = x
+                    arrays[key] = y
                     channels.append(
                         make_channel(
                             f"history_{safe_name}",
@@ -368,12 +368,9 @@ def _native_history_channels(case: dict[str, Any], case_root: Path) -> tuple[dic
                 continue
             index += 1
             key = f"native_{index}_value"
-            arrays[f"{key}_abscissa"] = np.asarray(
-                [float(row["cycle_or_step"]) for row in rows], dtype=np.float64
-            )
-            arrays[key] = np.asarray(
-                [float(row["value"]) for row in rows], dtype=np.float64
-            )
+            cycles, values = grouped[path.stem]
+            arrays[f"{key}_abscissa"] = np.frombuffer(cycles, dtype=np.float64)
+            arrays[key] = np.frombuffer(values, dtype=np.float64)
             channels.append(
                 make_channel(
                     f"history_{index}",
