@@ -232,7 +232,7 @@ def read_histories(config: dict[str, Any]) -> dict[str, Any]:
     """
     names = [str(n) for n in config.get("history_names", ["1", "2", "3"])]
     meanings = config.get("history_meanings", {})
-    definitions, arrays = {}, {}
+    definitions = {}
     for name in names:
         meaning = meanings.get(name, {})
         definitions[name] = {
@@ -240,11 +240,7 @@ def read_histories(config: dict[str, Any]) -> dict[str, Any]:
             "unit": meaning.get("unit", ""),
             "source": f"model history name '{name}'",
         }
-        history = itasca.history.get(name)
-        if len(history.shape) != 2 or history.shape[1] < 2:
-            raise RuntimeError(f"History {name} has unexpected shape {history.shape}")
-        arrays[name] = [[float(row[0]), float(row[1])] for row in history.tolist()]
-    return {"definitions": definitions, "arrays": arrays}
+    return {"definitions": definitions}
 
 
 def write_csv(path: Path, header: list[str], rows: list[list[Any]]) -> None:
@@ -1108,24 +1104,24 @@ def stop_capture() -> None:
 def publish_native_histories(
     run_dir: Path, histories: dict[str, Any], time_history: str = "1"
 ) -> int:
-    rows = []
-    for history_id in histories["arrays"]:
-        for cycle, value in histories["arrays"][history_id]:
-            rows.append(
-                [
-                    history_id,
-                    int(cycle),
-                    float(value),
-                    float(value) if history_id == time_history else "",
-                    "SAME_NATIVE_ROW" if history_id == time_history else "TIME_NOT_IN_ROW",
-                ]
-            )
-    write_csv(
-        run_dir / "native_histories.csv",
-        ["history_id", "cycle", "value", "mechanical_time_total", "time_alignment"],
-        rows,
-    )
-    return len(rows)
+    # Keep only one native array at a time. No per-sample Python lists.
+    path = run_dir / "native_histories.csv"
+    count = 0
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(["history_id", "cycle", "value", "mechanical_time_total", "time_alignment"])
+        for name in histories["definitions"]:
+            history = itasca.history.get(name)
+            if len(history.shape) != 2 or history.shape[1] < 2:
+                raise RuntimeError(f"History {name} has unexpected shape {history.shape}")
+            is_time = name == time_history
+            for row in history:
+                value = float(row[1])
+                writer.writerow((name, int(row[0]), value, value if is_time else "",
+                                 "SAME_NATIVE_ROW" if is_time else "TIME_NOT_IN_ROW"))
+                count += 1
+            del history
+    return count
 
 
 def publish_fractures_final(run_dir: Path) -> int:
@@ -1218,6 +1214,22 @@ def _reject_infeasible_time_target(
         "solve_segment_cycles/solve_max_segments."
         % (timestep, remaining, projected_segments, max_cycles, max_segments)
     )
+
+
+def cycle_quality() -> dict[str, float]:
+    """Read the optional per-cycle counters produced by the model's FISH observer."""
+    if not itasca.fish.has("hl_qc_observed"):
+        return {}
+    report = {}
+    for name in (
+        "observed", "first", "last", "count", "max_ratio", "first_mean", "last_mean",
+        "invalid", "high", "max_high", "detached", "max_detached", "max_asymmetry",
+    ):
+        value = float(itasca.fish.get("hl_qc_" + name))
+        if not math.isfinite(value):
+            raise RuntimeError(f"Invalid cycle observer field: {name}")
+        report[name] = value
+    return report
 
 
 def solve_segmented(
@@ -1633,14 +1645,26 @@ def main() -> int:
         else:
             itasca.fish.call_function(CAPTURE_FRAME)
         started = time.perf_counter()
+        observe = itasca.fish.has("hl_qc_observed")
+
+        def after_segment(progress):
+            if capture_engine == "python":
+                capture_python_frame_if_due()
+            if observe:
+                qc = cycle_quality()
+                result["cycle_quality"] = qc
+                with (run_dir / "raw" / "cycle_quality.jsonl").open(
+                    "a", encoding="utf-8", newline="\n"
+                ) as stream:
+                    stream.write(json.dumps({"cycle": int(itasca.cycle()), **qc}) + "\n")
+                if qc["observed"] != progress["cycles"] or qc["invalid"]:
+                    raise RuntimeError("CYCLE_OBSERVER_INCOMPLETE")
+                if qc["max_high"] >= 2000 or qc["max_detached"] >= 1000:
+                    raise RuntimeError("CYCLE_OBSERVER_STOP_LIMIT")
+
         segmentation = solve_segmented(
-            config,
-            started,
-            on_segment=(
-                (lambda _result: capture_python_frame_if_due())
-                if capture_engine == "python"
-                else None
-            ),
+            config, started,
+            on_segment=after_segment if observe or capture_engine == "python" else None,
         )
         result["solve_segmentation"] = segmentation
         final_walls = read_wall_static()

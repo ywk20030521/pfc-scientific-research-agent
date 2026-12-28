@@ -306,6 +306,15 @@ def execution_dispatch(args: Any, executor: Callable[[], Any]) -> Any:
             "provide --authorization-credential <file> for this command"
         )
     credential = load_credential_file(credential_path)
+    run_id = str(getattr(args, "run_id", "") or "")
+    binding = credential.get("binding") or {}
+    target = str(binding.get("target") or "")
+    # Feedback runs share the project model, but have their own operation targets.
+    if run_id and "/" in target:
+        instance, expected = target.rsplit("/", 1)
+        instance_id = getattr(args, "instance_id", None)
+        if expected != run_id or (instance_id and instance_id != instance):
+            raise HeadlessError("EXECUTION_TARGET_MISMATCH")
     request = build_request_from_cli(args, credential)
     service = configure_cli_authorization(verify_execution_authorization)
     result = service.dispatch(
@@ -316,7 +325,6 @@ def execution_dispatch(args: Any, executor: Callable[[], Any]) -> Any:
             "policy_sha256": grant["policy_sha256"],
         },
     )
-    run_id = str(getattr(args, "run_id", "") or "")
     if run_id:
         project_path = Path(str(grant["project_path"]))
         append_audit(

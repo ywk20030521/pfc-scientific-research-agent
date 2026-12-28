@@ -11,6 +11,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import os
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HEADLESS_SCRIPTS = ROOT / "skills" / "pfc-headless" / "scripts"
 sys.path.insert(0, str(HEADLESS_SCRIPTS))
 
-from pfc_headless.common import HeadlessError, read_json  # noqa: E402
+from pfc_headless.common import HeadlessError, append_audit, atomic_write_json, read_json  # noqa: E402
 from pfc_headless.mcp_evidence import EVIDENCE_SCHEMA_VERSION  # noqa: E402
 from pfc_headless.execution_authorization import execution_dispatch  # noqa: E402
 from pfc_headless.model_build import compile_spec  # noqa: E402
@@ -375,14 +377,6 @@ def execute_run(args: argparse.Namespace) -> dict[str, Any]:
             / "gateway_execute_task.json"
         )
         if existing_evidence.is_file():
-            evidence = read_json(existing_evidence)
-            evidence["connection_id"] = str(run["mcp_connection_id"])
-            evidence["mcp_connection_id"] = str(run["mcp_connection_id"])
-            existing_evidence.write_text(
-                json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
-                newline="\n",
-            )
             attached = attach_task(
                 project,
                 args.run_id,
@@ -395,32 +389,46 @@ def execute_run(args: argparse.Namespace) -> dict[str, Any]:
                 "mcp_evidence": attached["mcp_evidence"],
                 "recovered_existing_submission": True,
             }
+        # A failed response may still mean submission. Keep the intent even on timeout.
+        intent = existing_evidence.with_name("gateway_submit_intent.json")
+        if intent.exists():
+            raise HeadlessError("SUBMISSION_UNKNOWN: reconcile the original task before proceeding")
         prepared = prepare_planned_run(project, args.run_id)
+        bound = project.get_run(args.run_id)
+        if (bound["task_status"] != "PREPARED" or not bound.get("mcp_connection_id")
+                or not bound.get("instance_identity_fingerprint")):
+            raise HeadlessError("Submission requires a verified connection and instance")
         request = dict(prepared["mcp_operation"]["arguments"])
+        intent.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with intent.open("x", encoding="utf-8") as handle:
+                json.dump({"run_id": args.run_id, "instance_id": bound["instance_id"],
+                           "connection_id": bound["mcp_connection_id"],
+                           "identity_fingerprint": bound["instance_identity_fingerprint"],
+                           "request": request, "at": datetime.now(timezone.utc).isoformat()}, handle)
+                handle.flush()
+                os.fsync(handle.fileno())
+        except FileExistsError as exc:
+            raise HeadlessError("SUBMISSION_UNKNOWN: concurrent submission") from exc
         reply = _mcp_call(
             "itasca_execute_task",
             request,
             request_id=101,
             project=project_path,
-            instance_id=str(run.get("instance_id") or ""),
+            instance_id=str(bound.get("instance_id") or ""),
         )
         task_id = _find_key(reply, {"task_id", "taskId"})
         if not task_id:
             raise ConnectionError("itasca_execute_task response has no task_id")
         evidence = _evidence(
             tool="itasca_execute_task",
-            run=run,
+            run=bound,
             request=request,
             response=reply,
             task_id=str(task_id),
         )
-        evidence_path = project.run_root(args.run_id) / "metadata" / "gateway_execute_task.json"
-        evidence_path.parent.mkdir(parents=True, exist_ok=True)
-        evidence_path.write_text(
-            json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+        evidence_path = existing_evidence
+        atomic_write_json(evidence_path, evidence)
         attached = attach_task(project, args.run_id, evidence_path=evidence_path)
         return {
             "status": "PASS",
@@ -448,6 +456,8 @@ def run_status(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     def execute() -> dict[str, Any]:
+        started_ns = time.time_ns()
+        started_mono = time.monotonic_ns()
         instance_id = str(run.get("instance_id") or "")
         try:
             bridge = bridge_client_for_instance(project, instance_id, timeout_s=20.0)
@@ -471,11 +481,7 @@ def run_status(args: argparse.Namespace) -> dict[str, Any]:
             )
             evidence["transport"] = transport_used
             evidence_path = project.run_root(args.run_id) / "metadata" / "gateway_task_status.json"
-            evidence_path.write_text(
-                json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
-                newline="\n",
-            )
+            atomic_write_json(evidence_path, evidence)
             recorded = record_status(project, args.run_id, evidence_path=evidence_path)
             result: dict[str, Any] = {"status": "PASS", **recorded}
             result["status_transport"] = transport_used
@@ -502,6 +508,14 @@ def run_status(args: argparse.Namespace) -> dict[str, Any]:
                 }
                 if probe_info.get("classification") is not None:
                     result["runtime_classification"] = probe_info["classification"]
+                append_audit(
+                    evidence_path.with_name("probe_history.jsonl"), "LIVE_PROBE",
+                    run_id=args.run_id, task_id=task_id, instance_id=instance_id,
+                    identity=run.get("instance_identity_fingerprint"),
+                    request_ns=started_ns, elapsed_ns=time.monotonic_ns()-started_mono,
+                    remote_status=result.get("remote_status"), probe=result["live_probe"],
+                    classification=result.get("runtime_classification"),
+                )
         return result
 
     return policy_dispatch(operation, execute)
@@ -554,7 +568,7 @@ def interrupt(args: argparse.Namespace) -> dict[str, Any]:
         )
         evidence["transport"] = "bridge_http"
         path = project.run_root(args.run_id) / "metadata" / "gateway_interrupt.json"
-        path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        atomic_write_json(path, evidence)
         return {"status": "PASS", **record_interrupt(project, args.run_id, evidence_path=path)}
 
     return execution_dispatch(args, execute)

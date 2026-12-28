@@ -403,6 +403,10 @@ def rebind_run(
             f"Only PREPARED Runs can be rebound; {run_id} is "
             f"{record.get('task_status')}"
         )
+    metadata = project.run_root(run_id) / "metadata"
+    if any((metadata / name).exists() for name in
+           ("gateway_submit_intent.json", "gateway_execute_task.json")):
+        raise HeadlessError("Cannot rebind a Run with a recorded submission attempt")
     if not approved_by or not reason:
         raise HeadlessError("rebind requires approved_by and reason")
     instance = load_instance(project, instance_id)
