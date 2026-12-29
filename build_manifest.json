@@ -4,7 +4,7 @@
   "version": "1.5.0",
   "capability_count": 5,
   "file_count": 605,
-  "sha256": "sha256:efb763523c0f6e1a622e3fe143aebab0ad2937b4f2337180420127ae29cbe493",
+  "sha256": "sha256:a6bd0957b5074938b882a2c58688be3b6dd897b59087b28591923d45e8c397d9",
   "files": [
     {
       "path": ".workbuddy-plugin/plugin.json",
@@ -18,8 +18,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 45687,
-      "sha256": "ba0c874cd4958074ce034ef4129f9d2a28fe63317c8ade96ee5d14b70d2243f6"
+      "size_bytes": 46106,
+      "sha256": "6a769c925cf0a5fa0b09ab9806c332217ee1944697da0825bc55f130a2f984f5"
     },
     {
       "path": "LICENSE",
@@ -368,8 +368,8 @@
     },
     {
       "path": "scripts/hl_gateway_adapter.py",
-      "size_bytes": 27219,
-      "sha256": "84f7cd6ff5debbf0ee4bad8d6f30954e2428fb3b4d8f1bf10b36ef5a02e77d69"
+      "size_bytes": 28057,
+      "sha256": "516f5a984cd3ae11119e6f3e1da579b30c81235f18079ce47a7de26fa40dee74"
     },
     {
       "path": "scripts/host_official_install.py",
@@ -403,8 +403,8 @@
     },
     {
       "path": "scripts/pfc_gateway.py",
-      "size_bytes": 94012,
-      "sha256": "82e4257769cb9cfd2972716b9a342c0583653212b63abaa044341986c1ad4bd6"
+      "size_bytes": 94215,
+      "sha256": "181d5a3f1a75d75d12bd5e9e6829fc119c04597e5e543a33f0e5041977398062"
     },
     {
       "path": "scripts/pfc_plugin/__init__.py",
@@ -468,8 +468,8 @@
     },
     {
       "path": "scripts/pfc_plugin/process_runner.py",
-      "size_bytes": 3179,
-      "sha256": "5702d90dc3c33cfda223827a3be7aef22ebb20e9e678f777f1ca7b2320f091da"
+      "size_bytes": 5660,
+      "sha256": "21b989e883895a7700b7995458e95fb2cb97dfc0b2fc08a70c4fc004086cb555"
     },
     {
       "path": "scripts/pfc_plugin/provenance.py",
@@ -483,8 +483,8 @@
     },
     {
       "path": "scripts/pfc_plugin/runtime.py",
-      "size_bytes": 60449,
-      "sha256": "ee20ca13a3398633feeb17e66a79d7d7e80d4497b31f99a2a757bb482600f0c0"
+      "size_bytes": 60501,
+      "sha256": "0dc64ccaf7625a40d4b7f0e0f3a559f0d3118398a9071de689ad5efb9c3baeae"
     },
     {
       "path": "scripts/pfc_plugin/stage_policy.py",
@@ -1263,8 +1263,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/headless.py",
-      "size_bytes": 34999,
-      "sha256": "c835f0ed53b5cdee9427645af6fe3b781991e8c92460a019729e9766ac4977ae"
+      "size_bytes": 35067,
+      "sha256": "fb8e80e907443b23f62ab830df55353a52dfd4122dd5e8b8cda6bba2b690e7aa"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/__init__.py",
@@ -1323,8 +1323,8 @@
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/feedback.py",
-      "size_bytes": 21405,
-      "sha256": "64ed57d4c17e4a343c7c76cb980bb5b45a29422299d7d2fc1601db3aff323971"
+      "size_bytes": 22442,
+      "sha256": "d7b1e50b6e293c93dcaea1d998b68b03850eee862298808cd117dedfca057005"
     },
     {
       "path": "skills/pfc-headless/scripts/pfc_headless/final_delivery.py",

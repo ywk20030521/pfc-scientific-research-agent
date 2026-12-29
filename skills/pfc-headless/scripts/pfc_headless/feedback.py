@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .common import (
     HeadlessError,
@@ -258,7 +258,17 @@ def prepare_feedback_run(
     run_id: str | None = None,
     instance_id: str | None = None,
 ) -> dict[str, Any]:
-    """Create a PROPOSED feedback Run after pre-creation model/preflight checks.
+    return plan_feedback_run(project, feedback_id, run_id=run_id, instance_id=instance_id)()
+
+
+def plan_feedback_run(
+    project: Project,
+    feedback_id: str,
+    *,
+    run_id: str | None = None,
+    instance_id: str | None = None,
+) -> Callable[[], dict[str, Any]]:
+    """Resolve the model once before the CLI consumes the single-use credential.
 
     Model provenance rules:
     - recommended_execution_plan: verify plan_hash and use compiled patch without recompiling;
@@ -288,6 +298,11 @@ def prepare_feedback_run(
     expected_plan_hash = review.get("validated_plan_hash")
     new_spec = feedback.get("recommended_program_spec")
     new_plan = feedback.get("recommended_execution_plan")
+
+    source = ("recommended_execution_plan" if new_plan is not None else
+              "recommended_program_spec" if new_spec is not None else "inherited_run_config")
+    if (new_plan is not None and new_spec is not None) or review.get("model_source", source) != source:
+        raise HeadlessError("FEEDBACK_PLAN_CHANGED_AFTER_APPROVAL: model source changed")
 
     build_patch: dict[str, Any] | None = None
     build_manifest: dict[str, Any] | None = None
@@ -354,53 +369,59 @@ def prepare_feedback_run(
     collection_plan = sampling.get("collection_plan")
     if not isinstance(collection_plan, dict):
         collection_plan = original.get("collection_plan")
-    created = project.new_run(
-        case_id,
-        run_id=run_id,
-        parameters=feedback.get("recommended_parameters") or {},
-        sampling=sampling,
-        instance_id=instance_id,
-        collection_plan=(
-            collection_plan if isinstance(collection_plan, dict) else None
-        ),
-        feedback_id=feedback_id,
-        build_patch=build_patch,
-        build_manifest=build_manifest,
-        base_config=base_config,
-    )
-    new_run_id = str(created["record"]["run_id"])
-    project.update_run(new_run_id, preflight=preflight_report)
-    attempt = {
-        "run_id": created["record"]["run_id"],
-        "status": "PROPOSED",
-        "created_utc": utc_now(),
-        "started_utc": None,
-        "ended_utc": None,
-        "error": None,
-    }
-    feedback["status"] = "PROPOSED"
-    feedback["active_attempt_run_id"] = created["record"]["run_id"]
-    feedback.setdefault("attempts", []).append(attempt)
-    feedback["review"] = {
-        **(feedback.get("review") or {}),
-        "proposed_run_id": created["record"]["run_id"],
-        "proposed_utc": utc_now(),
-    }
-    validate_document("feedback", feedback)
-    atomic_write_json(path, feedback)
-    append_audit(
-        project.audit_path,
-        "FEEDBACK_NEW_RUN_CREATED",
-        feedback_id=feedback_id,
-        original_run_id=feedback["run_id"],
-        new_run_id=created["record"]["run_id"],
-    )
-    return {
-        "run": created["record"],
-        "run_root": str(created["run_root"]),
-        "config_path": str(created["config_path"]),
-        "feedback_path": str(path),
-    }
+
+    def create() -> dict[str, Any]:
+        if read_json(path) != feedback:
+            raise HeadlessError("FEEDBACK_PLAN_CHANGED_AFTER_APPROVAL: feedback changed during authorization")
+        created = project.new_run(
+            case_id,
+            run_id=run_id,
+            parameters=feedback.get("recommended_parameters") or {},
+            sampling=sampling,
+            instance_id=instance_id,
+            collection_plan=(
+                collection_plan if isinstance(collection_plan, dict) else None
+            ),
+            feedback_id=feedback_id,
+            build_patch=build_patch,
+            build_manifest=build_manifest,
+            base_config=base_config,
+        )
+        new_run_id = str(created["record"]["run_id"])
+        project.update_run(new_run_id, preflight=preflight_report)
+        attempt = {
+            "run_id": created["record"]["run_id"],
+            "status": "PROPOSED",
+            "created_utc": utc_now(),
+            "started_utc": None,
+            "ended_utc": None,
+            "error": None,
+        }
+        feedback["status"] = "PROPOSED"
+        feedback["active_attempt_run_id"] = created["record"]["run_id"]
+        feedback.setdefault("attempts", []).append(attempt)
+        feedback["review"] = {
+            **(feedback.get("review") or {}),
+            "proposed_run_id": created["record"]["run_id"],
+            "proposed_utc": utc_now(),
+        }
+        validate_document("feedback", feedback)
+        atomic_write_json(path, feedback)
+        append_audit(
+            project.audit_path,
+            "FEEDBACK_NEW_RUN_CREATED",
+            feedback_id=feedback_id,
+            original_run_id=feedback["run_id"],
+            new_run_id=created["record"]["run_id"],
+        )
+        return {
+            "run": created["record"],
+            "run_root": str(created["run_root"]),
+            "config_path": str(created["config_path"]),
+            "feedback_path": str(path),
+        }
+
+    return create
 
 
 def mark_feedback_running(

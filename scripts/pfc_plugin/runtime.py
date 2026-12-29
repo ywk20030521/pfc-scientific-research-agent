@@ -1335,7 +1335,8 @@ class OperationReceiptStore:
         receipt["verification_status"] = str(verification_status)
         receipt["error"] = str(error) if error else None
         receipt["updated_utc"] = utc_now()
-        _atomic_write_json(path, sign_record(receipt))
+        receipt = sign_record(receipt)
+        _atomic_write_json(path, receipt)
         final_path = path
         if receipt["status"] not in self._PENDING_STATUSES:
             final_path = self._archive(path)
@@ -1461,7 +1462,8 @@ class OperationReceiptStore:
             "reconciled_by": "gateway",
         }
         receipt["updated_utc"] = now
-        _atomic_write_json(path, sign_record(receipt))
+        receipt = sign_record(receipt)
+        _atomic_write_json(path, receipt)
         final_path = self._archive(path)
 
         audit = {

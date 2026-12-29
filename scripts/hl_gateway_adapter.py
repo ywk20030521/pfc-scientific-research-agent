@@ -610,6 +610,24 @@ def compile_model(args: argparse.Namespace) -> dict[str, Any]:
     return result
 
 
+def _live_status() -> int:
+    # Deliberately no command dispatch. Re-open the project and authorize every query.
+    for line in sys.stdin:
+        try:
+            project, run_id, thresholds = json.loads(line)
+            result = run_status(argparse.Namespace(
+                project=project, run_id=run_id, live_probe=True, probe_thresholds=thresholds,
+            ))
+            reply = json.dumps(result, allow_nan=False)
+        except Exception as exc:
+            reply = json.dumps({
+                "status": "FAIL", "error_type": type(exc).__name__, "error": str(exc),
+                "outcome_unknown": isinstance(exc, (TimeoutError, ConnectionError)),
+            })
+        print(reply, flush=True)
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -644,6 +662,7 @@ def main() -> int:
     execute.add_argument("--run-id", required=True)
     execute.add_argument("--authorization-credential", required=True)
 
+    commands.add_parser("live-status")
     status = commands.add_parser("status")
     status.add_argument("--project", required=True)
     status.add_argument("--run-id", required=True)
@@ -661,6 +680,8 @@ def main() -> int:
     stop.add_argument("--authorization-credential", required=True)
 
     args = parser.parse_args()
+    if args.command == "live-status":
+        return _live_status()
     args.domain = "run"
     handlers = {
         "prepare": prepare_run,

@@ -178,6 +178,46 @@ class FeedbackModelInheritanceTests(unittest.TestCase):
             self.assertTrue(new_cfg.get("build_provenance"))
             self.assertTrue(project.get_run("fb_run_1").get("preflight"))
 
+    def test_changed_feedback_rejected_before_credential_consumption(self):
+        import headless
+        with tempfile.TemporaryDirectory() as tmp:
+            project, root = _make_project(tmp)
+            spec = build_triaxial_spec()
+            _prepare_run(project, "parent", spec)
+            _write_approved_feedback(
+                root, "changed", "parent", recommended_program_spec=spec,
+                review={"status": "APPROVED", "validated_plan_hash": "0" * 64},
+            )
+            argv = ["headless.py", "--authorization-credential", "unused", "feedback",
+                    "prepare-run", "--project", str(root), "--feedback-id", "changed",
+                    "--run-id", "rejected", "--instance-id", "pfc3d_9001"]
+            with mock.patch.object(sys, "argv", argv), mock.patch(
+                "pfc_headless.policy_authorization.authorize"
+            ), mock.patch("pfc_headless.execution_authorization.execution_dispatch") as dispatch:
+                with self.assertRaisesRegex(HeadlessError, "FEEDBACK_PLAN_CHANGED_AFTER_APPROVAL"):
+                    headless.main()
+                dispatch.assert_not_called()
+                self.assertFalse((root / "runs" / "rejected").exists())
+
+    def test_feedback_preflight_compiles_once_and_detects_change_during_dispatch(self):
+        from pfc_headless.feedback import plan_feedback_run
+        with tempfile.TemporaryDirectory() as tmp:
+            project, root = _make_project(tmp)
+            spec = build_triaxial_spec()
+            _prepare_run(project, "parent", spec)
+            path = _write_approved_feedback(
+                root, "pending", "parent", recommended_program_spec=spec,
+                review={"status": "APPROVED", "validated_plan_hash": build_execution_plan(spec)["plan_hash"]},
+            )
+            with mock.patch("pfc_headless.feedback.build_execution_plan", wraps=build_execution_plan) as build:
+                create = plan_feedback_run(project, "pending", run_id="ready")
+                self.assertFalse((root / "runs" / "ready").exists())
+                path.write_text("{}", encoding="utf-8")
+                with self.assertRaisesRegex(HeadlessError, "FEEDBACK_PLAN_CHANGED_AFTER_APPROVAL"):
+                    create()
+                build.assert_called_once()
+                self.assertFalse((root / "runs" / "ready").exists())
+
     def test_feedback_review_hash_survives_sorted_json_storage(self) -> None:
         from pfc_headless.common import atomic_write_json, read_json
         from pfc_headless.feedback import _validate_feedback_model_source

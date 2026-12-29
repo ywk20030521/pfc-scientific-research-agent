@@ -4,9 +4,11 @@ import contextlib
 import io
 import json
 import os
+import queue
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +17,44 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import pfc_gateway  # noqa: E402
 from pfc_plugin import workflow_integrity  # noqa: E402
 from pfc_plugin.runtime import OperationReceiptStore  # noqa: E402
+
+
+class LiveStatusTests(unittest.TestCase):
+    def setUp(self):
+        self.gateway = pfc_gateway.Gateway()
+        self.worker = self.gateway.live_status
+        self.addCleanup(self.worker.close)
+
+    def test_probe_reuses_adapter_and_reopens_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("one", "two", "three"):
+                path = str(Path(tmp) / name)
+                response = self.gateway.call_tool("hl_run_status", {
+                    "project": path, "run_id": "r", "live_probe": True,
+                })["result"]
+                self.assertEqual(response["status"], "FAIL")
+                self.assertIn(name, response["error"])
+                if name == "one":
+                    process = self.worker._process
+                self.assertIs(process, self.worker._process)
+            with mock.patch.dict(os.environ, PFC_EXECUTION_BOUNDARY="different"):
+                self.worker.query(tmp, "r", None)
+                self.assertIsNot(process, self.worker._process)
+                self.assertIsNotNone(process.poll())
+
+    def test_timeout_discards_worker_without_replay(self):
+        with mock.patch.object(self.worker, "_start", wraps=self.worker._start) as start:
+            with mock.patch("queue.Queue.get", side_effect=queue.Empty):
+                failed = self.worker.query("missing", "r", None, timeout=0.01)
+            self.assertTrue(failed["outcome_unknown"])
+            self.assertIsNone(self.worker._process)
+            start.assert_called_once()
+
+    def test_default_does_not_start_a_worker(self):
+        with mock.patch("pfc_gateway._run_script", return_value={"status": "FAIL"}) as run:
+            self.gateway.hl_run_status({"project": "p", "run_id": "r"})
+            self.assertNotIn("--live-probe", run.call_args.args[1])
+            self.assertIsNone(self.worker._process)
 
 
 class IntegrityKeyCacheTests(unittest.TestCase):
@@ -126,6 +166,24 @@ class ReceiptArchiveTests(unittest.TestCase):
         else:
             os.environ[workflow_integrity.KEY_FILE_ENV] = self.previous
         self.temp.cleanup()
+
+    def test_returned_receipt_matches_signed_record(self) -> None:
+        for status in ("PASS", "FAIL", "PARTIAL"):
+            with self.subTest(status=status):
+                started = self.store.begin(operation="run.interrupt", workflow_state="SIMULATION_READY")
+                result = self.store.finish(started["receipt_id"], status=status)
+                stored = json.loads(Path(result.pop("record_path")).read_text(encoding="utf-8"))
+                workflow_integrity.verify_record(stored)
+                workflow_integrity.verify_record(result)
+                self.assertEqual(result, stored)
+
+    def test_reconciliation_returns_signed_failure(self) -> None:
+        started = self.store.begin(operation="run.execute", workflow_state="SIMULATION_READY")
+        result = self.store.reconcile(started["receipt_id"], disposition="MARK_FAILED", note="failed")
+        stored = json.loads(Path(result.pop("record_path")).read_text(encoding="utf-8"))
+        workflow_integrity.verify_record(result)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result, stored)
 
     def test_finished_receipts_leave_the_open_scan_path(self) -> None:
         receipt = self.store.begin(
