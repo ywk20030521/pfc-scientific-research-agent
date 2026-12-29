@@ -23,7 +23,7 @@ from pfc_headless.final_delivery import (
 from pfc_headless.feedback import (
     approve_feedback,
     ingest_feedback,
-    prepare_feedback_run,
+    plan_feedback_run,
 )
 from pfc_headless.instance import (
     attach_gui_instance,
@@ -752,16 +752,6 @@ def _dispatch(args: argparse.Namespace) -> int:
                 )
             )
             return 0
-        if args.command == "prepare-run":
-            _print(
-                prepare_feedback_run(
-                    project,
-                    args.feedback_id,
-                    run_id=args.run_id,
-                    instance_id=args.instance_id,
-                )
-            )
-            return 0
     if args.domain == "delivery":
         wf = Path(args.workflow_dir).resolve() if args.workflow_dir else discover_workflow_dir()
         if wf is None:
@@ -809,6 +799,15 @@ def main() -> int:
     if operation in _formal_operations():
         from pfc_headless.execution_authorization import execution_dispatch
 
+        if operation == "feedback.prepare_run":
+            from pfc_headless.policy_authorization import authorize
+
+            authorize(args)
+            create = plan_feedback_run(
+                _project(args.project), args.feedback_id, run_id=args.run_id, instance_id=args.instance_id,
+            )
+            _print(execution_dispatch(args, create))
+            return 0
         return execution_dispatch(args, lambda: _dispatch(args))
     return _dispatch(args)  # read-only / non-formal commands are unchanged
 

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- HL live probes reuse an isolated, status-only adapter within each gateway.
+  Each request reopens the project and verifies policy. Lost replies are
+  reported without replay. Severity alone never authorizes interruption.
+- Feedback checks the approved model and preflight before consuming the
+  prepare credential. Operation completion and reconciliation return the
+  signed receipt as stored, plus its record path.
+
 - HL remediation PR1 (R01-R04): offline `script_compiler plan` now reads
   `--spec-file` (with `--program_spec-file` kept as an alias) and rejects
   missing, conflicting, invalid or non-object inputs with a non-zero exit and

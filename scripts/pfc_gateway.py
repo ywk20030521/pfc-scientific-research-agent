@@ -38,7 +38,7 @@ from pfc_plugin.execution_guard import (
 )
 from pfc_plugin import stage_policy
 from pfc_plugin.operation_service import complete_operation
-from pfc_plugin.process_runner import run_script as _run_script
+from pfc_plugin.process_runner import LiveStatusWorker, run_script as _run_script
 from pfc_plugin.tool_registry import TOOLS, validate_tool_arguments
 from pfc_plugin.transition_service import advance, reconciliation_required
 from pfc_plugin.verification_service import (
@@ -422,6 +422,7 @@ def _prepare_build_spec_error(args: dict[str, Any]) -> dict[str, Any] | None:
 
 class Gateway:
     def __init__(self) -> None:
+        self.live_status = LiveStatusWorker()
         self.elicitor = _elicit_user
         self.registry = read_json(ROOT / "capabilities.json")
         self.version_matrix = load_matrix(ROOT)
@@ -1736,13 +1737,15 @@ class Gateway:
         )
 
     def hl_run_status(self, args: dict[str, Any]) -> dict[str, Any]:
+        if args.get("live_probe"):
+            return self.live_status.query(
+                str(args["project"]), str(args["run_id"]), args.get("probe_thresholds"),
+            )
         cli = [
             "status",
             "--project", str(args["project"]),
             "--run-id", str(args["run_id"]),
         ]
-        if args.get("live_probe"):
-            cli.append("--live-probe")
         if args.get("probe_thresholds"):
             cli.extend([
                 "--probe-thresholds",
@@ -2330,6 +2333,7 @@ def main() -> int:
                 response = _handle(gateway, message)
         if response is not None:
             _write_message(response)
+    gateway.live_status.close()
     return 0
 
 
